@@ -1,0 +1,59 @@
+import type { ItemId } from './items';
+
+export type EnemyType = 'skeleton';
+export type EnemyState = 'idle' | 'hit' | 'attack' | 'death';
+
+export interface LootEntry {
+  itemId: ItemId;
+  count: number;
+  chance: number; // 0-1
+}
+
+export interface EnemyDef {
+  type: EnemyType;
+  name: string;
+  hpMax: number;
+  attack: number;
+  defense: number;
+  dex: number;
+  goldDrop: [number, number];
+  xpReward: number;
+  lootTable?: LootEntry[];
+  spritePaths: Record<EnemyState, string>;
+}
+
+export const ENEMIES: Record<EnemyType, EnemyDef> = {
+  skeleton: {
+    type: 'skeleton',
+    name: 'Скелет',
+    hpMax: 12,
+    attack: 4,
+    defense: 2,
+    dex: 8,
+    goldDrop: [5, 15],
+    xpReward: 10,
+    lootTable: [
+      { itemId: 'rations', count: 1, chance: 0.4 },
+      { itemId: 'potion-health', count: 1, chance: 0.25 },
+      { itemId: 'potion-mana', count: 1, chance: 0.12 },
+      { itemId: 'sword', count: 1, chance: 0.08 },
+    ],
+    spritePaths: {
+      idle: '/sprites/skeleton-idle.png',
+      hit: '/sprites/skeleton-hit.png',
+      attack: '/sprites/skeleton-attack.png',
+      death: '/sprites/skeleton-death.png',
+    },
+  },
+};
+
+export function rollEnemyLoot(def: EnemyDef): { itemId: ItemId; count: number }[] {
+  if (!def.lootTable) return [];
+  const drops: { itemId: ItemId; count: number }[] = [];
+  for (const entry of def.lootTable) {
+    if (Math.random() < entry.chance) {
+      drops.push({ itemId: entry.itemId, count: entry.count });
+    }
+  }
+  return drops;
+}

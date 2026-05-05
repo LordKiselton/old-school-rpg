@@ -1,0 +1,122 @@
+import m1Text from './maps/m1-test.txt?raw';
+import m2Text from './maps/m2-overworld.txt?raw';
+import { loadMap, type GameMap } from './map';
+import type { Facing } from '../engine/state';
+
+export type MapId = 'm1-dungeon' | 'm2-overworld';
+
+const MAP_TEXTS: Record<MapId, string> = {
+  'm1-dungeon': m1Text,
+  'm2-overworld': m2Text,
+};
+
+/**
+ * Biome registry — wall / floor / door texture paths per map. Lets each
+ * area look distinct (stone dungeon vs. grassy outdoor vs. snowy peak)
+ * while reusing the same raycaster. Add new biomes by adding entries
+ * here + generating tileable wall+floor PNGs (see art/tile-prompt.md).
+ *
+ * `door` is the wall-mounted door overlay — same image works across
+ * biomes for consistency, but could be per-biome if we want stylised
+ * doors (iron gate, wooden plank, frosted, etc.).
+ */
+export interface BiomeTileset {
+  wall: string;
+  floor: string;
+  door: string;
+  /**
+   * Optional panoramic skybox PNG. Used for outdoor biomes — the raycaster
+   * paints it across the top half of the screen and scrolls it horizontally
+   * by the player's view angle (360° wrap). Indoor biomes (dungeons) leave
+   * this undefined and fall back to a flat dark ceiling fill.
+   *
+   * Image must be seamless across the horizontal axis (left edge ==
+   * right edge). Vertical does NOT need to tile — height covers exactly
+   * the top half of the viewport. Recommended native res 2048×512 or
+   * 1536×384 (downscale via nearest-neighbor for the pixel-art look).
+   */
+  sky?: string;
+
+  /**
+   * Optional silhouette band drawn above every wall column — gives the
+   * "horizon line" of an outdoor biome a jagged organic edge instead of
+   * a flat plank top. Used for treetops in grass/forest biomes, peaked
+   * roofs in town biomes, mountain ridges in alpine biomes, etc.
+   *
+   * The PNG is rendered ABOVE each wall stripe, scaled to
+   * `lineHeightF × heightRatio` pixels tall, and sampled horizontally by
+   * the same `wallHit` coordinate as the wall — so the silhouette tiles
+   * coherently with the wall texture.
+   *
+   * Texture requirements:
+   *   - Tileable horizontally (left edge meets right edge).
+   *   - Bottom edge mostly opaque, flush with the top of the wall texture
+   *     (no gap between treetop bases and wall top).
+   *   - Top edge with strong alpha — irregular silhouette peaks/valleys.
+   *     This is what creates the "horizon" line; uniform tops kill it.
+   *   - Aspect ~2:1 to ~3:1 horizontal works well (silhouette band is
+   *     wider than tall by nature).
+   *
+   * `heightRatio` is in tile units: 1.0 = same height as the wall,
+   * 0.6 = a bit shorter (typical for treetops sitting above a hedge),
+   * 1.5 = taller (forest of mature pines towering over the trail).
+   */
+  wallTopper?: { url: string; heightRatio: number };
+}
+
+export const BIOMES: Record<string, BiomeTileset> = {
+  stone: {
+    wall: '/sprites/tiles/wall-stone.png',
+    floor: '/sprites/tiles/floor-stone.png',
+    door: '/sprites/props/door-wood-closed.png',
+  },
+  grass: {
+    wall: '/sprites/tiles/wall-grass-edge.png',
+    floor: '/sprites/tiles/floor-grass.png',
+    door: '/sprites/props/door-wood-closed.png',
+    // Default daytime sky for the overworld. Time-of-day (morning /
+    // evening / night variants) will swap this path based on the
+    // game-clock once the day-cycle system lands.
+    sky: '/sprites/sky/sky-overworld-day.png',
+    // wallTopper architecture is in place (raycaster + preload + prompt
+    // in art/tile-prompt.md), but we're holding off on the asset until
+    // a clean horizontal silhouette PNG is ready. Re-enable by adding:
+    //   wallTopper: { url: '/sprites/tiles/topper-trees.png', heightRatio: 0.7 }
+  },
+};
+
+export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
+  'm1-dungeon': 'stone',
+  'm2-overworld': 'grass',
+};
+
+/**
+ * Door connections between maps. Keyed by `${mapId}|${x},${y}`. Value
+ * tells the engine where to drop the party after they step through this
+ * door — destination map + tile position + facing.
+ */
+export interface DoorTarget {
+  mapId: MapId;
+  exitX: number;
+  exitY: number;
+  exitFacing: Facing;
+}
+
+export const DOOR_LINKS: Record<string, DoorTarget> = {
+  // Dungeon door at (5,4) → overworld; party spawns south of the
+  // corresponding door, facing south away from it (just stepped out).
+  'm1-dungeon|5,4': { mapId: 'm2-overworld', exitX: 7, exitY: 6, exitFacing: 2 /* south */ },
+  // Overworld door at (7,5) → dungeon; party spawns west of the
+  // dungeon door, facing west into the room.
+  'm2-overworld|7,5': { mapId: 'm1-dungeon', exitX: 4, exitY: 4, exitFacing: 3 /* west */ },
+};
+
+export function buildMap(id: MapId): GameMap {
+  const text = MAP_TEXTS[id];
+  if (!text) throw new Error(`Unknown map: ${id}`);
+  return loadMap(text);
+}
+
+export function doorTargetFor(mapId: MapId, x: number, y: number): DoorTarget | null {
+  return DOOR_LINKS[`${mapId}|${x},${y}`] ?? null;
+}

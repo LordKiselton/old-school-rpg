@@ -1,0 +1,246 @@
+# vk-rpg — приоритизированный backlog
+
+> Кор-фичи в порядке приоритета. Living-world мета **отложена** —
+> вернёмся при подходе к M3, см. [GDD §9](./GDD.md).
+>
+> Эстимейты грубые, в часах работы. **art:** = требует генерации
+> ассетов пользователем (пользуйся сохранёнными промптами в `art/`).
+
+> **Реалистичный референс scope: Legend of Grimrock 1** (4 чел × 2 года =
+> ~8 человеко-лет, ~30 монстров, 30 заклинаний, 100 предметов, 14 этажей,
+> 10–15 часов). Не M&M Xeen (10 чел × 3 года, недостижимо), не Daggerfall
+> (другая парадигма). Реалистичный потолок full release ≈ 60–80% от
+> Grimrock 1.
+
+## 🎯 Формула проекта (зафиксировано 2026-05-01)
+
+```
+vk-rpg = M&M по душе  +  Grimrock по scope  +  Skyrim по живости мира
+       + современные QoL (journal / autosave / hover-info / smooth curve)
+```
+
+Главный differentiator — **living world** (см. GDD §9). M&M статичен между
+визитами, Grimrock не имеет мира, Pillars/Pathfinder события authored
+крупные, Wartales через popups. **Никто не делает living world в pixel-art
+first-person CRPG жанре** — наш hook для streamer'ов и press.
+
+## 🎯 Bucket-приоритизация (читать перед началом сессии)
+
+- 🟢 **A — Понятно + без генерации (~22 сессии)** — можем делать прямо сейчас:
+  Game-clock · F.26 +6 заклинаний · F.27 spell books · D.13 ловушки/замки ·
+  D.14 лестницы+2-й этаж · E.18 таверна · E.21 храм (после решения цены) ·
+  G.32 settings · G.31 EN · world-state persistence
+- 🟡 **B — Понятно + нужна генерация (~10 сессий + генерация)** — ждут ассеты:
+  sky 4:1 · D.11 +2 врагов (goblin/zombie) · 2-й биом (cave/crypt) ·
+  time-of-day skybox · G.29 sound · G.30 портреты ×24
+- 🟠 **C — Нужны ответы + без генерации (~15 сессий после Q&A)** — блокированы решениями:
+  C.10 non-combat скиллы · E.22 quest система · E.23 main quest нарратив ·
+  E.20 магазины · E.19 trainers · D.15 procedural · D.12 keys+locks ·
+  E.17 NPC dialogue · G.33 VK Play SDK · цена воскрешения · retreat · level desync
+- 🔴 **D — Нужны ответы + генерация (~15 сессий)** — самые долгие:
+  Final boss · E.16 город (layout) · NPC спрайты · Quest items уникальные
+- 🟦 **Tier-1 Modern QoL (~5 сессий)** — must-have для коммерческой жизнеспособности (GDD §17):
+  Save anywhere · Quest journal · Hover-info на враге · Smooth difficulty (внутри balance-pass)
+
+**🚨 Стратегическое решение pending:** Phase D.16 Puzzle Infrastructure —
+добавляем пазлы à la Grimrock или остаёмся pure tactical-combat. Решить
+ДО начала Phase E. См. ниже + GDD §17/§18.
+
+## Phase A — Закрыть базовый цикл (БЛОКЕРЫ)
+
+Без этого нельзя адекватно тестировать ничего: каждый wipe = restart всего.
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 1 | **Костёр / safe-tile** — наступил → HP/мана полные | 1–2 | — |
+| 2 | **Save / Load в localStorage** — кнопка «Сохранить» в меню + auto-load на старте | 3–4 | — |
+| 3 | **Лут: золото** — враги дропают, есть счётчик золота в HUD | 2–3 | — |
+
+## Phase B — Инвентарь и шмот
+
+Создаёт мотивацию **зачем убивать врагов**, кроме XP.
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 4 | **Inventory data + UI экран** — list предметов, открытие на `I` | 5–7 | A.3 |
+| 5 | **Equipment slots** — оружие/броня/щит/аксессуар × 4 героя | 3–4 | B.4 |
+| 6 | **Stat effects от шмота** — `ATK_total = baseAtk + str/4 + weapon.atk` итд | 2–3 | B.5 |
+| 7 | **Лут: предметы из врагов** — drop tables с шансами, иконки | 4–5 | B.6, **art:** иконки |
+
+## Phase C — Прогрессия
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 8 | **XP формула + накопление** — за бой, исследование, квесты | 1–2 | — |
+| 9 | **Level-up механика** — рост HP/mana/atk + увеличение атрибутов | 2–3 | C.8 |
+| 10 | **Non-combat скиллы** — Athletics/Lore/Lockpicking/Healing | 3–4 | — |
+
+## Phase D — Ширина контента
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 11 | **2 новых типа врагов** — гоблин (быстрый слабый) + зомби (медленный сильный) | 4–6 | **art:** 2× по 4 спрайта |
+| 12 | **Двери + ключи / замки** — gate-механика | 2–3 | C.10 (Lockpicking осмыслен) |
+| 13 | **Сундуки** — лут + ловушки | 2–3 | D.12 |
+| 14 | **Лестницы + 2-й уровень данжа** — переход вниз, новый тайлсет | 4–5 | A (recovery), **art:** 2-й тайлсет |
+| 15 | **Procedural dungeon generator** — алгоритм + ручные «боссовые» этажи | 6–8 | D.14 |
+| 16 | **🚨 PROPOSED: Puzzle Infrastructure** — pressure plates / levers / hidden walls / item-on-pedestal / tile-trigger system + 3–5 пазлов в финальном данже | 10–12 | D.14, **решение pending** |
+
+> **D.16 контекст:** Grimrock 1 — наш realistic reference — построил
+> карьеру на пазлах (40% контента). Без них мы «маленький M&M» (combat-only).
+> С ними мы «маленький Grimrock» — позиционируемся сильнее. Базовая инфра
+> = 5–7 сессий, 3–5 пазлов = 3–5 сессий. **Решение пользователя ещё не
+> принято** — добавляем или нет. Решить ДО планирования Phase E.
+
+## Phase E — Город (M3 в ГДД)
+
+Большой блок. Закрывает loop полностью.
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 16 | **Карта города** — отдельный «локацион» с тайлсетом города | 3–4 | **art:** city tileset |
+| 17 | **Базовая система NPC** — спрайт + позиция + диалог-trigger | 4–5 | — |
+| 18 | **Таверна** — сон → save + restore HP/mana, заменяет костёр | 2 | A.1, A.2, E.16, E.17 |
+| 19 | **Тренеры классов** — XP → level (через NPC за деньги) | 3 | C.8, E.17 |
+| 20 | **Магазины** — оружие/броня/зелья за золото | 4 | B, E.17 |
+| 21 | **Храм** — воскрешение мёртвых героев | 2 | E.17 |
+| 22 | **Quest система** — objective, journal, reward | 5–7 | E.17 |
+| 23 | **1 главная квест-ветка** — 3–5 миссий | 5–7 | E.22 |
+
+## Phase F — Магия и спеллы
+
+GDD M4. Включает мага и жреца в боевую систему.
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 24 | **Spellbook UI** — список заклинаний у мага/жреца | 3 | B.4 |
+| 25 | **Cast действие в бою** — отдельная кнопка вместо disabled | 2 | F.24 |
+| 26 | **10–15 заклинаний** — Magic Arrow, Heal, Light, итд | 6–8 | F.25 |
+| 27 | **Изучение из книг** — лут-предмет «Книга заклинания» | 2 | F.26 |
+
+## Phase G — Полировка и шипинг
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| 28 | **VFX Phase B** — slash overlay при ударе + poof при смерти | 2–3 | **art:** slash, poof |
+| 29 | **Звук + музыка** — ambient тема + sfx ударов/каста/шагов | 6–10 | поиск ассетов или генерация |
+| 30 | **Расширение портретов до 32** — 4 на класс×пол | по мере поступления | **art:** 24 портрета |
+| 31 | **EN локализация** — все строки в i18n | 3–4 | финализация копи |
+| 32 | **Settings + меню паузы** — громкость, фуллскрин, выход | 2–3 | — |
+| 33 | **VK Play SDK** — research + integration | 5–10 | — |
+| 34 | **Балансировка через playtest** — 5–10 сессий с друзьями + правки | непрерывно | — |
+
+## Phase QoL — Modern Game Design wins (Tier 1, must-have)
+
+Без этих 4 пунктов современный игрок воспринимает retro-эстетику как
+«дев не умеет в QoL», а не как «олдскул». Критично для VK Play / Steam
+коммерческой жизнеспособности. См. GDD §17 «Modern GD wins».
+
+| # | Фича | Часы | Зависит от |
+|---|---|---|---|
+| Q1 | **Save anywhere + autosave** — autosave каждые 5 мин, manual save в меню паузы. Костёр остаётся как «full rest» (HP/mana) | 1 | A.2 (save infra) |
+| Q2 | **Quest journal с active highlight** — список objectives, current focus highlighted, tracker в HUD | 2–3 | E.22 quest system |
+| Q3 | **Hover-info на враге в бою** — HP-bar + статусы под спрайтом цели | 1 | — |
+| Q4 | **Smooth difficulty curve** — никогда не упереться в стену, всегда есть «следующая возможность» | непрерывно | внутри balance-pass |
+
+Tier-2 QoL (после демо или поздний полиш): dialogue choices с personality,
+environmental storytelling, dynamic music, bestiary, achievements, tutorial
+via doing — см. GDD §17.
+
+## Phase Z — Отложено
+
+- **Living-world мета** — schedules NPC, dynamic events, persistent player consequences. Архитектурный набросок есть в [GDD §9](./GDD.md). Возвращаемся при M3.
+- **Расы партии** — добавляются после демо.
+- **Школы магии** — после демо, когда обкатаем базовую магию.
+- **Стрелковая атака для back-row** — когда заведём ряды партии.
+- **Multiplayer / coop** — никогда.
+
+---
+
+## Ключевые наблюдения
+
+- **Phase A — БЛОКЕРЫ.** Делаем первыми. ~6–9 часов суммарно. Без них дальнейшие тесты болезненны.
+- **B + C** распараллеливаются — пока генерится арт под D, можно делать инвентарь и прогрессию.
+- **D и E** имеют **зависимость от арта** (тайлсет города, новые враги, иконки предметов). Можно начать генерацию заранее.
+- **F (магия)** — отложить до окончания базового цикла A+B+C+E. Раньше — преждевременно балансить.
+- **G (полировка)** — последняя миля. **Звук критичен** перед public-релизом, без него retro-CRPG ощущается пустым.
+
+## Реалистичный календарь (пересмотрено 2026-05-01 после vs-Grimrock анализа)
+
+| Фаза | Сессий | Статус |
+|---|---|---|
+| **Phase A** (костёр + save + золото) | 1–2 | ✅ closed |
+| **Phase B** (инвентарь + шмот + лут) | 5–7 | ✅ closed |
+| **Phase C.8/9** (XP + level-up) | 2 | ✅ closed |
+| **Phase F MVP** (4 заклинания + cast UI) | 3 | ✅ closed |
+| **Phase D.12** (двери + transition между картами) | 2 | ✅ closed |
+| **Биом-арх + skybox** (день 2) | 1 | ✅ closed |
+| **Done to date** | **~14 сессий** | ✅ |
+| Phase D.11 (+2 врагов) + sky 4:1 | 3 | 🟡 готово к работе |
+| Phase A overflow: game-clock + F.26 расширение + D.13/14/15 + world-state | 12–15 | 🟢 ready |
+| **Phase D.16 Puzzles** (если decided yes) | 10–12 | 🚨 pending decision |
+| Phase E полностью (город + NPC + dialog + quest + main branch) | 18–25 | 🟠 нужны ответы |
+| Phase F расширение (10 spells + books) | 4 | 🟢 ready |
+| **🟦 Tier-1 Modern QoL** (save anywhere + journal + hover-info) | 4–5 | embedded в фазы |
+| Phase G (VFX polish + sound + EN + settings + VK Play SDK) | 12–18 | mix |
+| **Balance pass** (2–3-этажное финальное подземелье + smooth curve) | 8–15 | в конце |
+| **Final boss** (дизайн + спрайты + бой) | 5–8 | 🔴 |
+| **Итого до qualified-демо** | **~65–87 сессий** | (раньше 20-35, потом 60-80) |
+
+Эволюция оценки:
+- **20–35** (первая, апрель) — недооценивала Phase E (был «6–10», на деле 18–25), balance pass не выделялся
+- **60–80** (после vs-Grimrock анализа) — добавили balance pass 8–15, потенциальный D.16 puzzles 10–12, final boss 5–8
+- **65–87** (после рефрейминга формулы) — добавили Tier-1 Modern QoL ~5 сессий (save anywhere + journal + hover-info)
+
+Текущая оценка реалистична и сравнима с Grimrock 1 (4 человека × 2 года =
+~8 человеко-лет; у нас 1×2 года + AI-pipeline ускоряет арт ×3-4 +
+modular архитектура).
+
+## Принципы
+
+- **Любая новая combat-полировка откладывается** до закрытия базового цикла A+B+C.
+- **Каждая фаза = playtest opportunity.** После A — попробовать с другом 1–2 боя. После C — с прогрессией. После E — целиковый цикл.
+- **Не добавлять зависимости до завершения предыдущей фазы.** Соблазн «начать второе подземелье» до сейва — путь к багам.
+- **Скоуп всегда меньше, чем кажется.** Каждый пункт расширяй внутри (балансы, edge-cases) — это выплёскивает таблицу часов в полтора раза.
+
+---
+
+## Текущий статус
+
+- ✅ **Готово до начала Phase A:** M1 (раскастер), M2 (партия + бой), V-формация, multi-enemy + waves, VFX Phase A (numbers/shake/vignette/haze/crit-pause), banner «БОЙ!», fade-in/fade-out на спрайтах, proximity-trigger радиус 1, текстуры стен и пола, портреты 8 anchor.
+- ✅ **A.1 Костёр / safe-tile** — спрайт + биллборд + метка на мини-карте + restParty (HP/mana/unconscious→ok, мёртвых не трогает) + RestToast + золотистый flash на портретах. Multi-use, мгновенный.
+- ✅ **A.2 Save/Load в localStorage** — сейв пишется при шаге на костёр (savepoint = safe-tile), сериализуем party / logical / enemies / props / visited / gold. Стартовая сцена `start` со StartMenu: [Продолжить] (с таймштампом сейва) / [Новая игра]. Очистка сейва только при финализации новой партии (`init`), не при клике «Новая игра» — защита от случайной потери. Schema v1 в `src/engine/save.ts`.
+- ✅ **A.3 Золото-лут** — `goldDrop: [min,max]` в ENEMIES (скелет 5–15), drop на смерти врага в `applyDamageToEnemy`, GoldHud top-left со значком ★ + значение, gain-flash `+N` сбоку (1.4с). Лог боя: «Скелет повержен. +N золота». Персистится в сейв.
+- ✅ **B.4 Inventory data + UI** — `src/data/items.ts` (ItemType, ITEMS registry: sword/axe/potion-health/potion-mana/rations); общий рюкзак `inventory: InventoryStack[]` в стейте; `addItems()` action; overlay по `I`, закрытие `I`/`Esc`/клик по фону; LootToast «Найдено: …» 2.4с; персистится в сейв; работает в combat в режиме view-only.
+- ✅ **B.5+B.6 Equipment slots + Stat effects** — `Character.equipment: { weapon?, armor?, shield?, accessory? }`; helpers `baseAttack/baseDefense/effectiveStats/canEquip` в [src/party/character.ts](vk-rpg/src/party/character.ts); combat engine использует `effectiveStats(c).attack/defense` (бонусы оружия применяются в бою); `equipItem(heroId, itemId)` swap-логика (если слот занят — старое в рюкзак); `unequipSlot(heroId, slot)`; class-restriction через `item.classes`. Inventory UI переделан: hero-strip сверху (4 героя, клик/[1-4] переключает), панель снаряжения активного героя (4 слота, клик по занятому = снять), stats-панель с base/+bonus/=effective и preview-delta при ховере, detail-panel с «Надеть на: [hero +N или ✗]» по каждому герою. Персистится в сейв (часть Character).
+- ✅ **D.13 (досрочно) Сундуки минимально** — `chest` PropType с двумя спрайтами (closed/open), `opened: boolean` на инстансе, лут-таблицы `CHEST_LOOT_TABLES` в `src/data/props.ts`, шаг на сундук открывает + даёт айтемы и золото, повторный шаг ничего не даёт; маркер на минимапке (■ → □ для открытых); персистится в сейв. Замки/ловушки — позже на полный D.13.
+- ✅ **B.7 Лут предметов из врагов** — `LootEntry { itemId, count, chance }` + `lootTable?: LootEntry[]` в EnemyDef; helper `rollEnemyLoot(def)` независимым роллом по каждой записи; в `applyDamageToEnemy` после смерти врага дёргаются gold + items, items идут через `addItems()` → ↦ LootToast «Найдено: …» + апдейт inventory; combat-log строка расширена: «Скелет повержен. +N золота, Походный паёк, Зелье здоровья.». Скелет: rations 40%, potion-health 25%, potion-mana 12%, sword 8%.
+- ✅ **C.8 XP накопление** — `EnemyDef.xpReward` (skeleton: 10), `awardPartyXp(amount)` распределяет fairly среди ok-героев (floor split + остаток первым по индексу), не-ok героям XP не идёт. Триггер: смерть врага. Combat-log: «X повержен. … (+N XP)». Combat-end haul: «↑ Опыт +N».
+- ✅ **C.9 Auto level-up** — `XP_FOR_LEVEL[level]` кривая `[_, 0, 10, 30, 80, 200, 500, 1100, 2400]`, `applyLevelUp()` бампит уровень, hpMax/manaMax по формуле `+4×(level-1)` HP / `+2×(level-1)` mana, на уровнях кратных 3 → primary attribute +1. Promotions трекаются в `combat.loot.promotions`, отображаются в haul + `appendLog`. LevelUpToast вне боя. Trainer-gating отложен (по ГДД §7) — добавим флаг при имплементации Phase E.
+- ✅ **Character Sheet (`C` overlay)** — `src/ui/CharacterSheet.tsx`. Hero-strip вверху (как в Inventory), 3-колоночный body: портрет/identity/XP-bar / атрибуты+скилл / боевые показатели+снаряжение. Заглушки под Phase F (заклинания), статусы, достижения. `activeHeroIdx` лифтован в глобальный store, разделяется между Inventory и Sheet.
+- ✅ **Portrait popup в PartyHud** — клик на портрет → меню «Инвентарь / Характеристики», открывает соответствующий overlay с этим героем как активным. Закрывается клик-вне / Esc. Мёртвых не открывает.
+- ✅ **Phase F MVP (магия)** — `src/data/spells.ts` с 4 заклинаниями: Magic Arrow / Fireball / Lightning (mage) + Cure Light Wounds (cleric). Старт: маг знает Magic Arrow, жрец знает Cure Light Wounds. Cast button активна если есть spells + хватает маны. Submenu выбора заклинания → submenu выбора цели (для targeted). AOE и self кастуются сразу. Resolution: `damage = base + d4 + INT/4`, crit на d4=4 (×1.5). Heal с тем же базисом. Mana списывается при коммите каста. Combat-log: «Эльга → Магическая стрела. → Скелет: 16. КРИТ!». Spellbook section в Character Sheet.
+- ✅ **Front/Back row** — `Character.row: 'front' | 'back'`, default по классу: knight+cleric → front, mage+rogue → back. `defaultRow(classId)` helper. `pickEnemyTarget` фильтрует ALIVE front-row first, fallback на back только если все front-row нокаут/мертвы. Save backcompat через `c.row ?? defaultRow(c.classId)`. UI: значок `▣` (front, золотой) / `▢` (back, синий) перед именем в PartyHud + строка «Боевой ряд» в Character Sheet derived stats. Без UI-свапа на v1 (добавим если попросит игрок).
+- ✅ **Particle VFX system (Quake-style)** — `src/engine/particles.ts` core (emit/update/render с гравитацией, drag, fade-out, integer-pixel positions); `src/ui/ParticleOverlay.tsx` отдельный canvas overlay с RAF loop и DPR-aware scaling; `src/data/spell-vfx.ts` эмиттеры на 4 заклинания (magic-arrow трассер→burst, fireball flame+core+smoke + screen-wave, lightning thick bolt+forks, heal sparkle waterfall+ring); `src/data/melee-vfx.ts` curved slashes per class (knight diagonal arc 320px, rogue 3 quick curved cuts, cleric horizontal arc + 8 sun-rays, mage violet vortex). Particles крупные (3-7px) + хаос. Слот-positioning через `viewportRect()` — координаты слотов фракции от ширины раскастер-canvas, попадают в зону перспективно-отрисованных врагов. Можно делать неограниченное число VFX через config — никаких больше PNG для эффектов.
+- ✅ **Test Room** — кнопка «Тестовая комната» в StartMenu. `initTestRoom(map)` строит партию из всех 4 классов с дефолт-stats (13/13/13/13/13), grants все class-spells (mage: magic-arrow + fireball + lightning, cleric: cure-light-wounds, knight/rogue: empty). Используется для playtest VFX/combat/spells без проходжения creation-flow. Внешне — синяя кнопка под «Новая игра».
+- ✅ **Overlay 3-tab system + procedural icons + UI polish (2026-05-01)** — Inventory / Лист персонажа / Заклинания как 3 таба единого окна (одна ширина 1080×640). `OverlayTabs` shared header. Spellbook вынесен из CharacterSheet в отдельный `SpellsSheet` (`B` ключ): grid карточек spell-card с procedural SpellIcon (mage=violet, cleric=gold), описание + tags + cost. CharacterSheet: equipment list убран, **class skill featured-блок** под body с глифом класса, derived stats имеют **title tooltips** с breakdown формулы (HP пул = base+CON*x+lvl*4, ATK = baseAttack+STR/4+бонус). Hero-strip slim text-only без портретов. **Procedural item/spell icons**: `src/ui/ItemIcon.tsx` + `SpellIcon.tsx` — solid color block + unicode glyph, color-by-type (weapon=steel, potion-h=red, potion-m=blue, etc.). PNG в `/public/sprites/items/` остаются в registry для будущего polish, в коде не используются. Освобождает art-gen pipeline для критичных ассетов (враги, NPC, approach-сцены).
+- ✅ **D.12: Двери в стене + переход между картами** (2026-05-01) — Door — это **wall-tile** (`Tile = 'door'`), блокирующий, с overlay door-текстурой в раскастере поверх wall-stone (poster-on-wall эффект). Глиф `D` в map.ts ставит `tile = 'door'` (не floor). Шаг **в** дверь = DoorPrompt модалка (партия не двигается). Door prompt exclusive — блокирует movement + I/C/B. **Реальный transition**: `src/world/maps.ts` MAPS_REGISTRY (m1-dungeon, m2-overworld) + DOOR_LINKS (по `${mapId}|${x},${y}` → destination), `buildMap(id)`, `doorTargetFor()`. `openDoor` строит destination карту, переставляет партию на exitTile с правильным facing, сбрасывает enemies/props/visited. **Сейчас:** дверь m1(5,4) → m2(7,6) south, m2(7,5) → m1(4,4) west. **Известное ограничение**: world state не персистится между картами — убитые враги/открытые сундуки сбрасываются при переходе. Решим через Phase 9 living-world.
+- ✅ **Биом-система + skybox + door-fix + travmaty grass** (2026-05-01, день 2) —
+  - `BiomeTileset` + `BIOMES` registry в `src/world/maps.ts` (stone, grass), `MAP_BIOMES['m2-overworld']='grass'`. Каждый биом — `{wall, floor, door, sky?, wallTopper?}`. Раскастер выбирает tileset по `MAP_BIOMES[currentMapId]` каждый кадр, fallback на 'stone' при опечатке.
+  - Pre-load в `Viewport.tsx` подтягивает все биом-ассеты заранее, чтобы переход через дверь не давал flash-of-missing-texture.
+  - Двери теперь рендерятся **независимо от wallReady**: дверной overlay вынесен из ветки `wallReady` в раскастере. До этого если стенная текстура биома не загружена — дверь была невидима в fallback-fill. Теперь дверь видна в любом биоме сразу.
+  - **Skybox архитектура**: `BiomeTileset.sky?: string` — опциональная панорамная PNG. Раскастер рендерит её в верхней половине экрана, прокручивая по `angle` игрока (360° wrap, blit двумя кусками через стык). Aspect-preserving sampling: `scale = halfH/skyH`, `sampW = width/scale` — пропорции пикселей сохраняются на любом аспекте источника, нет горизонтального растягивания. Square источник тайлится горизонтально (~3 копии на экране для 1:1), 4:1+ панорамы видны как один цельный кадр без повторов.
+  - **Wall-topper архитектура** (под будущее): `BiomeTileset.wallTopper?: { url, heightRatio }` — силуэт PNG над каждой стенной колонкой, с прозрачностью наверху (для крон/крыш/гребней). Раскастер рендерит сверху от стены, тилизуется по тому же `wallHit`, fade по дистанции в union с стеной. **Ассет на сегодня не сделан** — отложено, архитектура готова.
+  - **Промпты в art/**: `tile-prompt.md` расширен outdoor-биомами (grass / forest / desert / snow / mountain / swamp — wall+floor каждый), секцией wall-toppers (treetops / pines / roofs / mountains / swamp). `sky-prompt.md` создан с baseline `sky-overworld-day` + заготовки morning/evening/night под time-of-day-cycle.
+  - **Текущие ассеты в проекте**: `wall-grass-edge.png`, `floor-grass.png` сохранены, m2-overworld визуально травянистая. `sky-overworld-day.png` ещё не сохранён (генерация планируется на 4:1, ждём). Topper не используется.
+- ⏳ **Phase A + B + C.8/9 + F MVP + Front/Back row + Particle VFX + Test Room + 3-tab overlay + procedural icons + двери + биом-система + outdoor-карта + skybox-арх готовы.** Точка входа: **(а) сгенерить sky-overworld-day.png в формате 4:1 и завершить outdoor-визуал, (б) D.11 +2 типа врагов (goblin/zombie), (в) Game-clock минимум для перехода к Phase E, (г) контентное наполнение m2-overworld (NPC, события, переходы)**.
+
+## Открытые вопросы (зафиксированы 2026-05-01)
+
+1. **Skybox 4:1**: дневной skybox генерится, нужен формат именно 4:1 (2048×512). Promo и инструкции в `art/sky-prompt.md`. Текущий output генератора (квадрат) визуально хороший, но при повороте игрока тайлится 3× — повтор планет/туманности виден. После генерации 4:1 — проверить шов на стыке 0/2π.
+2. **Wall-topper PNG**: архитектура сделана, ассет нет. Когда будет готов: `topper-trees.png` 2:1 с прозрачностью наверху, в `BIOMES.grass.wallTopper` раскомментировать строчку. Альтернатива — отказаться от топпера в пользу высоких 1:2 wall-текстур (грасс снизу + кроны сверху одним PNG); решим, когда будет аппетит к outdoor-полировке.
+3. **World-state persistence между картами**: убитые враги / открытые сундуки сбрасываются при `openDoor`-переходе. Сейчас m1↔m2 — fresh slate каждый раз. Решение в Phase 9 living-world (per-map state snapshots в save).
+4. **Time-of-day для skybox**: архитектурно `BIOMES.<x>.sky` — статическая строка. Когда заведём game-clock, переделать в функцию-селектор (см. `sky-prompt.md` внизу). 4 PNG за сутки — morning/day/evening/night. Кросс-фейд между ними — опционально.
+5. **Outdoor контент**: m2-overworld пока пустая — 16×11 травы с одной дверью назад. Нужны: NPC / события / переход в город / переход в пещеру / pre-procedural «лес». Ждёт Phase D.14+E.
+6. **Door UX в open-world**: после выхода из подземелья игрок стоит на (7,6) `facing south` — спиной к двери. Решено по дизайну («только что вышел»), но если playtester жалуется — поменять на `facing north` или повернуть автоматически на повторный шаг к двери.
+7. **Topper vs full-height wall**: альтернативная архитектура — wall-текстуры 1:2 (низ — кромка поля, верх — кроны с прозрачностью). Проще для художника, тяжелее по поддержке (каждый биом → высокая wall-png). Откладываем выбор.

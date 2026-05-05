@@ -1,0 +1,99 @@
+import type { EnemyType } from '../data/enemies';
+import type { PropType } from '../data/props';
+
+export type Tile = 'wall' | 'floor' | 'door';
+
+export interface EnemySpawn {
+  type: EnemyType;
+  x: number;
+  y: number;
+}
+
+export interface PropSpawn {
+  type: PropType;
+  x: number;
+  y: number;
+}
+
+export interface GameMap {
+  width: number;
+  height: number;
+  tiles: Tile[];
+  startX: number;
+  startY: number;
+  enemySpawns: EnemySpawn[];
+  propSpawns: PropSpawn[];
+}
+
+const ENEMY_GLYPHS: Record<string, EnemyType> = {
+  K: 'skeleton',
+};
+
+const PROP_GLYPHS: Record<string, PropType> = {
+  F: 'campfire',
+  C: 'chest',
+  D: 'door',
+};
+
+export function loadMap(text: string): GameMap {
+  const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
+  const height = lines.length;
+  const width = Math.max(...lines.map((l) => l.length));
+  const tiles: Tile[] = new Array(width * height).fill('wall');
+  const enemySpawns: EnemySpawn[] = [];
+  const propSpawns: PropSpawn[] = [];
+  let startX = 1;
+  let startY = 1;
+  for (let y = 0; y < height; y++) {
+    const line = lines[y];
+    for (let x = 0; x < line.length; x++) {
+      const ch = line[x];
+      const i = y * width + x;
+      const enemyType = ENEMY_GLYPHS[ch];
+      if (enemyType) {
+        tiles[i] = 'floor';
+        enemySpawns.push({ type: enemyType, x, y });
+        continue;
+      }
+      const propType = PROP_GLYPHS[ch];
+      if (propType) {
+        // Door props live ON a door-tile (blocking, with door wall-texture).
+        // Other props sit on a regular floor tile.
+        tiles[i] = propType === 'door' ? 'door' : 'floor';
+        propSpawns.push({ type: propType, x, y });
+        continue;
+      }
+      switch (ch) {
+        case '#':
+          tiles[i] = 'wall';
+          break;
+        case '.':
+        case '<':
+        case '>':
+          tiles[i] = 'floor';
+          break;
+        case '+':
+        case "'":
+          tiles[i] = 'door';
+          break;
+        case 'S':
+          tiles[i] = 'floor';
+          startX = x;
+          startY = y;
+          break;
+      }
+    }
+  }
+  return { width, height, tiles, startX, startY, enemySpawns, propSpawns };
+}
+
+export function tileAt(map: GameMap, x: number, y: number): Tile {
+  if (x < 0 || y < 0 || x >= map.width || y >= map.height) return 'wall';
+  return map.tiles[y * map.width + x];
+}
+
+export function isBlocking(t: Tile): boolean {
+  // Doors block by default — interaction (open) is handled by tryMove
+  // before this check returns. See engine/input.ts.
+  return t === 'wall' || t === 'door';
+}
