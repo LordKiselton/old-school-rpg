@@ -66,7 +66,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseHp: 12,
     hpPerCon: 1,
     baseMana: 8,
-    manaPerCast: 3,
+    manaPerCast: 2,
     baseAttack: 7,
     baseDefense: 1,
     primaryAttr: 'int',

@@ -1,4 +1,4 @@
-import type { PropType } from '../data/props';
+import type { PropType, ChestTier } from '../data/props';
 
 export interface Prop {
   id: string;
@@ -14,11 +14,14 @@ export interface Prop {
   disarmed?: boolean;
   /** A botched lockpick jammed the lock — the chest can never be opened. */
   lockBroken?: boolean;
+  /** Reward tier of this chest (drives loot quality). */
+  lootTier?: ChestTier;
 }
 
 export interface PropInit {
   locked?: boolean;
   trapped?: boolean;
+  lootTier?: ChestTier;
 }
 
 export function makeProp(type: PropType, x: number, y: number, init?: PropInit): Prop {
@@ -30,6 +33,7 @@ export function makeProp(type: PropType, x: number, y: number, init?: PropInit):
     opened: type === 'chest' ? false : undefined,
     locked: type === 'chest' ? init?.locked : undefined,
     trapped: type === 'chest' ? init?.trapped : undefined,
+    lootTier: type === 'chest' ? init?.lootTier ?? 'common' : undefined,
     disarmed: false,
   };
 }

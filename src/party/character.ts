@@ -338,6 +338,39 @@ export interface CharacterDraft {
   attributes: Attributes;
 }
 
+/** Class starting kit: hands (left→right) + body armor. Gives each hero an
+ *  immediate combat identity at L1 — rogue already dual-wields, mage already
+ *  channels a staff — so the very first fight plays the way the class should.
+ *  Dungeon loot upgrades from here. */
+const STARTER_EQUIP: Record<ClassId, { hands: ItemId[]; armor?: ItemId }> = {
+  knight: { hands: ['sword'], armor: 'leather-armor' },
+  mage: { hands: ['apprentice-staff'], armor: 'mage-robe' },
+  rogue: { hands: ['dagger', 'dagger'], armor: 'leather-armor' },
+  cleric: { hands: ['mace'], armor: 'leather-armor' },
+};
+
+/** Shared party supplies handed out at the start of a new game. */
+export const STARTER_PARTY_ITEMS: { itemId: ItemId; count: number }[] = [
+  { itemId: 'rations', count: 3 },
+  { itemId: 'potion-health', count: 2 },
+  { itemId: 'potion-mana', count: 1 },
+];
+
+/** Return a copy of `c` wearing its class starting kit, with HP/mana caps
+ *  recomputed (so a +stat focus already counts toward full hp/mana). */
+export function withStarterGear(c: Character): Character {
+  const kit = STARTER_EQUIP[c.classId];
+  let eq: Equipment = {};
+  for (const id of kit.hands) {
+    // First hand → right, second → left (dual-wield). placeEquip handles
+    // two-handers (staff) occupying both hands automatically.
+    const hand = eq.rightHand ? 'leftHand' : 'rightHand';
+    eq = placeEquip(eq, id, hand).equipment;
+  }
+  if (kit.armor) eq = placeEquip(eq, kit.armor).equipment;
+  return recomputeMaxes({ ...c, equipment: eq });
+}
+
 export function makeCharacter(draft: CharacterDraft): Character {
   const cls = CLASSES[draft.classId];
   const hpMax = computeHpMax(draft.classId, 1, draft.attributes.con);

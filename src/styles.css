@@ -133,8 +133,6 @@ body {
 
 /* Full-map overlay (key M) */
 .map-panel {
-  width: min(92vw, 760px);
-  max-height: 88vh;
   display: flex;
   flex-direction: column;
 }
@@ -338,9 +336,10 @@ body {
 .inventory-v2,
 .inventory-v3,
 .journal,
-.character-sheet {
-  /* Both per-hero overlays share width + height — they're tabs of the same
-     window conceptually, so swapping shouldn't shift anything. */
+.character-sheet,
+.map-panel {
+  /* These overlays are tabs of the same window conceptually, so swapping
+     between them shouldn't shift or resize anything. Shared box. */
   width: min(1080px, 98%);
   height: min(640px, 92vh);
   max-height: 92%;

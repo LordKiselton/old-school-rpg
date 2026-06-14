@@ -1277,7 +1277,7 @@ export const useGame = create<GameState>((set, get) => {
       if (prop.trapped && !prop.disarmed) {
         springTrap();
       }
-      const loot = rollChestLoot();
+      const loot = rollChestLoot(prop.lootTier);
       const goldGain = loot.gold[0];
       const nextProps = props.map((p) =>
         p.id === propId ? { ...p, opened: true, disarmed: true } : p,
@@ -1356,7 +1356,7 @@ export const useGame = create<GameState>((set, get) => {
       const visited = new Set<number>();
       markVisited(visited, map, map.startX, map.startY);
       const enemies = map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped }));
+      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier }));
       clearSave();
       set({
         map,

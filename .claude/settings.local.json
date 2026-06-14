@@ -19,7 +19,13 @@
       "Bash(grep -cE \"guarding: \\\\{\\\\},\" src/engine/state.ts)",
       "Bash(awk '{ print NR\": \"length\\($0\\) }' src/world/maps/m1-test.txt)",
       "PowerShell(Copy-Item \"$env:TEMP\\\\map.out\" \"C:\\\\old-school-rpg\\\\src\\\\world\\\\maps\\\\m1-test.txt\" -Force; $lines = Get-Content \"C:\\\\old-school-rpg\\\\src\\\\world\\\\maps\\\\m1-test.txt\"; \"lines=$\\($lines.Count\\)\"; $lines | ForEach-Object { $_.Length } | Group-Object | ForEach-Object { \"len $\\($_.Name\\): x$\\($_.Count\\)\" })",
-      "Bash(cat >> *)"
+      "Bash(cat >> *)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" regen-map.cjs)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" \"C:/tmp/regen-map.cjs\")",
+      "Bash(cd /c/old-school-rpg)",
+      "Bash(find \"C:/old-school-rpg\" -maxdepth 2 -iname \"*.md\" -not -path \"*/node_modules/*\")",
+      "Bash(ls \"C:/old-school-rpg/docs\")",
+      "Bash(grep -nE \"^#{1,3} |^## Phase|Phase [A-J]\" BACKLOG.md)"
     ]
   }
 }

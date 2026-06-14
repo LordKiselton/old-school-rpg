@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ATTRIBUTE_LABEL, CLASSES, type Attribute, type ClassId } from '../data/classes';
 import {
   makeCharacter,
+  withStarterGear,
+  STARTER_PARTY_ITEMS,
   rollAttributes,
   type Attributes,
   type Character,
@@ -49,7 +51,11 @@ export function CharacterCreation() {
     if (next.length === 4) {
       const game = useGame.getState();
       game.init(buildMap('m1-dungeon'));
-      game.setParty(next);
+      // Equip each hero with their class starting kit, then hand the party
+      // its shared starting supplies (rations/potions). init() wiped the
+      // inventory, so addItems must run after it.
+      game.setParty(next.map(withStarterGear));
+      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
       game.setScene('dungeon');
     } else {
       setMembers(next);

@@ -31,9 +31,9 @@ export function bestRogue(party: Character[]): Character | null {
 }
 
 // Difficulty of dungeon locks/traps (tuned against raw DEX ~10-16).
-export const LOCK_DC = 18;
-export const TRAP_DC = 20;
-export const TRAP_DAMAGE = 8;
+export const LOCK_DC = 16;
+export const TRAP_DC = 19;
+export const TRAP_DAMAGE = 10;
 
 /** Rough success odds (%) of `statValue` against `dc`, for UI hints. */
 export function successChance(statValue: number, dc: number): number {

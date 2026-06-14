@@ -1,5 +1,5 @@
 import type { EnemyType } from '../data/enemies';
-import type { PropType } from '../data/props';
+import type { PropType, ChestTier } from '../data/props';
 
 export type Tile = 'wall' | 'floor' | 'door';
 
@@ -15,6 +15,7 @@ export interface PropSpawn {
   y: number;
   locked?: boolean;
   trapped?: boolean;
+  lootTier?: ChestTier;
 }
 
 export interface GameMap {
@@ -34,14 +35,20 @@ const ENEMY_GLYPHS: Record<string, EnemyType> = {
 
 const PROP_GLYPHS: Record<string, PropType> = {
   F: 'campfire',
-  C: 'chest',
   D: 'door',
 };
 
-/** Chest variants: L = locked, T = locked + trapped (the dangerous prize). */
-const CHEST_VARIANTS: Record<string, { locked?: boolean; trapped?: boolean }> = {
-  L: { locked: true },
-  T: { locked: true, trapped: true },
+/** Chest glyphs and their variant/tier. Effort maps to reward:
+ *  C = plain (common), L = locked (fine), T = locked + trapped (fine),
+ *  X = great hoard (boss reward, unlocked but you must earn your way in). */
+const CHEST_VARIANTS: Record<
+  string,
+  { locked?: boolean; trapped?: boolean; lootTier: ChestTier }
+> = {
+  C: { lootTier: 'common' },
+  L: { locked: true, lootTier: 'fine' },
+  T: { locked: true, trapped: true, lootTier: 'fine' },
+  X: { lootTier: 'great' },
 };
 
 export function loadMap(text: string): GameMap {
