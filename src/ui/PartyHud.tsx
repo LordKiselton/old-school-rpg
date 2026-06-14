@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from 'react';
+import { useGame } from '../engine/state';
+import { Portrait } from '../party/portraits';
+import { CLASSES } from '../data/classes';
+
+const PORTRAIT_SIZE = 88;
+const REST_FLASH_MS = 900;
+
+export function PartyHud() {
+  const party = useGame((s) => s.party);
+  const combat = useGame((s) => s.combat);
+  const defending = useGame((s) => s.defending);
+  const lastRestAt = useGame((s) => s.lastRestAt);
+  const lastLevelUpAt = useGame((s) => s.lastLevelUpAt);
+  const lastLevelUpName = useGame((s) => s.lastLevelUpName);
+  const openOverlayForHero = useGame((s) => s.openOverlayForHero);
+  const [restFlashKey, setRestFlashKey] = useState<number | null>(null);
+  const [popupHeroId, setPopupHeroId] = useState<string | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (lastRestAt == null) return;
+    setRestFlashKey(lastRestAt);
+    const t = setTimeout(() => setRestFlashKey(null), REST_FLASH_MS);
+    return () => clearTimeout(t);
+  }, [lastRestAt]);
+
+  // Close popup on outside click or Esc
+  useEffect(() => {
+    if (!popupHeroId) return;
+    const onDown = (e: MouseEvent) => {
+      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
+        setPopupHeroId(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopupHeroId(null);
+    };
+    // Defer one tick so the click that opened the popup doesn't immediately close it
+    const t = setTimeout(() => {
+      window.addEventListener('mousedown', onDown);
+      window.addEventListener('keydown', onKey);
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [popupHeroId]);
+
+  if (!party) return null;
+
+  const activeRef = combat?.turnOrder[combat.activeIdx];
+  const activeHeroId =
+    combat?.awaitingHero && activeRef?.kind === 'hero' ? activeRef.id : null;
+
+  return (
+    <div className="party-hud">
+      {party.map((c, idx) => {
+        const hpPct = Math.max(0, (c.hp / c.hpMax) * 100);
+        const manaPct = c.manaMax > 0 ? Math.max(0, (c.mana / c.manaMax) * 100) : 0;
+        const active = c.id === activeHeroId;
+        const isDefending = defending.has(c.id);
+        const flashing = restFlashKey != null && c.status !== 'dead';
+        // Golden flash pulse if THIS hero just levelled up.
+        const justLeveled =
+          lastLevelUpAt != null &&
+          lastLevelUpName === c.name &&
+          performance.now() - lastLevelUpAt < 1200;
+        const cls = `member-card status-${c.status}${active ? ' active' : ''}${
+          isDefending ? ' defending' : ''
+        }${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}`;
+        const isPopupOpen = popupHeroId === c.id;
+
+        const onPortraitClick = () => {
+          if (c.status === 'dead') return; // can't open menus for dead heroes
+          setPopupHeroId(isPopupOpen ? null : c.id);
+        };
+
+        return (
+          <div key={c.id} className={cls} data-hero-id={c.id}>
+            <button
+              type="button"
+              className="member-frame"
+              onClick={onPortraitClick}
+              aria-label={`Меню героя ${c.name}`}
+            >
+              <Portrait
+                classId={c.classId}
+                gender={c.gender}
+                portraitId={c.portraitId}
+                size={PORTRAIT_SIZE}
+              />
+              <div className="member-bars">
+                <div className="bar hp">
+                  <div className="fill" style={{ width: `${hpPct}%` }} />
+                  <span>{c.hp}/{c.hpMax}</span>
+                </div>
+                {c.manaMax > 0 && (
+                  <div className="bar mana">
+                    <div className="fill" style={{ width: `${manaPct}%` }} />
+                    <span>{c.mana}/{c.manaMax}</span>
+                  </div>
+                )}
+              </div>
+            </button>
+            <div className="member-meta">
+              <span className="member-name">
+                <span className={`row-tag row-${c.row}`} title={c.row === 'front' ? 'Передний ряд' : 'Задний ряд'}>
+                  {c.row === 'front' ? '▣' : '▢'}
+                </span>
+                {c.name}
+              </span>
+              <span className="member-class">
+                {CLASSES[c.classId].name} · ур.{c.level}
+                {isDefending && <span className="def-tag"> · защ.</span>}
+              </span>
+            </div>
+            {isPopupOpen && (
+              <div className="hero-popup" ref={popupRef} onClick={(e) => e.stopPropagation()}>
+                <div className="hero-popup-title">{c.name}</div>
+                <button
+                  className="hero-popup-btn"
+                  onClick={() => {
+                    openOverlayForHero('inventory', idx);
+                    setPopupHeroId(null);
+                  }}
+                >
+                  Инвентарь
+                </button>
+                <button
+                  className="hero-popup-btn"
+                  onClick={() => {
+                    openOverlayForHero('character', idx);
+                    setPopupHeroId(null);
+                  }}
+                >
+                  Характеристики
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

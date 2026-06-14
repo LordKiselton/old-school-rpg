@@ -1,0 +1,1482 @@
+import { create } from 'zustand';
+import type { GameMap } from '../world/map';
+import type { Character } from '../party/character';
+import type { Enemy } from '../world/enemy';
+import type { EnemyState } from '../data/enemies';
+import { ENEMIES, rollEnemyLoot } from '../data/enemies';
+import { makeEnemy } from '../world/enemy';
+import type { Prop } from '../world/prop';
+import { makeProp } from '../world/prop';
+import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
+import { ITEMS } from '../data/items';
+import { rollChestLoot } from '../data/props';
+import { canEquip, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
+import type { SpellId } from '../data/spells';
+import { SPELLS, rollSpellEffect } from '../data/spells';
+import type { ClassId } from '../data/classes';
+import {
+  fireMagicArrowVfx,
+  fireFireballVfx,
+  fireLightningVfx,
+  fireHealVfx,
+  enemySlotPos,
+  heroPortraitPos,
+  getSpellProjectileMs,
+} from '../data/spell-vfx';
+import { fireMeleeVfxForClass } from '../data/melee-vfx';
+import type {
+  CombatLogEntry,
+  CombatSlot,
+  CombatState,
+  HeroAction,
+  PendingAction,
+} from '../combat/types';
+import type { VfxEffect } from '../combat/vfx';
+import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
+import { tileAt } from '../world/map';
+import { buildMap, doorTargetFor, type MapId } from '../world/maps';
+import {
+  buildTurnOrder,
+  pickEnemyTarget,
+  rollAttack,
+} from '../combat/engine';
+import { clearSave, loadSave, writeSave } from './save';
+
+export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
+export type Overlay = null | 'inventory' | 'character' | 'spells';
+export type Facing = 0 | 1 | 2 | 3;
+
+const FACING_ANGLE: Record<Facing, number> = {
+  0: -Math.PI / 2,
+  1: 0,
+  2: Math.PI / 2,
+  3: Math.PI,
+};
+
+export function angleForFacing(f: Facing): number {
+  return FACING_ANGLE[f];
+}
+
+export interface Logical {
+  x: number;
+  y: number;
+  facing: Facing;
+}
+
+export interface Visual {
+  x: number;
+  y: number;
+  angle: number;
+}
+
+interface Anim {
+  from: Visual;
+  to: Visual;
+  t0: number;
+  duration: number;
+}
+
+const ACTION_APPLY_MS = 350;
+const ACTION_END_MS = 750;
+
+interface GameState {
+  scene: Scene;
+  party: Character[] | null;
+  map: GameMap | null;
+  enemies: Enemy[];
+  props: Prop[];
+  logical: Logical;
+  visual: Visual;
+  anim: Anim | null;
+  visited: Set<number>;
+  combat: CombatState | null;
+  defending: Set<string>;
+  lastRestAt: number | null;
+  gold: number;
+  lastGoldGainAt: number | null;
+  lastGoldGainAmount: number;
+  inventory: InventoryStack[];
+  lastLootAt: number | null;
+  lastLootSummary: string | null;
+  overlay: Overlay;
+  activeHeroIdx: number;
+  lastLevelUpAt: number | null;
+  lastLevelUpName: string | null;
+  lastLevelUpLevel: number;
+  /** When non-null, a door prompt modal is open. Movement is blocked. */
+  doorPropId: string | null;
+  /** Which map is currently loaded — used by door logic to look up
+   *  destination links. */
+  currentMapId: MapId;
+
+  setScene: (scene: Scene) => void;
+  setParty: (party: Character[]) => void;
+  setMap: (map: GameMap) => void;
+  init: (map: GameMap) => void;
+  initTestRoom: (map: GameMap) => void;
+  loadFromSave: (map: GameMap) => boolean;
+  addItems: (stacks: InventoryStack[]) => void;
+  setOverlay: (overlay: Overlay) => void;
+  setActiveHeroIdx: (idx: number) => void;
+  openOverlayForHero: (overlay: Overlay, heroIdx: number) => void;
+  openChest: (propId: string) => boolean;
+  promptDoor: (propId: string) => void;
+  closeDoorPrompt: () => void;
+  openDoor: (propId: string) => void;
+  equipItem: (heroId: string, itemId: ItemId) => boolean;
+  unequipSlot: (heroId: string, slot: EquipSlot) => boolean;
+  setLogical: (next: Logical) => void;
+  startAnim: (toX: number, toY: number, toAngle: number, duration: number) => void;
+  tickAnim: (now: number) => void;
+  restParty: () => boolean;
+
+  startCombat: (enemyIds: string[], faceX: number, faceY: number) => void;
+  endCombat: () => void;
+  performHeroAction: (action: HeroAction) => void;
+  performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
+  performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
+  tickCombat: (now: number) => void;
+}
+
+export const useGame = create<GameState>((set, get) => {
+  function appendLog(entry: CombatLogEntry) {
+    const c = get().combat;
+    if (!c) return;
+    set({ combat: { ...c, log: [...c.log, entry] } });
+  }
+
+  function pushVfx(effect: VfxEffect) {
+    const c = get().combat;
+    if (!c) return;
+    set({ combat: { ...c, vfx: [...c.vfx, effect] } });
+  }
+
+  function pruneVfx(now: number) {
+    const c = get().combat;
+    if (!c || c.vfx.length === 0) return;
+    const fresh = c.vfx.filter((v) => now - v.t0 < vfxDuration(v));
+    if (fresh.length !== c.vfx.length) {
+      set({ combat: { ...get().combat!, vfx: fresh } });
+    }
+  }
+
+  function setEnemyState(id: string, state: EnemyState) {
+    set((s) => ({
+      enemies: s.enemies.map((e) => (e.id === id ? { ...e, state } : e)),
+    }));
+  }
+
+  function applyDamageToHero(heroId: string, dmg: number) {
+    set((s) => {
+      if (!s.party) return s;
+      const party = s.party.map((c) => {
+        if (c.id !== heroId) return c;
+        const hp = Math.max(0, c.hp - dmg);
+        return {
+          ...c,
+          hp,
+          status: hp <= 0 ? ('unconscious' as const) : c.status,
+        };
+      });
+      return { party };
+    });
+  }
+
+  /**
+   * Award XP equally to alive heroes (status === 'ok'). Mutates each
+   * affected hero's xp; if any hero crosses an XP threshold, promotes
+   * them to the next level via applyLevelUp(). Latest level-up info is
+   * surfaced via lastLevelUpAt/Name/Level for HUD/toasts.
+   */
+  function awardPartyXp(amount: number): { totalXp: number; promotions: { name: string; level: number }[] } {
+    const promotions: { name: string; level: number }[] = [];
+    let totalXp = 0;
+    set((s) => {
+      if (!s.party || amount <= 0) return s;
+      const aliveIdx = s.party
+        .map((c, i) => (c.status === 'ok' ? i : -1))
+        .filter((i) => i >= 0);
+      if (aliveIdx.length === 0) return s;
+      // Fair distribution: floor split, remainder awarded to the first
+      // N heroes so the sum stays exactly `amount`.
+      const each = Math.floor(amount / aliveIdx.length);
+      const remainder = amount - each * aliveIdx.length;
+      totalXp = amount;
+      const bonusForIdx = new Set(aliveIdx.slice(0, remainder));
+      const next = s.party.map((c, i) => {
+        if (c.status !== 'ok') return c;
+        const gain = each + (bonusForIdx.has(i) ? 1 : 0);
+        let updated: typeof c = { ...c, xp: c.xp + gain };
+        while (
+          updated.level < XP_FOR_LEVEL.length - 1 &&
+          updated.xp >= XP_FOR_LEVEL[updated.level + 1]
+        ) {
+          updated = applyLevelUp(updated);
+          promotions.push({ name: updated.name, level: updated.level });
+        }
+        return updated;
+      });
+      const lastPromo = promotions[promotions.length - 1] ?? null;
+      return {
+        ...s,
+        party: next,
+        lastLevelUpAt: lastPromo ? performance.now() : s.lastLevelUpAt,
+        lastLevelUpName: lastPromo?.name ?? s.lastLevelUpName,
+        lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
+      };
+    });
+    return { totalXp, promotions };
+  }
+
+  function applyDamageToEnemy(enemyId: string, dmg: number) {
+    let killedEnemy: Enemy | null = null;
+    set((s) => ({
+      enemies: s.enemies.map((e) => {
+        if (e.id !== enemyId) return e;
+        const hp = Math.max(0, e.hp - dmg);
+        const dying = hp <= 0 && e.diedAt == null;
+        const state: EnemyState = 'hit';
+        if (dying) killedEnemy = e;
+        return {
+          ...e,
+          hp,
+          state,
+          diedAt: dying && e.diedAt == null ? performance.now() : e.diedAt,
+        };
+      }),
+    }));
+    if (killedEnemy) {
+      const def = ENEMIES[(killedEnemy as Enemy).type];
+      const [min, max] = def.goldDrop;
+      const goldDrop = Math.floor(Math.random() * (max - min + 1)) + min;
+      const itemDrops = rollEnemyLoot(def);
+      set((s) => {
+        const next: Partial<typeof s> = {
+          gold: s.gold + goldDrop,
+          lastGoldGainAt: performance.now(),
+          lastGoldGainAmount: goldDrop,
+        };
+        if (s.combat) {
+          const lootItems = [...s.combat.loot.items];
+          for (const drop of itemDrops) {
+            const idx = lootItems.findIndex((i) => i.itemId === drop.itemId);
+            if (idx >= 0) {
+              lootItems[idx] = { ...lootItems[idx], count: lootItems[idx].count + drop.count };
+            } else {
+              lootItems.push({ ...drop });
+            }
+          }
+          next.combat = {
+            ...s.combat,
+            loot: {
+              ...s.combat.loot,
+              gold: s.combat.loot.gold + goldDrop,
+              items: lootItems,
+            },
+          };
+        }
+        return next;
+      });
+      if (itemDrops.length > 0) {
+        get().addItems(itemDrops);
+      }
+      // XP: distribute reward among alive heroes; record promotions on the
+      // combat haul so the victory modal can announce them.
+      const xpResult = awardPartyXp(def.xpReward);
+      if (xpResult.totalXp > 0) {
+        set((s) => {
+          if (!s.combat) return s;
+          return {
+            combat: {
+              ...s.combat,
+              loot: {
+                ...s.combat.loot,
+                xp: s.combat.loot.xp + xpResult.totalXp,
+                promotions: [...s.combat.loot.promotions, ...xpResult.promotions],
+              },
+            },
+          };
+        });
+      }
+      const itemsSummary = itemDrops
+        .map((d) => `${ITEMS[d.itemId].name}${d.count > 1 ? ` ×${d.count}` : ''}`)
+        .join(', ');
+      const tail = itemsSummary ? `, ${itemsSummary}` : '';
+      const xpTag = def.xpReward > 0 ? ` (+${def.xpReward} XP)` : '';
+      appendLog({
+        kind: 'info',
+        text: `${def.name} повержен. +${goldDrop} золота${tail}.${xpTag}`,
+      });
+      for (const promo of xpResult.promotions) {
+        appendLog({
+          kind: 'info',
+          text: `${promo.name} получает уровень ${promo.level}!`,
+        });
+      }
+    }
+  }
+
+  function checkEndConditions(): 'victory' | 'wipe' | null {
+    const s = get();
+    if (!s.combat || !s.party) return null;
+    const aliveEnemies = s.enemies.filter(
+      (e) => s.combat!.enemyIds.includes(e.id) && e.hp > 0,
+    );
+    if (aliveEnemies.length === 0) return 'victory';
+    const aliveParty = s.party.filter((c) => c.status === 'ok');
+    if (aliveParty.length === 0) return 'wipe';
+    return null;
+  }
+
+  function advanceTurn() {
+    const s = get();
+    if (!s.combat) return;
+    const order = s.combat.turnOrder;
+    let nextIdx = s.combat.activeIdx + 1;
+    let nextRound = s.combat.round;
+
+    for (let safety = 0; safety < order.length * 4; safety++) {
+      if (nextIdx >= order.length) {
+        nextIdx = 0;
+        nextRound += 1;
+        appendLog({ kind: 'round', text: `— Раунд ${nextRound} —` });
+      }
+      const ref = order[nextIdx];
+      const alive = isCombatantAlive(ref);
+      if (alive) break;
+      nextIdx += 1;
+    }
+
+    set({
+      combat: {
+        ...get().combat!,
+        activeIdx: nextIdx,
+        round: nextRound,
+        awaitingHero: false,
+      },
+      defending: clearDefendingForActor(get().defending, get().combat!.turnOrder[nextIdx]),
+    });
+
+    const ended = checkEndConditions();
+    if (ended) {
+      set({ combat: { ...get().combat!, ended } });
+      if (ended === 'victory') {
+        appendLog({ kind: 'death', text: 'Победа.' });
+      } else {
+        appendLog({ kind: 'death', text: 'Партия пала.' });
+      }
+      return;
+    }
+
+    activateCurrentTurn();
+  }
+
+  function activateCurrentTurn() {
+    const s = get();
+    if (!s.combat || s.combat.ended) return;
+    const ref = s.combat.turnOrder[s.combat.activeIdx];
+    if (!ref) return;
+    if (!isCombatantAlive(ref)) {
+      advanceTurn();
+      return;
+    }
+    if (ref.kind === 'hero') {
+      set({ combat: { ...s.combat, awaitingHero: true } });
+    } else {
+      startEnemyTurn(performance.now());
+    }
+  }
+
+  function isCombatantAlive(ref: { kind: 'hero' | 'enemy'; id: string }): boolean {
+    const s = get();
+    if (ref.kind === 'hero') {
+      const c = s.party?.find((p) => p.id === ref.id);
+      return !!c && c.status === 'ok';
+    }
+    const e = s.enemies.find((x) => x.id === ref.id);
+    if (!e || e.hp <= 0) return false;
+    // Waiting enemies (not in any active slot) skip their turn until promoted.
+    const slots = s.combat?.frontSlots;
+    if (!slots) return true;
+    return slots.some((slot) => slot.enemyId === ref.id);
+  }
+
+  function clearDefendingForActor(
+    defending: Set<string>,
+    actor: { kind: 'hero' | 'enemy'; id: string } | undefined,
+  ) {
+    if (!actor || actor.kind !== 'hero') return defending;
+    if (!defending.has(actor.id)) return defending;
+    const next = new Set(defending);
+    next.delete(actor.id);
+    return next;
+  }
+
+  function startEnemyTurn(now: number) {
+    const s = get();
+    if (!s.combat || !s.party) return;
+    const ref = s.combat.turnOrder[s.combat.activeIdx];
+    if (ref.kind !== 'enemy') return;
+    const enemy = s.enemies.find((e) => e.id === ref.id);
+    if (!enemy || enemy.hp <= 0) {
+      advanceTurn();
+      return;
+    }
+    const target = pickEnemyTarget(s.party);
+    if (!target) {
+      advanceTurn();
+      return;
+    }
+    setEnemyState(enemy.id, 'attack');
+    const pending: PendingAction = {
+      actor: { kind: 'enemy', id: enemy.id },
+      target: { kind: 'hero', id: target.id },
+      action: 'attack',
+      startedAt: now,
+      applyAt: now + ACTION_APPLY_MS,
+      endAt: now + ACTION_END_MS,
+      resolved: false,
+    };
+    set({ combat: { ...s.combat, pending, awaitingHero: false } });
+  }
+
+  /** Heal a hero by N HP (capped at hpMax). Wakes 'unconscious' to 'ok'
+   *  if the heal is enough to bring them back above 0. */
+  function applyHealToHero(heroId: string, amount: number) {
+    set((s) => {
+      if (!s.party) return s;
+      const party = s.party.map((c) => {
+        if (c.id !== heroId) return c;
+        if (c.status === 'dead') return c; // dead requires temple
+        const newHp = Math.min(c.hpMax, c.hp + amount);
+        const newStatus = newHp > 0 && c.status === 'unconscious' ? 'ok' as const : c.status;
+        return { ...c, hp: newHp, status: newStatus };
+      });
+      return { party };
+    });
+  }
+
+  /** Fire particle VFX for a spell. Resolves screen positions from combat
+   *  slots (enemies) or hero portraits (allies). */
+  function fireSpellParticles(
+    spellId: SpellId,
+    targets: { kind: 'hero' | 'enemy'; id: string }[],
+    frontSlots: { x: number; y: number; enemyId: string | null }[],
+  ) {
+    const enemyPositions = targets
+      .filter((t) => t.kind === 'enemy')
+      .map((t) => {
+        const slotIdx = frontSlots.findIndex((sl) => sl.enemyId === t.id);
+        return enemySlotPos(slotIdx >= 0 ? slotIdx : 0);
+      });
+    const heroPositions = targets
+      .filter((t) => t.kind === 'hero')
+      .map((t) => heroPortraitPos(t.id));
+
+    switch (spellId) {
+      case 'magic-arrow':
+        for (const pos of enemyPositions) fireMagicArrowVfx(pos);
+        break;
+      case 'fireball':
+        if (enemyPositions.length > 0) fireFireballVfx(enemyPositions);
+        break;
+      case 'lightning':
+        for (const pos of enemyPositions) fireLightningVfx(pos);
+        break;
+      case 'cure-light-wounds':
+        for (const pos of heroPositions) fireHealVfx(pos);
+        break;
+    }
+  }
+
+  /** Apply a spell cast — handles damage / heal, single / AOE, with VFX
+   *  numbers and combat log. Mana was already deducted in performHeroSpell. */
+  function resolveSpellCast(caster: Character, p: PendingAction) {
+    const s = get();
+    if (!s.combat || !s.party || !p.spellId) return;
+    const spellDef = SPELLS[p.spellId as SpellId];
+    if (!spellDef) return;
+    const now = performance.now();
+
+    // Build the list of resolved targets. AOE → all live enemies in slots.
+    const targets: { kind: 'hero' | 'enemy'; id: string; name: string; partyIdx: number }[] = [];
+    const refs: PendingAction['targets'] = p.targets ?? (p.target ? [p.target] : []);
+    for (const ref of refs) {
+      if (ref.kind === 'enemy') {
+        const e = s.enemies.find((x) => x.id === ref.id);
+        if (e && e.hp > 0) {
+          targets.push({ kind: 'enemy', id: e.id, name: ENEMIES[e.type].name, partyIdx: -1 });
+        }
+      } else {
+        const idx = s.party.findIndex((c) => c.id === ref.id);
+        const c = s.party[idx];
+        if (c && c.status !== 'dead') {
+          targets.push({ kind: 'hero', id: c.id, name: c.name, partyIdx: idx });
+        }
+      }
+    }
+
+    if (targets.length === 0) {
+      appendLog({ kind: 'info', text: `${caster.name}: ${spellDef.name} — нет цели.` });
+      return;
+    }
+
+    appendLog({
+      kind: 'spell',
+      text: `${caster.name} → ${spellDef.name}.`,
+    });
+
+    // VFX projectile was already fired at commit-time in performHeroSpell —
+    // its impact burst spawns ~now (projectileMs synced with applyAt).
+
+    for (const t of targets) {
+      const result = rollSpellEffect(spellDef, caster.attributes.int);
+      if (spellDef.effect === 'damage' && t.kind === 'enemy') {
+        const critTag = result.crit ? ' КРИТ!' : '';
+        appendLog({
+          kind: result.crit ? 'crit' : 'damage',
+          text: `  → ${t.name}: ${result.amount}.${critTag}`,
+        });
+        pushVfx({
+          kind: 'number',
+          id: vfxId(),
+          text: result.crit ? `−${result.amount} КРИТ!` : `−${result.amount}`,
+          tone: result.crit ? 'crit' : 'dmg',
+          target: { kind: 'enemy' },
+          t0: now,
+        });
+        pushVfx({
+          kind: 'shake',
+          id: vfxId(),
+          magnitude: result.crit ? 0.6 : 0.4,
+          t0: now,
+        });
+        applyDamageToEnemy(t.id, result.amount);
+      } else if (spellDef.effect === 'heal' && t.kind === 'hero') {
+        appendLog({
+          kind: 'heal',
+          text: `  → ${t.name}: +${result.amount} HP.`,
+        });
+        pushVfx({
+          kind: 'number',
+          id: vfxId(),
+          text: `+${result.amount}`,
+          tone: 'dmg',
+          target: { kind: 'hero', partyIdx: t.partyIdx },
+          t0: now,
+        });
+        applyHealToHero(t.id, result.amount);
+      }
+    }
+  }
+
+  function resolvePending() {
+    const s = get();
+    if (!s.combat || !s.combat.pending || !s.party) return;
+    const p = s.combat.pending;
+    const actor =
+      p.actor.kind === 'hero'
+        ? s.party.find((c) => c.id === p.actor.id)
+        : s.enemies.find((e) => e.id === p.actor.id);
+    if (!actor) {
+      set({ combat: { ...s.combat, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    // Item use is resolved immediately in performHeroItem; skip here.
+    if (p.action === 'use-item') {
+      set({ combat: { ...s.combat, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    // Spell cast — branched separately because formulas / multi-target /
+    // healing all differ from the basic attack path.
+    if (p.action === 'cast' && p.spellId && p.actor.kind === 'hero') {
+      const heroActor = actor as Character;
+      resolveSpellCast(heroActor, p);
+      set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    const target = p.target
+      ? p.target.kind === 'hero'
+        ? s.party.find((c) => c.id === p.target!.id)
+        : s.enemies.find((e) => e.id === p.target!.id)
+      : null;
+    if (!target) {
+      set({ combat: { ...s.combat, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    const targetDefending = p.target?.kind === 'hero' && s.defending.has(p.target.id);
+    const outcome = rollAttack(actor, target, !!targetDefending);
+
+    const actorName = nameOf(actor);
+    const targetName = nameOf(target);
+
+    const targetIsHero = p.target?.kind === 'hero';
+    const targetIsEnemy = p.target?.kind === 'enemy';
+    const partyIdx = targetIsHero
+      ? s.party.findIndex((c) => c.id === p.target!.id)
+      : -1;
+
+    const now = performance.now();
+
+    if (outcome.miss) {
+      appendLog({ kind: 'miss', text: `${actorName} → ${targetName}: промах.` });
+      pushVfx({
+        kind: 'number',
+        id: vfxId(),
+        text: 'мимо',
+        tone: 'miss',
+        target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy' },
+        t0: now,
+      });
+    } else {
+      const critTag = outcome.crit ? ' КРИТ!' : '';
+      appendLog({
+        kind: outcome.crit ? 'crit' : 'damage',
+        text: `${actorName} → ${targetName}: ${outcome.damage}.${critTag}`,
+      });
+      pushVfx({
+        kind: 'number',
+        id: vfxId(),
+        text: outcome.crit ? `−${outcome.damage} КРИТ!` : `−${outcome.damage}`,
+        tone: outcome.crit ? 'crit' : 'dmg',
+        target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy' },
+        t0: now,
+      });
+
+      const shakeMag = outcome.crit ? 1.0 : 0.5;
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
+
+      if (targetIsHero) {
+        pushVfx({
+          kind: 'vignette',
+          id: vfxId(),
+          magnitude: outcome.crit ? 1.0 : 0.65,
+          t0: now,
+        });
+      }
+
+      if (targetIsEnemy) {
+        applyDamageToEnemy(p.target!.id, outcome.damage);
+        // Class-specific melee particle slash on a successful hero hit
+        if (p.actor.kind === 'hero' && 'attributes' in actor) {
+          const slotIdx = s.combat.frontSlots.findIndex((sl) => sl.enemyId === p.target!.id);
+          fireMeleeVfxForClass(actor.classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
+        }
+      } else if (targetIsHero) {
+        applyDamageToHero(p.target!.id, outcome.damage);
+        if (get().party?.find((c) => c.id === p.target!.id)?.status === 'unconscious') {
+          appendLog({ kind: 'death', text: `${targetName} без сознания.` });
+        }
+      }
+
+      // Crit micro-pause: extend the pending action so the impact lingers
+      if (outcome.crit) {
+        const cur = get().combat;
+        if (cur && cur.pending && cur.pending.startedAt === p.startedAt) {
+          set({ combat: { ...cur, pending: { ...cur.pending, endAt: cur.pending.endAt + 220 } } });
+        }
+      }
+    }
+
+    set({ combat: { ...get().combat!, pending: { ...get().combat!.pending!, resolved: true } } });
+  }
+
+  function nameOf(c: Character | Enemy): string {
+    if ('attributes' in c) return c.name;
+    return ENEMIES[c.type].name;
+  }
+
+  /** Compute up to 3 candidate slot tiles in front of the party. */
+  function computeSlotCandidates(
+    map: GameMap,
+    px: number,
+    py: number,
+    facing: Facing,
+  ): { x: number; y: number }[] {
+    const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
+    const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
+    // Perp: left = (fdy, -fdx), right = (-fdy, fdx)
+    const lx = fdy;
+    const ly = -fdx;
+    const rx = -fdy;
+    const ry = fdx;
+
+    // V-formation: center one step ahead (engagement tile), flanks two
+    // steps ahead and one to each side. Center reads as "directly opposing"
+    // the party; flanks tuck behind via z-buffer occlusion when overlapping.
+    const vFormation = [
+      { x: px + fdx, y: py + fdy },                       // center, depth 1
+      { x: px + 2 * fdx + lx, y: py + 2 * fdy + ly },     // left flank, depth 2
+      { x: px + 2 * fdx + rx, y: py + 2 * fdy + ry },     // right flank, depth 2
+    ].filter((c) => tileAt(map, c.x, c.y) !== 'wall');
+    if (vFormation.length > 0) return vFormation;
+
+    // Fallback for tight corridor: just the engagement tile.
+    return [{ x: px + fdx, y: py + fdy }].filter(
+      (c) => tileAt(map, c.x, c.y) !== 'wall',
+    );
+  }
+
+  /** Greedy-assign enemies to slot tiles by closest distance. */
+  function assignEnemiesToSlots(
+    candidates: { x: number; y: number }[],
+    enemies: Enemy[],
+  ): { slots: CombatSlot[]; waiting: string[] } {
+    const remaining = enemies.slice();
+    const slots: CombatSlot[] = [];
+    for (const c of candidates) {
+      if (remaining.length === 0) {
+        slots.push({ x: c.x, y: c.y, enemyId: null });
+        continue;
+      }
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const e = remaining[i];
+        const dx = e.x - c.x;
+        const dy = e.y - c.y;
+        const d = dx * dx + dy * dy;
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      slots.push({ x: c.x, y: c.y, enemyId: remaining[bestIdx].id });
+      remaining.splice(bestIdx, 1);
+    }
+    return { slots, waiting: remaining.map((e) => e.id) };
+  }
+
+  function checkSlotPromotion(now: number) {
+    const s = get();
+    if (!s.combat) return;
+    let nextSlots = s.combat.frontSlots.slice();
+    let nextWaiting = s.combat.waitingIds.slice();
+    const moved = new Map<string, { x: number; y: number }>();
+    let changed = false;
+
+    // Phase 1: free slots whose enemies have passed the death-hold window.
+    for (let i = 0; i < nextSlots.length; i++) {
+      const slot = nextSlots[i];
+      if (!slot.enemyId) continue;
+      const e = s.enemies.find((en) => en.id === slot.enemyId);
+      if (!e) continue;
+      if (e.hp > 0 || e.diedAt == null) continue;
+      if (now - e.diedAt < DEATH_HOLD_MS) continue;
+      nextSlots[i] = { ...slot, enemyId: null };
+      changed = true;
+    }
+
+    // Phase 2: refill slots in priority [center, left, right]. Take from
+    // waitingIds first; if none, pull a still-alive enemy from a higher-index
+    // slot (flank → center compaction).
+    for (let i = 0; i < nextSlots.length; i++) {
+      if (nextSlots[i].enemyId) continue;
+      const target = nextSlots[i];
+      let pickId: string | null = null;
+      if (nextWaiting.length > 0) {
+        pickId = nextWaiting[0];
+        nextWaiting = nextWaiting.slice(1);
+      } else {
+        for (let j = i + 1; j < nextSlots.length; j++) {
+          const donor = nextSlots[j];
+          if (!donor.enemyId) continue;
+          const e = s.enemies.find((en) => en.id === donor.enemyId);
+          if (!e || e.hp <= 0) continue;
+          pickId = donor.enemyId;
+          nextSlots[j] = { ...donor, enemyId: null };
+          break;
+        }
+      }
+      if (pickId) {
+        nextSlots[i] = { ...target, enemyId: pickId };
+        moved.set(pickId, { x: target.x, y: target.y });
+        changed = true;
+      }
+    }
+
+    if (!changed) return;
+
+    if (moved.size > 0) {
+      set((st) => ({
+        enemies: st.enemies.map((en) => {
+          const m = moved.get(en.id);
+          if (!m) return en;
+          return { ...en, x: m.x, y: m.y, promotedAt: now };
+        }),
+      }));
+    }
+    set({
+      combat: {
+        ...get().combat!,
+        frontSlots: nextSlots,
+        waitingIds: nextWaiting,
+      },
+    });
+  }
+
+  return {
+    scene: 'start',
+    party: null,
+    map: null,
+    enemies: [],
+    props: [],
+    logical: { x: 1, y: 1, facing: 1 },
+    visual: { x: 1.5, y: 1.5, angle: 0 },
+    anim: null,
+    visited: new Set(),
+    combat: null,
+    defending: new Set(),
+    lastRestAt: null,
+    gold: 0,
+    lastGoldGainAt: null,
+    lastGoldGainAmount: 0,
+    inventory: [],
+    lastLootAt: null,
+    lastLootSummary: null,
+    overlay: null,
+    activeHeroIdx: 0,
+    lastLevelUpAt: null,
+    lastLevelUpName: null,
+    lastLevelUpLevel: 0,
+    doorPropId: null,
+    currentMapId: 'm1-dungeon',
+
+    setScene: (scene) => set({ scene }),
+    setParty: (party) => set({ party }),
+    setMap: (map) => set({ map }),
+    setOverlay: (overlay) => set({ overlay }),
+    setActiveHeroIdx: (idx) => set({ activeHeroIdx: idx }),
+    openOverlayForHero: (overlay, heroIdx) => set({ overlay, activeHeroIdx: heroIdx }),
+
+    addItems: (stacks) => {
+      if (stacks.length === 0) return;
+      const inv = [...get().inventory];
+      const summaryParts: string[] = [];
+      for (const stack of stacks) {
+        const idx = inv.findIndex((s) => s.itemId === stack.itemId);
+        if (idx >= 0) {
+          inv[idx] = { ...inv[idx], count: inv[idx].count + stack.count };
+        } else {
+          inv.push({ ...stack });
+        }
+        const def = ITEMS[stack.itemId];
+        const label = def ? def.name : stack.itemId;
+        summaryParts.push(stack.count > 1 ? `${label} ×${stack.count}` : label);
+      }
+      set({
+        inventory: inv,
+        lastLootAt: performance.now(),
+        lastLootSummary: summaryParts.join(', '),
+      });
+    },
+
+    equipItem: (heroId, itemId) => {
+      const { party, inventory } = get();
+      if (!party) return false;
+      const hero = party.find((c) => c.id === heroId);
+      if (!hero) return false;
+      const def = ITEMS[itemId];
+      if (!def.slot) return false;
+      if (!canEquip(hero, itemId)) return false;
+      const stackIdx = inventory.findIndex((s) => s.itemId === itemId);
+      if (stackIdx < 0 || inventory[stackIdx].count <= 0) return false;
+
+      // 1. Pop one from inventory
+      const nextInv = inventory.map((s, i) =>
+        i === stackIdx ? { ...s, count: s.count - 1 } : s,
+      ).filter((s) => s.count > 0);
+
+      // 2. Equip; if slot was occupied, push old item back to inventory
+      const slot = def.slot;
+      const replaced = hero.equipment[slot];
+      const nextParty = party.map((c) => {
+        if (c.id !== heroId) return c;
+        return { ...c, equipment: { ...c.equipment, [slot]: itemId } };
+      });
+      let returnedInv = nextInv;
+      if (replaced) {
+        const idx = returnedInv.findIndex((s) => s.itemId === replaced);
+        if (idx >= 0) {
+          returnedInv = returnedInv.map((s, i) =>
+            i === idx ? { ...s, count: s.count + 1 } : s,
+          );
+        } else {
+          returnedInv = [...returnedInv, { itemId: replaced, count: 1 }];
+        }
+      }
+      set({ party: nextParty, inventory: returnedInv });
+      return true;
+    },
+
+    unequipSlot: (heroId, slot) => {
+      const { party, inventory } = get();
+      if (!party) return false;
+      const hero = party.find((c) => c.id === heroId);
+      if (!hero) return false;
+      const itemId = hero.equipment[slot];
+      if (!itemId) return false;
+      const nextParty = party.map((c) => {
+        if (c.id !== heroId) return c;
+        const nextEquip = { ...c.equipment };
+        delete nextEquip[slot];
+        return { ...c, equipment: nextEquip };
+      });
+      const idx = inventory.findIndex((s) => s.itemId === itemId);
+      const nextInv = idx >= 0
+        ? inventory.map((s, i) => (i === idx ? { ...s, count: s.count + 1 } : s))
+        : [...inventory, { itemId, count: 1 }];
+      set({ party: nextParty, inventory: nextInv });
+      return true;
+    },
+
+    promptDoor: (propId) => set({ doorPropId: propId }),
+    closeDoorPrompt: () => set({ doorPropId: null }),
+    openDoor: (propId) => {
+      const { props, currentMapId } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'door') return;
+      const target = doorTargetFor(currentMapId, prop.x, prop.y);
+      if (!target) {
+        // No destination configured — close prompt, log for debug.
+        // eslint-disable-next-line no-console
+        console.warn('[door] no link for', currentMapId, prop.x, prop.y);
+        set({ doorPropId: null });
+        return;
+      }
+      // Build the destination map and reposition the party. We keep the
+      // party's HP/mana/inventory/gold/equipment/spells/xp — only the
+      // world (map, enemies, props, visited) gets swapped.
+      const newMap = buildMap(target.mapId);
+      const enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+      const newProps = newMap.propSpawns.map((s) => makeProp(s.type, s.x, s.y));
+      const visited = new Set<number>();
+      markVisited(visited, newMap, target.exitX, target.exitY);
+      set({
+        currentMapId: target.mapId,
+        map: newMap,
+        enemies,
+        props: newProps,
+        logical: { x: target.exitX, y: target.exitY, facing: target.exitFacing },
+        visual: {
+          x: target.exitX + 0.5,
+          y: target.exitY + 0.5,
+          angle: angleForFacing(target.exitFacing),
+        },
+        anim: null,
+        visited,
+        combat: null,
+        defending: new Set(),
+        doorPropId: null,
+      });
+    },
+
+    openChest: (propId) => {
+      const { props } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'chest' || prop.opened) return false;
+      const loot = rollChestLoot();
+      const goldGain = loot.gold[0];
+      const nextProps = props.map((p) => (p.id === propId ? { ...p, opened: true } : p));
+      set((s) => ({
+        props: nextProps,
+        gold: s.gold + goldGain,
+        lastGoldGainAt: goldGain > 0 ? performance.now() : s.lastGoldGainAt,
+        lastGoldGainAmount: goldGain > 0 ? goldGain : s.lastGoldGainAmount,
+      }));
+      get().addItems(loot.items);
+      return true;
+    },
+
+    init: (map) => {
+      const facing: Facing = 1;
+      const logical = { x: map.startX, y: map.startY, facing };
+      const visited = new Set<number>();
+      markVisited(visited, map, map.startX, map.startY);
+      const enemies = map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y));
+      clearSave();
+      set({
+        map,
+        enemies,
+        props,
+        logical,
+        visual: { x: map.startX + 0.5, y: map.startY + 0.5, angle: angleForFacing(facing) },
+        anim: null,
+        visited,
+        combat: null,
+        defending: new Set(),
+        lastRestAt: null,
+        gold: 0,
+        lastGoldGainAt: null,
+        lastGoldGainAmount: 0,
+        inventory: [],
+        lastLootAt: null,
+        lastLootSummary: null,
+        overlay: null,
+        activeHeroIdx: 0,
+        lastLevelUpAt: null,
+        lastLevelUpName: null,
+        lastLevelUpLevel: 0,
+        doorPropId: null,
+      });
+    },
+
+    /**
+     * Build a "test room" — same dungeon as init() but pre-populates the
+     * party with one of each class, all class spells, and decent stats.
+     * Used from StartMenu's Test Room button to skip character creation
+     * during VFX / combat / spell tuning sessions.
+     */
+    initTestRoom: (map) => {
+      // 1. Run the standard init to set up world (enemies, props, position).
+      get().init(map);
+
+      // 2. Build a 4-hero party — one of each class, decent stats, all spells.
+      const classOrder: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
+      const names: Record<ClassId, string> = {
+        knight: 'Тестовый Рыцарь',
+        mage:   'Тестовый Маг',
+        rogue:  'Тестовый Плут',
+        cleric: 'Тестовый Жрец',
+      };
+      const testParty = classOrder.map((cid, i) => {
+        // Decent rolled stats (12-14) so combat formulas have headroom
+        const c = makeCharacter({
+          name: names[cid],
+          classId: cid,
+          gender: i % 2 === 0 ? 'm' : 'f',
+          portraitId: 0,
+          attributes: { str: 13, int: 13, dex: 13, con: 13, luck: 13 },
+        });
+        // Grant ALL spells from the registry that this class can cast.
+        const allSpells = (Object.values(SPELLS) as { id: SpellId; classes: ClassId[] }[])
+          .filter((sp) => sp.classes.includes(cid))
+          .map((sp) => sp.id);
+        return { ...c, spells: allSpells };
+      });
+
+      // Pre-populate inventory with one of each item type so we can test
+      // equip / use flows without scavenging the dungeon first.
+      const testInventory: InventoryStack[] = [
+        { itemId: 'sword',         count: 1 },
+        { itemId: 'axe',           count: 1 },
+        { itemId: 'potion-health', count: 3 },
+        { itemId: 'potion-mana',   count: 2 },
+        { itemId: 'rations',       count: 5 },
+      ];
+      set({ party: testParty, inventory: testInventory, scene: 'dungeon' });
+    },
+
+    loadFromSave: (map) => {
+      const save = loadSave();
+      if (!save) return false;
+      const restoredProps = map.propSpawns.map((s) => {
+        const fromSave = save.props.find((p) => p.x === s.x && p.y === s.y && p.type === s.type);
+        return fromSave ?? makeProp(s.type, s.x, s.y);
+      });
+      const restoredParty = save.party.map((c) => ({
+        ...c,
+        equipment: c.equipment ?? {},
+        spells: c.spells ?? [],
+        row: c.row ?? defaultRow(c.classId),
+      }));
+      set({
+        map,
+        party: restoredParty,
+        enemies: save.enemies,
+        props: restoredProps,
+        logical: save.logical,
+        visual: {
+          x: save.logical.x + 0.5,
+          y: save.logical.y + 0.5,
+          angle: angleForFacing(save.logical.facing),
+        },
+        anim: null,
+        visited: new Set(save.visited),
+        combat: null,
+        defending: new Set(),
+        lastRestAt: null,
+        gold: save.gold ?? 0,
+        lastGoldGainAt: null,
+        lastGoldGainAmount: 0,
+        inventory: save.inventory ?? [],
+        lastLootAt: null,
+        lastLootSummary: null,
+        overlay: null,
+        activeHeroIdx: 0,
+        lastLevelUpAt: null,
+        lastLevelUpName: null,
+        lastLevelUpLevel: 0,
+        doorPropId: null,
+      });
+      return true;
+    },
+
+    setLogical: (next) => {
+      const { map, visited } = get();
+      if (!map) return;
+      const nextVisited = new Set(visited);
+      markVisited(nextVisited, map, next.x, next.y);
+      set({ logical: next, visited: nextVisited });
+    },
+
+    startAnim: (toX, toY, toAngle, duration) => {
+      const { visual } = get();
+      let to = toAngle;
+      while (to - visual.angle > Math.PI) to -= 2 * Math.PI;
+      while (to - visual.angle < -Math.PI) to += 2 * Math.PI;
+      set({
+        anim: {
+          from: { ...visual },
+          to: { x: toX, y: toY, angle: to },
+          t0: performance.now(),
+          duration,
+        },
+      });
+    },
+
+    restParty: () => {
+      const { party, enemies, props, logical, visited, gold, inventory } = get();
+      if (!party) return false;
+      const nextParty = party.map((c) => {
+        if (c.status === 'dead') return c;
+        return {
+          ...c,
+          hp: c.hpMax,
+          mana: c.manaMax,
+          status: 'ok' as const,
+        };
+      });
+      set({ party: nextParty, lastRestAt: performance.now() });
+      writeSave({
+        party: nextParty,
+        logical,
+        enemies,
+        props,
+        visited: Array.from(visited),
+        gold,
+        inventory,
+      });
+      return true;
+    },
+
+    tickAnim: (now) => {
+      const { anim } = get();
+      if (!anim) return;
+      const t = (now - anim.t0) / anim.duration;
+      if (t >= 1) {
+        set({ visual: { ...anim.to }, anim: null });
+        return;
+      }
+      const eased = 1 - Math.pow(1 - t, 3);
+      set({
+        visual: {
+          x: anim.from.x + (anim.to.x - anim.from.x) * eased,
+          y: anim.from.y + (anim.to.y - anim.from.y) * eased,
+          angle: anim.from.angle + (anim.to.angle - anim.from.angle) * eased,
+        },
+      });
+    },
+
+    startCombat: (enemyIds, faceX, faceY) => {
+      const { party, enemies, logical, visual, map } = get();
+      if (!party || !map) return;
+      const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
+      if (inFight.length === 0) return;
+
+      const dx = faceX - logical.x;
+      const dy = faceY - logical.y;
+      let facing: Facing = logical.facing;
+      if (Math.abs(dx) >= Math.abs(dy)) facing = (dx >= 0 ? 1 : 3) as Facing;
+      else facing = (dy > 0 ? 2 : 0) as Facing;
+
+      const targetAngle = angleForFacing(facing);
+      let to = targetAngle;
+      while (to - visual.angle > Math.PI) to -= 2 * Math.PI;
+      while (to - visual.angle < -Math.PI) to += 2 * Math.PI;
+
+      // Compute slot tiles in front of the party (skip walls).
+      const candidates = computeSlotCandidates(map, logical.x, logical.y, facing);
+      const { slots, waiting } = assignEnemiesToSlots(candidates, inFight);
+
+      // Mutate enemy positions to their assigned slots.
+      const slotMap = new Map<string, { x: number; y: number }>();
+      for (const slot of slots) {
+        if (slot.enemyId) slotMap.set(slot.enemyId, { x: slot.x, y: slot.y });
+      }
+      const nextEnemies = enemies.map((e) => {
+        const pos = slotMap.get(e.id);
+        return pos ? { ...e, x: pos.x, y: pos.y } : e;
+      });
+
+      const turnOrder = buildTurnOrder(party, inFight);
+
+      // Visual must finish travelling to the (new) logical tile centre even
+      // if a step animation was mid-flight when combat triggered. Without
+      // this the camera freezes between tiles and the formation appears
+      // one extra tile ahead than it actually is.
+      const targetVisualX = logical.x + 0.5;
+      const targetVisualY = logical.y + 0.5;
+
+      set({
+        scene: 'combat',
+        logical: { ...logical, facing },
+        enemies: nextEnemies,
+        anim: {
+          from: { ...visual },
+          to: { x: targetVisualX, y: targetVisualY, angle: to },
+          t0: performance.now(),
+          duration: 250,
+        },
+        combat: {
+          enemyIds,
+          turnOrder,
+          activeIdx: 0,
+          round: 1,
+          log: [{ kind: 'round', text: '— Бой начался. Раунд 1 —' }],
+          pending: null,
+          awaitingHero: false,
+          ended: null,
+          vfx: [],
+          frontSlots: slots,
+          waitingIds: waiting,
+          startedAt: performance.now(),
+          loot: { gold: 0, xp: 0, items: [], promotions: [] },
+        },
+        defending: new Set(),
+      });
+
+      activateCurrentTurn();
+    },
+
+    endCombat: () => {
+      set({
+        scene: 'dungeon',
+        combat: null,
+        defending: new Set(),
+      });
+    },
+
+    performHeroAction: (action) => {
+      const s = get();
+      if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
+      const ref = s.combat.turnOrder[s.combat.activeIdx];
+      if (ref.kind !== 'hero') return;
+      const hero = s.party.find((c) => c.id === ref.id);
+      if (!hero || hero.status !== 'ok') return;
+
+      const now = performance.now();
+      if (action === 'defend') {
+        const next = new Set(s.defending);
+        next.add(hero.id);
+        appendLog({ kind: 'info', text: `${hero.name}: защита.` });
+        set({ defending: next });
+        const pending: PendingAction = {
+          actor: { kind: 'hero', id: hero.id },
+          target: null,
+          action: 'defend',
+          startedAt: now,
+          applyAt: now + 100,
+          endAt: now + 350,
+          resolved: true,
+        };
+        set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+        return;
+      }
+
+      // attack — pick front-first: iterate slots in order (center, then flanks).
+      let enemy: Enemy | null = null;
+      for (const slot of s.combat!.frontSlots) {
+        if (!slot.enemyId) continue;
+        const candidate = s.enemies.find(
+          (e) => e.id === slot.enemyId && e.hp > 0,
+        );
+        if (candidate) {
+          enemy = candidate;
+          break;
+        }
+      }
+      if (!enemy) return;
+      const pending: PendingAction = {
+        actor: { kind: 'hero', id: hero.id },
+        target: { kind: 'enemy', id: enemy.id },
+        action: 'attack',
+        startedAt: now,
+        applyAt: now + ACTION_APPLY_MS,
+        endAt: now + ACTION_END_MS,
+        resolved: false,
+      };
+      set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+    },
+
+    performHeroSpell: (spellId, targetHeroId, targetEnemyId) => {
+      const s = get();
+      if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
+      const ref = s.combat.turnOrder[s.combat.activeIdx];
+      if (ref.kind !== 'hero') return;
+      const hero = s.party.find((c) => c.id === ref.id);
+      if (!hero || hero.status !== 'ok') return;
+      const def = SPELLS[spellId];
+      if (!def) return;
+      if (!hero.spells.includes(spellId)) return;
+      if (!def.classes.includes(hero.classId)) return;
+      if (hero.mana < def.manaCost) return;
+
+      // Build target list based on spell.target
+      let target: PendingAction['target'] = null;
+      let targets: PendingAction['targets'] = undefined;
+      if (def.target === 'enemy') {
+        const enemyId = targetEnemyId ??
+          s.combat.frontSlots.find((sl) => {
+            if (!sl.enemyId) return false;
+            const e = s.enemies.find((x) => x.id === sl.enemyId);
+            return e && e.hp > 0;
+          })?.enemyId;
+        if (!enemyId) return;
+        target = { kind: 'enemy', id: enemyId };
+      } else if (def.target === 'aoe-enemies') {
+        const enemyRefs: { kind: 'enemy'; id: string }[] = [];
+        for (const sl of s.combat.frontSlots) {
+          if (!sl.enemyId) continue;
+          const e = s.enemies.find((x) => x.id === sl.enemyId);
+          if (e && e.hp > 0) enemyRefs.push({ kind: 'enemy', id: e.id });
+        }
+        if (enemyRefs.length === 0) return;
+        targets = enemyRefs;
+      } else if (def.target === 'ally') {
+        const heroId = targetHeroId ?? hero.id;
+        const ally = s.party.find((c) => c.id === heroId);
+        if (!ally || ally.status === 'dead') return;
+        target = { kind: 'hero', id: ally.id };
+      } else if (def.target === 'self') {
+        target = { kind: 'hero', id: hero.id };
+      }
+
+      const now = performance.now();
+      // Deduct mana immediately so the bar updates the moment the cast is committed.
+      set((cur) => ({
+        party: cur.party!.map((c) =>
+          c.id === hero.id ? { ...c, mana: Math.max(0, c.mana - def.manaCost) } : c,
+        ),
+      }));
+
+      // Fire VFX (projectile + on-impact burst) RIGHT NOW so the trail starts
+      // flying immediately. Damage application is deferred via applyAt to
+      // match the moment the projectile lands — so target HP drops precisely
+      // when the impact burst spawns.
+      const projectileMs = getSpellProjectileMs(spellId);
+      const refsForVfx: { kind: 'hero' | 'enemy'; id: string }[] = targets
+        ? targets
+        : target
+          ? [target]
+          : [];
+      fireSpellParticles(spellId, refsForVfx, s.combat.frontSlots);
+
+      const pending: PendingAction = {
+        actor: { kind: 'hero', id: hero.id },
+        target,
+        targets,
+        action: 'cast',
+        spellId,
+        startedAt: now,
+        // Apply damage just as the projectile lands (or after the standard
+        // melee animation delay for instant spells).
+        applyAt: now + Math.max(ACTION_APPLY_MS, projectileMs + 60),
+        endAt:   now + Math.max(ACTION_END_MS, projectileMs + 360),
+        resolved: false,
+      };
+      set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+    },
+
+    performHeroItem: (itemId, targetHeroId) => {
+      const s = get();
+      if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
+      const ref = s.combat.turnOrder[s.combat.activeIdx];
+      if (ref.kind !== 'hero') return;
+      const hero = s.party.find((c) => c.id === ref.id);
+      if (!hero || hero.status !== 'ok') return;
+      const stack = s.inventory.find((st) => st.itemId === itemId);
+      if (!stack || stack.count < 1) return;
+      const itemDef = ITEMS[itemId];
+      if (!itemDef.consumeEffect) return;
+      const target = s.party.find((c) => c.id === targetHeroId);
+      if (!target || target.status === 'dead') return;
+
+      // Consume item from inventory immediately
+      set((cur) => ({
+        inventory: cur.inventory
+          .map((st) => st.itemId === itemId ? { ...st, count: st.count - 1 } : st)
+          .filter((st) => st.count > 0),
+      }));
+
+      // Apply effect
+      const { kind, amount } = itemDef.consumeEffect;
+      const now = performance.now();
+      if (kind === 'heal-hp') {
+        applyHealToHero(targetHeroId, amount);
+        appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} HP.` });
+        pushVfx({ kind: 'number', id: vfxId(), text: `+${amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+      } else if (kind === 'heal-mana') {
+        set((cur) => ({
+          party: cur.party!.map((c) =>
+            c.id === targetHeroId ? { ...c, mana: Math.min(c.manaMax, c.mana + amount) } : c,
+          ),
+        }));
+        appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} маны.` });
+        pushVfx({ kind: 'number', id: vfxId(), text: `+${amount}M`, tone: 'dmg', target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+      }
+
+      // Item use costs the turn (instant, no animation)
+      const pending: PendingAction = {
+        actor: { kind: 'hero', id: hero.id },
+        target: { kind: 'hero', id: targetHeroId },
+        action: 'use-item',
+        startedAt: now,
+        applyAt: now + 100,
+        endAt: now + 400,
+        resolved: true,
+      };
+      set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+    },
+
+    tickCombat: (now) => {
+      const s = get();
+      if (!s.combat || s.combat.ended) return;
+      pruneVfx(now);
+      checkSlotPromotion(now);
+      const p = get().combat?.pending;
+      if (!p) return;
+
+      if (!p.resolved && now >= p.applyAt) {
+        resolvePending();
+      }
+      if (now >= p.endAt) {
+        set((st) => ({
+          enemies: st.enemies.map((e) =>
+            e.hp > 0 && (e.state === 'hit' || e.state === 'attack')
+              ? { ...e, state: 'idle' }
+              : e,
+          ),
+        }));
+        set({ combat: { ...get().combat!, pending: null } });
+        advanceTurn();
+      }
+    },
+  };
+});
+
+function markVisited(visited: Set<number>, map: GameMap, x: number, y: number) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
+      visited.add(ny * map.width + nx);
+    }
+  }
+}
