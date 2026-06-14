@@ -9,7 +9,8 @@
       "Bash(Select-Object -First 100)",
       "Bash(npx tsc *)",
       "PowerShell(Get-Command node -ErrorAction SilentlyContinue)",
-      "PowerShell(Get-Command npm -ErrorAction SilentlyContinue)"
+      "PowerShell(Get-Command npm -ErrorAction SilentlyContinue)",
+      "Bash(node_modules/.bin/tsc --noEmit)"
     ]
   }
 }

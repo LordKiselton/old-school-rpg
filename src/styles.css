@@ -38,6 +38,13 @@ body {
   object-fit: contain;
 }
 
+.viewport canvas.dust-overlay {
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
 .vfx-canvas {
   position: fixed;
   inset: 0;

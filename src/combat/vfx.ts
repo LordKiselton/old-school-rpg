@@ -1,4 +1,4 @@
-export type VfxKind = 'number' | 'shake' | 'vignette';
+export type VfxKind = 'number' | 'shake' | 'vignette' | 'world-flash';
 
 export type NumberTone = 'dmg' | 'crit' | 'miss';
 
@@ -25,11 +25,24 @@ export interface VfxVignette {
   t0: number;
 }
 
-export type VfxEffect = VfxNumber | VfxShake | VfxVignette;
+export interface VfxWorldFlash {
+  kind: 'world-flash';
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  radius: number;
+  t0: number;
+}
+
+export type VfxEffect = VfxNumber | VfxShake | VfxVignette | VfxWorldFlash;
 
 export const VFX_NUMBER_DURATION = 850;
 export const VFX_SHAKE_DURATION = 280;
 export const VFX_VIGNETTE_DURATION = 360;
+export const VFX_WORLD_FLASH_DURATION = 800;
 
 export const DEATH_HOLD_MS = 2500;
 
@@ -41,6 +54,8 @@ export function vfxDuration(v: VfxEffect): number {
       return VFX_SHAKE_DURATION;
     case 'vignette':
       return VFX_VIGNETTE_DURATION;
+    case 'world-flash':
+      return VFX_WORLD_FLASH_DURATION;
   }
 }
 

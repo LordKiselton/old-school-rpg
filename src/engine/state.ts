@@ -551,6 +551,25 @@ export const useGame = create<GameState>((set, get) => {
           magnitude: result.crit ? 0.6 : 0.4,
           t0: now,
         });
+        // World-space light flash at the hit enemy's position
+        const hitEnemy = get().enemies.find((e) => e.id === t.id);
+        if (hitEnemy) {
+          const SPELL_COLORS: Record<string, { r: number; g: number; b: number; radius: number }> = {
+            'magic-arrow': { r: 180, g: 80,  b: 255, radius: 4.0 },
+            'fireball':    { r: 255, g: 110, b: 20,  radius: 6.5 },
+            'lightning':   { r: 140, g: 210, b: 255, radius: 5.0 },
+          };
+          const col = p.spellId ? (SPELL_COLORS[p.spellId] ?? { r: 200, g: 200, b: 255, radius: 3.5 }) : { r: 200, g: 200, b: 255, radius: 3.5 };
+          pushVfx({
+            kind: 'world-flash',
+            id: vfxId(),
+            x: hitEnemy.x + 0.5,
+            y: hitEnemy.y + 0.5,
+            r: col.r, g: col.g, b: col.b,
+            radius: col.radius,
+            t0: now,
+          });
+        }
         applyDamageToEnemy(t.id, result.amount);
       } else if (spellDef.effect === 'heal' && t.kind === 'hero') {
         appendLog({

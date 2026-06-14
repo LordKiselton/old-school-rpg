@@ -1,5 +1,6 @@
 import type { GameMap } from '../world/map';
 import { getImage, imageHeight, imageReady, imageWidth } from './sprites';
+import type { LightSource } from './lighting';
 
 const FOV = (75 * Math.PI) / 180;
 const MAX_STEPS = 96;
@@ -28,6 +29,8 @@ export interface RaycastInput {
     sky?: string;
     wallTopper?: { url: string; heightRatio: number };
   };
+  lights?: LightSource[];
+  now?: number;
 }
 
 interface FloorTexture {
@@ -66,7 +69,7 @@ function getFloorBuf(ctx: CanvasRenderingContext2D, w: number, h: number): Image
 }
 
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
-  const { map, px, py, angle, width, height, sprites, tileset } = input;
+  const { map, px, py, angle, width, height, sprites, tileset, lights, now = 0 } = input;
 
   const dirX = Math.cos(angle);
   const dirY = Math.sin(angle);
@@ -135,6 +138,11 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   } else {
     ctx.fillStyle = '#2a2018';
     ctx.fillRect(0, height / 2, width, height / 2);
+  }
+
+  // Light overlays on floor and ceiling (projected radial gradients)
+  if (lights && lights.length > 0) {
+    renderLightOverlays(ctx, px, py, dirX, dirY, planeX, planeY, width, height, lights, now);
   }
 
   // Wall + door textures
@@ -317,11 +325,43 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     // Distance/side darkness shade — applied last so it tints wall, door
     // overlay, and topper uniformly. Shaded rect spans union of wall +
     // topper so the silhouette also fades with distance.
-    if (darkness > 0.01) {
-      const shadeY = topperDstH > 0 ? topperDstY : dstY;
-      const shadeH = (topperDstH > 0 ? dstY - topperDstY : 0) + dstH;
-      if (shadeH > 0) {
-        ctx.fillStyle = `rgba(0,0,0,${darkness})`;
+    const shadeY = topperDstH > 0 ? topperDstY : dstY;
+    const shadeH = (topperDstH > 0 ? dstY - topperDstY : 0) + dstH;
+    if (shadeH > 0) {
+      // Compute light influence at the hit tile
+      let lightBoost = 0;
+      let tintR = 0, tintG = 0, tintB = 0;
+      if (lights && lights.length > 0) {
+        const hwx = mapX + 0.5;
+        const hwy = mapY + 0.5;
+        for (const light of lights) {
+          const dx = hwx - light.x;
+          const dy = hwy - light.y;
+          const distSq = dx * dx + dy * dy;
+          const radSq = light.radius * light.radius;
+          if (distSq >= radSq) continue;
+          const t = 1 - distSq / radSq;
+          const flicker = light.flicker
+            ? 0.82 + Math.sin(now * 0.0031 + light.x * 2.3) * 0.12 + Math.sin(now * 0.0071 + light.y) * 0.06
+            : 1;
+          const influence = t * t * light.intensity * flicker;
+          if (influence > lightBoost) {
+            lightBoost = influence;
+            tintR = light.r;
+            tintG = light.g;
+            tintB = light.b;
+          }
+        }
+      }
+
+      const adjustedDarkness = Math.max(0, darkness - lightBoost * 0.75);
+      if (adjustedDarkness > 0.01) {
+        ctx.fillStyle = `rgba(0,0,0,${adjustedDarkness.toFixed(3)})`;
+        ctx.fillRect(x, shadeY, 1, shadeH);
+      }
+      if (lightBoost > 0.04) {
+        const tintAlpha = lightBoost * 0.18;
+        ctx.fillStyle = `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${tintAlpha.toFixed(3)})`;
         ctx.fillRect(x, shadeY, 1, shadeH);
       }
     }
@@ -335,9 +375,67 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       return db - da;
     });
     for (const s of sorted) {
-      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height);
+      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights, now);
     }
   }
+}
+
+function renderLightOverlays(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  dirX: number,
+  dirY: number,
+  planeX: number,
+  planeY: number,
+  w: number,
+  h: number,
+  lights: LightSource[],
+  now: number,
+) {
+  const halfH = h / 2;
+  const det = planeX * dirY - dirX * planeY;
+  if (Math.abs(det) < 1e-9) return;
+  const invDet = 1 / det;
+  const prevOp = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (const light of lights) {
+    const sprX = light.x - px;
+    const sprY = light.y - py;
+    const transformX = invDet * (dirY * sprX - dirX * sprY);
+    const transformY = invDet * (-planeY * sprX + planeX * sprY);
+    if (transformY <= 0.1) continue;
+
+    const flicker = light.flicker
+      ? 0.82 + Math.sin(now * 0.0031 + light.x * 2.3) * 0.12 + Math.sin(now * 0.0071 + light.y) * 0.06
+      : 1;
+
+    const screenX = (w / 2) * (1 + transformX / transformY);
+    const floorScreenY = halfH + halfH / transformY;  // projected floor position
+    const ceilScreenY = halfH - halfH / transformY;   // projected ceiling position
+    const gradRadius = (light.radius / transformY) * halfH * 1.4 * flicker;
+
+    const alpha = (0.14 * light.intensity * flicker).toFixed(3);
+    const { r, g, b } = light;
+
+    // Floor glow
+    const fg = ctx.createRadialGradient(screenX, floorScreenY, 0, screenX, floorScreenY, gradRadius);
+    fg.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(Math.max(0, screenX - gradRadius), halfH, Math.min(w, gradRadius * 2), halfH);
+
+    // Subtle ceiling warm glow (very faint)
+    const ceilAlpha = (0.05 * light.intensity * flicker).toFixed(3);
+    const cg = ctx.createRadialGradient(screenX, Math.max(0, ceilScreenY), 0, screenX, Math.max(0, ceilScreenY), gradRadius * 0.6);
+    cg.addColorStop(0, `rgba(${r},${g},${b},${ceilAlpha})`);
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(Math.max(0, screenX - gradRadius), 0, Math.min(w, gradRadius * 2), halfH);
+  }
+
+  ctx.globalCompositeOperation = prevOp;
 }
 
 function renderFloor(
@@ -407,6 +505,21 @@ function renderFloor(
   ctx.putImageData(buf, 0, halfH);
 }
 
+// Reusable offscreen canvas for sprite light tinting
+let _tintCanvas: HTMLCanvasElement | null = null;
+let _tintCtx: CanvasRenderingContext2D | null = null;
+
+function getTintCanvas(w: number, h: number): CanvasRenderingContext2D | null {
+  if (!_tintCanvas) {
+    _tintCanvas = document.createElement('canvas');
+    _tintCtx = _tintCanvas.getContext('2d');
+  }
+  if (!_tintCtx) return null;
+  if (_tintCanvas.width < w) _tintCanvas.width = w;
+  if (_tintCanvas.height < h) _tintCanvas.height = h;
+  return _tintCtx;
+}
+
 function drawSprite(
   ctx: CanvasRenderingContext2D,
   s: SpriteRender,
@@ -419,6 +532,8 @@ function drawSprite(
   zbuffer: number[],
   w: number,
   h: number,
+  lights?: LightSource[],
+  now?: number,
 ) {
   if (!imageReady(s.image)) return;
 
@@ -479,4 +594,61 @@ function drawSprite(
   }
 
   if (useFade) ctx.globalAlpha = 1;
+
+  // Light tint overlay on sprite
+  if (lights && lights.length > 0) {
+    const sx = s.x + 0.5;
+    const sy = s.y + 0.5;
+    let lightBoost = 0;
+    let tintR = 0;
+    let tintG = 0;
+    let tintB = 0;
+    for (const light of lights) {
+      if (light.flicker) continue; // campfire: affects walls/floor only, not sprites
+      const dx = sx - light.x;
+      const dy = sy - light.y;
+      const distSq = dx * dx + dy * dy;
+      const radSq = light.radius * light.radius;
+      if (distSq >= radSq) continue;
+      const t = 1 - distSq / radSq;
+      const influence = t * t * light.intensity;
+      if (influence > lightBoost) {
+        lightBoost = influence;
+        tintR = light.r;
+        tintG = light.g;
+        tintB = light.b;
+      }
+    }
+    if (lightBoost > 0.008) {
+      const offW = visEndX - visStartX;
+      const offH = Math.max(1, drawEndY - drawStartY);
+      const tctx = getTintCanvas(offW, offH);
+      if (tctx) {
+        // Clear just the region we'll use
+        tctx.clearRect(0, 0, offW, offH);
+
+        // Draw sprite columns onto offscreen (same loop as above but offset to 0,0)
+        for (let stripe = visStartX; stripe < visEndX; stripe++) {
+          if (transformY >= zbuffer[stripe]) continue;
+          const u = (stripe - drawStartX) / spriteWidth;
+          if (u < 0 || u >= 1) continue;
+          const texX = Math.floor(u * imgW);
+          tctx.drawImage(s.image, texX, 0, 1, imgH, stripe - visStartX, 0, 1, offH);
+        }
+
+        // Fill light color clipped to sprite alpha
+        tctx.globalCompositeOperation = 'source-atop';
+        const tintAlpha = Math.min(0.22, lightBoost * 0.14);
+        tctx.fillStyle = `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${tintAlpha.toFixed(3)})`;
+        tctx.fillRect(0, 0, offW, offH);
+        tctx.globalCompositeOperation = 'source-over';
+
+        // Composite onto main canvas with lighter blend
+        const prevOp = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(_tintCanvas!, 0, 0, offW, offH, visStartX, drawStartY, offW, offH);
+        ctx.globalCompositeOperation = prevOp;
+      }
+    }
+  }
 }

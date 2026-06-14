@@ -4,8 +4,10 @@ import { useGame } from '../engine/state';
 import { ENEMIES } from '../data/enemies';
 import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
-import { DEATH_HOLD_MS, VFX_SHAKE_DURATION } from '../combat/vfx';
+import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
 import { BIOMES, MAP_BIOMES } from '../world/maps';
+import { campfireLight, type LightSource } from '../engine/lighting';
+import { DustOverlay } from './DustOverlay';
 
 const LOGICAL_W = 320;
 const LOGICAL_H = 200;
@@ -125,6 +127,29 @@ export function Viewport() {
             feetFrac: getMeta(url).feetFrac,
           });
         }
+        // Collect light sources: campfires + active spell VFX flashes
+        const lights: LightSource[] = [];
+        for (const p of props) {
+          if (p.type === 'campfire') lights.push(campfireLight(p.x, p.y));
+        }
+        // Spell world-flash lights
+        if (vfx) {
+          for (const v of vfx) {
+            if (v.kind !== 'world-flash') continue;
+            const elapsed = now - v.t0;
+            if (elapsed < 0 || elapsed >= VFX_WORLD_FLASH_DURATION) continue;
+            const fade = 1 - elapsed / VFX_WORLD_FLASH_DURATION;
+            // Strong initial flash with ease-out
+            const intensity = fade * fade * 2.2;
+            lights.push({
+              x: v.x, y: v.y, radius: v.radius,
+              r: v.r, g: v.g, b: v.b,
+              intensity,
+              flicker: false,
+            });
+          }
+        }
+
         raycastRender(ctx, {
           map,
           px: visual.x,
@@ -134,6 +159,8 @@ export function Viewport() {
           height: LOGICAL_H,
           sprites,
           tileset,
+          lights,
+          now,
         });
       }
       raf = requestAnimationFrame(renderLoop);
@@ -154,8 +181,9 @@ export function Viewport() {
   }, []);
 
   return (
-    <div className="viewport">
+    <div className="viewport" style={{ position: 'relative' }}>
       <canvas ref={canvasRef} width={LOGICAL_W} height={LOGICAL_H} />
+      <DustOverlay />
     </div>
   );
 }
