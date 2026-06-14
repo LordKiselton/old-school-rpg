@@ -17,7 +17,8 @@ type CastFlow =
   | { phase: 'spell-list' }
   | { phase: 'pick-target'; spellId: SpellId }
   | { phase: 'item-list' }
-  | { phase: 'item-target'; itemId: ItemId };
+  | { phase: 'item-target'; itemId: ItemId }
+  | { phase: 'guard-target' };
 
 export function CombatHud() {
   const combat = useGame((s) => s.combat);
@@ -179,7 +180,7 @@ export function CombatHud() {
               <span className="act-icon">{ACTION_ICON.attack}</span>
               <span>Атаковать</span>
             </button>
-            <button className="act-btn act-defend" onClick={() => performAction('defend')}>
+            <button className="act-btn act-defend" onClick={() => setCastFlow({ phase: 'guard-target' })}>
               <span className="act-icon">{ACTION_ICON.defend}</span>
               <span>Защита</span>
             </button>
@@ -208,6 +209,27 @@ export function CombatHud() {
               <span>Предмет</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {castFlow?.phase === 'guard-target' && activeHero && (
+        <div className="action-menu cast-menu">
+          <div className="action-active">
+            Прикрыть кого? <b>{activeHero.name}</b>
+          </div>
+          <div className="cast-target-list">
+            {aliveAllies.map((c) => (
+              <button
+                key={c.id}
+                className="cast-target-row ally"
+                onClick={() => { performAction('defend', undefined, c.id); setCastFlow(null); }}
+              >
+                <span>{c.id === activeHero.id ? `${c.name} (оборона)` : c.name}</span>
+                <span className="target-hp">{c.hp}/{c.hpMax}</span>
+              </button>
+            ))}
+          </div>
+          <button className="cast-back-btn" onClick={() => setCastFlow(null)}>← Отмена</button>
         </div>
       )}
 

@@ -9,8 +9,14 @@ import { GoldHud } from './ui/GoldHud';
 import { Inventory } from './ui/Inventory';
 import { CharacterSheet } from './ui/CharacterSheet';
 import { SpellsSheet } from './ui/SpellsSheet';
+import { Journal } from './ui/Journal';
+import { QuestToast } from './ui/QuestToast';
+import { QuestTracker } from './ui/QuestTracker';
+import { NavBar } from './ui/NavBar';
+import { Settings } from './ui/Settings';
 import { DoorPrompt } from './ui/DoorPrompt';
 import { ChestPrompt } from './ui/ChestPrompt';
+import { CampfirePrompt } from './ui/CampfirePrompt';
 import { ChestOverlay } from './ui/ChestOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { LootToast } from './ui/LootToast';
@@ -44,6 +50,7 @@ export function App() {
       <Hud />
       <LowHpHaze />
       {scene === 'dungeon' && <ChestOverlay />}
+      {scene === 'dungeon' && <QuestTracker />}
       {scene === 'combat' && <CombatHud />}
       <PartyHud />
       <DamageOverlay />
@@ -52,13 +59,18 @@ export function App() {
       <RestToast />
       <LootToast />
       <LevelUpToast />
+      <QuestToast />
       {overlay === 'inventory' && <Inventory />}
       {overlay === 'character' && <CharacterSheet />}
       {overlay === 'spells' && <SpellsSheet />}
+      {overlay === 'quests' && <Journal />}
+      {overlay === 'settings' && <Settings />}
+      {scene === 'dungeon' && <NavBar />}
       <DoorPrompt />
       <ChestPrompt />
+      <CampfirePrompt />
       {scene === 'dungeon' && (
-        <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот · I — инвентарь · C — лист · B — заклинания</div>
+        <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type ToastVariant = 'loot' | 'rest' | 'levelup';
+export type ToastVariant = 'loot' | 'rest' | 'levelup' | 'quest' | 'quest-fail';
 
 /** Unified event notification. All toasts share one shape & animation; the
  *  variant drives a distinct accent colour + icon so the event type reads at

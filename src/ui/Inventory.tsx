@@ -48,6 +48,40 @@ const CATEGORY_LABEL: Record<string, string> = {
   shield: 'щит',
 };
 
+type BagTab = 'all' | 'weapons' | 'armor' | 'accessories' | 'consumables' | 'quest';
+
+const BAG_TABS: { id: BagTab; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'weapons', label: 'Оружие' },
+  { id: 'armor', label: 'Броня' },
+  { id: 'accessories', label: 'Аксессуары' },
+  { id: 'consumables', label: 'Расходники' },
+  { id: 'quest', label: 'Квестовое' },
+];
+
+/** Rough "power" of an item for sorting (best gear first). */
+function itemPower(itemId: ItemId): number {
+  const d = ITEMS[itemId];
+  return Math.max(
+    d.weaponAttack ?? 0,
+    d.armorDefense ?? 0,
+    d.spellPower ?? 0,
+    d.consumeEffect?.amount ?? 0,
+  );
+}
+
+/** Which bag tab an item belongs to. */
+function itemTab(type: string): BagTab {
+  switch (type) {
+    case 'weapon': return 'weapons';
+    case 'armor':
+    case 'shield': return 'armor';
+    case 'accessory': return 'accessories';
+    case 'consumable': return 'consumables';
+    default: return 'quest';
+  }
+}
+
 /** Slot that currently holds `itemId` on this hero, if any. */
 function slotHolding(eq: Equipment, itemId: ItemId): EquipSlot | null {
   for (const slot of SLOT_ORDER) {
@@ -83,6 +117,8 @@ export function Inventory() {
   const [hoverId, setHoverId] = useState<ItemId | null>(null);
   const [hoverSlot, setHoverSlot] = useState<EquipSlot | null>(null);
   const [mouse, setMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [tab, setTab] = useState<BagTab>('all');
+  const [sort, setSort] = useState<'smart' | 'new'>('smart');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -249,11 +285,54 @@ export function Inventory() {
               <span>Рюкзак</span>
               <span className="bag-gold"><span className="gold-icon">★</span>{gold}</span>
             </div>
-            {inventory.length === 0 ? (
-              <div className="inventory-empty">Рюкзак пуст. Найди что-нибудь в данже.</div>
-            ) : (
+            <div className="bag-tabs">
+              {BAG_TABS.map((t) => {
+                const count = t.id === 'all'
+                  ? inventory.length
+                  : inventory.filter((s) => itemTab(ITEMS[s.itemId].type) === t.id).length;
+                return (
+                  <button
+                    key={t.id}
+                    className={`bag-tab${tab === t.id ? ' on' : ''}`}
+                    onClick={() => setTab(t.id)}
+                  >
+                    {t.label}{count > 0 && <span className="bag-tab-count"> {count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="bag-sort">
+              <span className="bag-sort-label">Сортировка:</span>
+              <button className={`bag-sort-btn${sort === 'smart' ? ' on' : ''}`} onClick={() => setSort('smart')}>Умная</button>
+              <button className={`bag-sort-btn${sort === 'new' ? ' on' : ''}`} onClick={() => setSort('new')}>Новое сверху</button>
+            </div>
+            {(() => {
+              const shown = inventory
+                .filter((s) => tab === 'all' || itemTab(ITEMS[s.itemId].type) === tab)
+                .slice()
+                .sort((a, b) => {
+                  const aNew = seenItems.has(a.itemId) ? 1 : 0;
+                  const bNew = seenItems.has(b.itemId) ? 1 : 0;
+                  if (sort === 'new') {
+                    if (aNew !== bNew) return aNew - bNew; // unseen first
+                    return ITEMS[a.itemId].name.localeCompare(ITEMS[b.itemId].name);
+                  }
+                  // smart: equippable-on-active → new → power → name
+                  const aEq = ITEMS[a.itemId].slot && canEquip(activeHero, a.itemId) ? 0 : 1;
+                  const bEq = ITEMS[b.itemId].slot && canEquip(activeHero, b.itemId) ? 0 : 1;
+                  if (aEq !== bEq) return aEq - bEq;
+                  if (aNew !== bNew) return aNew - bNew;
+                  const dp = itemPower(b.itemId) - itemPower(a.itemId);
+                  if (dp !== 0) return dp;
+                  return ITEMS[a.itemId].name.localeCompare(ITEMS[b.itemId].name);
+                });
+              return shown.length === 0 ? (
+                <div className="inventory-empty">
+                  {inventory.length === 0 ? 'Рюкзак пуст. Найди что-нибудь в данже.' : 'В этой категории пусто.'}
+                </div>
+              ) : (
               <ul className="bag-grid" onMouseLeave={() => setHoverId(null)}>
-                {inventory.map((stack) => {
+                {shown.map((stack) => {
                   const def = ITEMS[stack.itemId];
                   const equippable = !!def.slot;
                   const ok = equippable && canEquip(activeHero, stack.itemId);
@@ -278,7 +357,8 @@ export function Inventory() {
                   );
                 })}
               </ul>
-            )}
+              );
+            })()}
             <div className="bag-hint">
               {inCombat
                 ? 'В бою — только просмотр.'

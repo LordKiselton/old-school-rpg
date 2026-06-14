@@ -3,6 +3,7 @@ import type { Enemy } from '../world/enemy';
 import type { Prop } from '../world/prop';
 import type { Facing } from './state';
 import type { InventoryStack } from '../data/items';
+import type { QuestProgress } from '../data/quests';
 
 const STORAGE_KEY = 'vk-rpg:save:v1';
 const SCHEMA_VERSION = 1;
@@ -17,6 +18,7 @@ export interface SavedGame {
   visited: number[];
   gold: number;
   inventory: InventoryStack[];
+  quests?: Record<string, QuestProgress>;
 }
 
 export function loadSave(): SavedGame | null {

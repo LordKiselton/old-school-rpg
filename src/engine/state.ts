@@ -11,6 +11,8 @@ import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
 import { rollSkill, bestRogue, LOCK_DC, TRAP_DC, TRAP_DAMAGE } from '../data/skills';
+import type { QuestProgress } from '../data/quests';
+import { QUESTS } from '../data/quests';
 import { canEquip, placeEquip, effectiveStats, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
@@ -47,7 +49,7 @@ import {
 import { clearSave, loadSave, writeSave } from './save';
 
 export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
-export type Overlay = null | 'inventory' | 'character' | 'spells';
+export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings';
 export type Facing = 0 | 1 | 2 | 3;
 
 /** Migrate legacy equipment (weapon/shield slots) to the hand-slot model. */
@@ -126,6 +128,19 @@ interface GameState {
   /** Always-on hero-damage feedback events (combat hits, traps, hazards). */
   damageFx: DamageFx[];
   pruneDamageFx: (now: number) => void;
+  /** Quest progress by quest id. */
+  quests: Record<string, QuestProgress>;
+  /** Quest pinned to the on-screen tracker (top-left), or null. */
+  trackedQuestId: string | null;
+  startQuest: (id: string) => void;
+  advanceQuest: (id: string, toStageIdx?: number) => void;
+  completeQuest: (id: string) => void;
+  failQuest: (id: string) => void;
+  setTrackedQuest: (id: string | null) => void;
+  /** Latest quest-event banner (started/completed/failed) for the toast. */
+  lastQuestAt: number | null;
+  lastQuestText: string | null;
+  lastQuestKind: 'started' | 'completed' | 'failed' | null;
   /** Enemy currently hovered in combat — drives the silhouette highlight. */
   hoveredEnemyId: string | null;
   /** Prop (chest) currently hovered in the dungeon — silhouette highlight. */
@@ -151,6 +166,10 @@ interface GameState {
   chestPromptId: string | null;
   promptChest: (propId: string) => void;
   closeChestPrompt: () => void;
+  /** Campfire rest/save modal. */
+  campfirePromptId: string | null;
+  promptCampfire: (propId: string) => void;
+  closeCampfirePrompt: () => void;
   pickLock: (propId: string) => { ok: boolean; text: string };
   disarmTrap: (propId: string) => { ok: boolean; text: string };
   promptDoor: (propId: string) => void;
@@ -169,7 +188,9 @@ interface GameState {
   returnToMenu: () => void;
   setHoveredEnemy: (id: string | null) => void;
   setHoveredProp: (id: string | null) => void;
-  performHeroAction: (action: HeroAction, targetEnemyId?: string) => void;
+  performHeroAction: (action: HeroAction, targetEnemyId?: string, guardAllyId?: string) => void;
+  /** guardianId → protected allyId. The guardian intercepts hits on the ally. */
+  guarding: Record<string, string>;
   performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
   tickCombat: (now: number) => void;
@@ -195,6 +216,13 @@ export const useGame = create<GameState>((set, get) => {
     if (fresh.length !== c.vfx.length) {
       set({ combat: { ...get().combat!, vfx: fresh } });
     }
+  }
+
+  /** When a tracked quest leaves the active set, pin the next active one. */
+  function retrackAfter(id: string) {
+    if (get().trackedQuestId !== id) return;
+    const next = Object.entries(get().quests).find(([, p]) => p.status === 'active')?.[0] ?? null;
+    set({ trackedQuestId: next });
   }
 
   /** A sprung chest trap — damages every conscious hero (with feedback). */
@@ -376,6 +404,10 @@ export const useGame = create<GameState>((set, get) => {
           text: `${promo.name} получает уровень ${promo.level}!`,
         });
       }
+      // Quest hook: the Iron Golem is the main quest's boss.
+      if ((killedEnemy as Enemy).type === 'golem') {
+        get().completeQuest('iron-heart');
+      }
     }
   }
 
@@ -418,6 +450,7 @@ export const useGame = create<GameState>((set, get) => {
         awaitingHero: false,
       },
       defending: clearDefendingForActor(get().defending, get().combat!.turnOrder[nextIdx]),
+      guarding: clearGuardingForActor(get().guarding, get().combat!.turnOrder[nextIdx]),
     });
 
     const ended = checkEndConditions();
@@ -472,6 +505,17 @@ export const useGame = create<GameState>((set, get) => {
     if (!defending.has(actor.id)) return defending;
     const next = new Set(defending);
     next.delete(actor.id);
+    return next;
+  }
+
+  /** A guardian's cover lapses when their next turn comes around. */
+  function clearGuardingForActor(
+    guarding: Record<string, string>,
+    actor: { kind: 'hero' | 'enemy'; id: string } | undefined,
+  ) {
+    if (!actor || actor.kind !== 'hero' || !(actor.id in guarding)) return guarding;
+    const next = { ...guarding };
+    delete next[actor.id];
     return next;
   }
 
@@ -682,7 +726,7 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
 
-    const target = p.target
+    let target = p.target
       ? p.target.kind === 'hero'
         ? s.party.find((c) => c.id === p.target!.id)
         : s.enemies.find((e) => e.id === p.target!.id)
@@ -692,7 +736,24 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
 
-    const targetDefending = p.target?.kind === 'hero' && s.defending.has(p.target.id);
+    // Cover: if the targeted hero is guarded by a living ally, that guardian
+    // intercepts the blow (and takes it with their braced ×2 defence).
+    let heroTargetId = p.target?.kind === 'hero' ? p.target.id : '';
+    if (p.target?.kind === 'hero') {
+      const guard = Object.entries(s.guarding).find(
+        ([gid, pid]) => pid === p.target!.id && gid !== p.target!.id,
+      );
+      if (guard) {
+        const guardian = s.party.find((c) => c.id === guard[0] && c.status === 'ok');
+        if (guardian) {
+          target = guardian;
+          heroTargetId = guardian.id;
+          appendLog({ kind: 'info', text: `${guardian.name} принимает удар на себя.` });
+        }
+      }
+    }
+
+    const targetDefending = p.target?.kind === 'hero' && s.defending.has(heroTargetId);
     const outcome = rollAttack(actor, target, !!targetDefending);
 
     const actorName = nameOf(actor);
@@ -701,7 +762,7 @@ export const useGame = create<GameState>((set, get) => {
     const targetIsHero = p.target?.kind === 'hero';
     const targetIsEnemy = p.target?.kind === 'enemy';
     const partyIdx = targetIsHero
-      ? s.party.findIndex((c) => c.id === p.target!.id)
+      ? s.party.findIndex((c) => c.id === heroTargetId)
       : -1;
 
     const now = performance.now();
@@ -746,7 +807,7 @@ export const useGame = create<GameState>((set, get) => {
           fireMeleeVfxForClass(actor.classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
         }
       } else if (targetIsHero) {
-        damageHero(p.target!.id, outcome.damage, 'physical', outcome.crit);
+        damageHero(heroTargetId, outcome.damage, 'physical', outcome.crit);
       }
 
       // Crit micro-pause: extend the pending action so the impact lingers
@@ -940,6 +1001,7 @@ export const useGame = create<GameState>((set, get) => {
     visited: new Set(),
     combat: null,
     defending: new Set(),
+    guarding: {},
     lastRestAt: null,
     gold: 0,
     lastGoldGainAt: null,
@@ -960,10 +1022,77 @@ export const useGame = create<GameState>((set, get) => {
       const fresh = fx.filter((d) => now - d.t0 < DAMAGE_FX_MS);
       if (fresh.length !== fx.length) set({ damageFx: fresh });
     },
+    quests: {},
+    trackedQuestId: null,
+    lastQuestAt: null,
+    lastQuestText: null,
+    lastQuestKind: null,
+    setTrackedQuest: (id) => set((s) => ({ trackedQuestId: s.trackedQuestId === id ? null : id })),
+    startQuest: (id) => {
+      const def = QUESTS[id];
+      if (!def) return;
+      const cur = get().quests[id];
+      if (cur && cur.status !== 'inactive') return; // already active/done
+      set((s) => ({
+        quests: { ...s.quests, [id]: { status: 'active', stageIdx: 0 } },
+        // Auto-track the first quest taken while nothing else is tracked.
+        trackedQuestId: s.trackedQuestId ?? id,
+        lastQuestAt: performance.now(),
+        lastQuestText: `Новый квест: ${def.title}`,
+        lastQuestKind: 'started',
+      }));
+    },
+    advanceQuest: (id, toStageIdx) => {
+      const def = QUESTS[id];
+      const cur = get().quests[id];
+      if (!def || !cur || cur.status !== 'active') return;
+      const next = toStageIdx ?? cur.stageIdx + 1;
+      const clamped = Math.max(0, Math.min(def.stages.length - 1, next));
+      if (clamped === cur.stageIdx) return;
+      set((s) => ({ quests: { ...s.quests, [id]: { ...cur, stageIdx: clamped } } }));
+    },
+    completeQuest: (id) => {
+      const def = QUESTS[id];
+      const cur = get().quests[id];
+      if (!def || !cur || cur.status !== 'active') return;
+      set((s) => ({
+        quests: { ...s.quests, [id]: { ...cur, status: 'completed' } },
+        lastQuestAt: performance.now(),
+        lastQuestText: `Квест выполнен: ${def.title}`,
+        lastQuestKind: 'completed',
+      }));
+      // Grant reward.
+      const r = def.reward;
+      if (r) {
+        if (r.gold) {
+          set((s) => ({
+            gold: s.gold + r.gold!,
+            lastGoldGainAt: performance.now(),
+            lastGoldGainAmount: r.gold!,
+          }));
+        }
+        if (r.items && r.items.length) get().addItems(r.items);
+        if (r.xp) awardPartyXp(r.xp);
+      }
+      retrackAfter(id);
+    },
+    failQuest: (id) => {
+      const def = QUESTS[id];
+      const cur = get().quests[id];
+      if (!def || !cur || cur.status !== 'active') return;
+      set((s) => ({
+        quests: { ...s.quests, [id]: { ...cur, status: 'failed' } },
+        lastQuestAt: performance.now(),
+        lastQuestText: `Квест провален: ${def.title}`,
+        lastQuestKind: 'failed',
+      }));
+      retrackAfter(id);
+    },
     hoveredEnemyId: null,
     hoveredPropId: null,
     doorPropId: null,
     chestPromptId: null,
+    campfirePromptId: null,
     currentMapId: 'm1-dungeon',
 
     setScene: (scene) => set({ scene }),
@@ -1108,6 +1237,7 @@ export const useGame = create<GameState>((set, get) => {
         visited,
         combat: null,
         defending: new Set(),
+        guarding: {},
         doorPropId: null,
       });
     },
@@ -1135,11 +1265,16 @@ export const useGame = create<GameState>((set, get) => {
         hoveredPropId: null,
       }));
       get().addItems(loot.items);
+      // Quest hook: the trapped chest is the side quest's hidden cache.
+      if (prop.trapped) get().completeQuest('hidden-cache');
       return true;
     },
 
     promptChest: (propId) => set({ chestPromptId: propId, hoveredPropId: null }),
     closeChestPrompt: () => set({ chestPromptId: null, hoveredPropId: null }),
+
+    promptCampfire: (propId) => set({ campfirePromptId: propId, hoveredPropId: null }),
+    closeCampfirePrompt: () => set({ campfirePromptId: null, hoveredPropId: null }),
 
     pickLock: (propId) => {
       const { props, party } = get();
@@ -1208,6 +1343,7 @@ export const useGame = create<GameState>((set, get) => {
         visited,
         combat: null,
         defending: new Set(),
+        guarding: {},
         lastRestAt: null,
         gold: 0,
         lastGoldGainAt: null,
@@ -1222,7 +1358,14 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpName: null,
         lastLevelUpLevel: 0,
         doorPropId: null,
+        quests: {},
+        trackedQuestId: null,
+        lastQuestAt: null,
+        lastQuestText: null,
+        lastQuestKind: null,
       });
+      get().startQuest('iron-heart');
+      get().startQuest('hidden-cache');
     },
 
     /**
@@ -1329,12 +1472,16 @@ export const useGame = create<GameState>((set, get) => {
         visited: new Set(save.visited),
         combat: null,
         defending: new Set(),
+        guarding: {},
         lastRestAt: null,
         gold: save.gold ?? 0,
         lastGoldGainAt: null,
         lastGoldGainAmount: 0,
         inventory: save.inventory ?? [],
         seenItems: new Set((save.inventory ?? []).map((s) => s.itemId)),
+        quests: save.quests ?? {},
+        trackedQuestId:
+          Object.entries(save.quests ?? {}).find(([, p]) => p.status === 'active')?.[0] ?? null,
         lastLootAt: null,
         lastLootSummary: null,
         overlay: null,
@@ -1373,16 +1520,17 @@ export const useGame = create<GameState>((set, get) => {
     restParty: () => {
       const { party, enemies, props, logical, visited, gold, inventory } = get();
       if (!party) return false;
+      // A camp costs one ration — no food, no rest/save.
+      const rIdx = inventory.findIndex((s) => s.itemId === 'rations' && s.count > 0);
+      if (rIdx < 0) return false;
+      const nextInv = inventory
+        .map((s, i) => (i === rIdx ? { ...s, count: s.count - 1 } : s))
+        .filter((s) => s.count > 0);
       const nextParty = party.map((c) => {
         if (c.status === 'dead') return c;
-        return {
-          ...c,
-          hp: c.hpMax,
-          mana: c.manaMax,
-          status: 'ok' as const,
-        };
+        return { ...c, hp: c.hpMax, mana: c.manaMax, status: 'ok' as const };
       });
-      set({ party: nextParty, lastRestAt: performance.now() });
+      set({ party: nextParty, inventory: nextInv, lastRestAt: performance.now() });
       writeSave({
         party: nextParty,
         logical,
@@ -1390,7 +1538,8 @@ export const useGame = create<GameState>((set, get) => {
         props,
         visited: Array.from(visited),
         gold,
-        inventory,
+        inventory: nextInv,
+        quests: get().quests,
       });
       return true;
     },
@@ -1418,6 +1567,9 @@ export const useGame = create<GameState>((set, get) => {
       if (!party || !map) return;
       const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
       if (inFight.length === 0) return;
+
+      // Quest: facing the golem advances the main quest to its boss stage.
+      if (inFight.some((e) => e.type === 'golem')) get().advanceQuest('iron-heart', 1);
 
       const dx = faceX - logical.x;
       const dy = faceY - logical.y;
@@ -1479,6 +1631,7 @@ export const useGame = create<GameState>((set, get) => {
           loot: { gold: 0, xp: 0, items: [], promotions: [] },
         },
         defending: new Set(),
+        guarding: {},
       });
 
       activateCurrentTurn();
@@ -1489,6 +1642,7 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'dungeon',
         combat: null,
         defending: new Set(),
+        guarding: {},
         hoveredEnemyId: null,
       });
     },
@@ -1504,11 +1658,12 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'start',
         combat: null,
         defending: new Set(),
+        guarding: {},
         overlay: null,
       });
     },
 
-    performHeroAction: (action, targetEnemyId) => {
+    performHeroAction: (action, targetEnemyId, guardAllyId) => {
       const s = get();
       if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
       const ref = s.combat.turnOrder[s.combat.activeIdx];
@@ -1518,10 +1673,21 @@ export const useGame = create<GameState>((set, get) => {
 
       const now = performance.now();
       if (action === 'defend') {
+        // Defend = guard a chosen ally: brace (×2 defence) and intercept hits
+        // aimed at them. Falls back to self-guard if no ally chosen.
+        const ally = guardAllyId
+          ? s.party.find((c) => c.id === guardAllyId && c.status === 'ok')
+          : undefined;
+        const protectedId = ally ? ally.id : hero.id;
         const next = new Set(s.defending);
         next.add(hero.id);
-        appendLog({ kind: 'info', text: `${hero.name}: защита.` });
-        set({ defending: next });
+        appendLog({
+          kind: 'info',
+          text: protectedId === hero.id
+            ? `${hero.name}: оборона.`
+            : `${hero.name} прикрывает ${ally!.name}.`,
+        });
+        set({ defending: next, guarding: { ...s.guarding, [hero.id]: protectedId } });
         const pending: PendingAction = {
           actor: { kind: 'hero', id: hero.id },
           target: null,

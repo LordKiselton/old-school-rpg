@@ -14,30 +14,35 @@ export function ChestOverlay() {
   const setHoveredProp = useGame((s) => s.setHoveredProp);
   const openChest = useGame((s) => s.openChest);
   const promptChest = useGame((s) => s.promptChest);
+  const promptCampfire = useGame((s) => s.promptCampfire);
   const chestPromptId = useGame((s) => s.chestPromptId);
+  const campfirePromptId = useGame((s) => s.campfirePromptId);
 
   if (scene !== 'dungeon') return null;
-  // Only chests within reach (Chebyshev radius 1) are interactive.
-  const chests = props.filter(
+  // Chests and campfires within reach (Chebyshev radius 1) are interactive.
+  const reachable = props.filter(
     (p) =>
-      p.type === 'chest' &&
-      !p.opened &&
+      (p.type === 'campfire' || (p.type === 'chest' && !p.opened)) &&
       Math.abs(p.x - logical.x) <= 1 &&
       Math.abs(p.y - logical.y) <= 1,
   );
-  if (chests.length === 0) return null;
+  if (reachable.length === 0) return null;
 
-  const interact = (p: (typeof chests)[number]) => {
-    if (p.locked || (p.trapped && !p.disarmed) || p.lockBroken) {
+  const interact = (p: (typeof reachable)[number]) => {
+    if (p.type === 'campfire') {
+      promptCampfire(p.id);
+    } else if (p.locked || (p.trapped && !p.disarmed) || p.lockBroken) {
       promptChest(p.id);
     } else {
       openChest(p.id);
     }
   };
 
+  const promptOpen = chestPromptId != null || campfirePromptId != null;
+
   return (
     <div className="combat-overlay-layer">
-      {chests.map((p) => {
+      {reachable.map((p) => {
         const proj = projectToView(p.x, p.y, visual.x, visual.y, visual.angle);
         if (!proj) return null;
         const leftPct = proj.fracX * 100;
@@ -51,9 +56,9 @@ export function ChestOverlay() {
               onClick={() => interact(p)}
               onMouseEnter={() => setHoveredProp(p.id)}
               onMouseLeave={() => setHoveredProp(null)}
-              // Don't keep a stale hover highlight while the prompt is open.
-              disabled={chestPromptId != null}
-              aria-label="Сундук"
+              // Don't keep a stale hover highlight while a prompt is open.
+              disabled={promptOpen}
+              aria-label={p.type === 'campfire' ? 'Костёр' : 'Сундук'}
             />
           </div>
         );

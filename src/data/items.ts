@@ -401,9 +401,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   rations: {
     id: 'rations',
     name: 'Походный паёк',
-    type: 'misc',
+    type: 'consumable',
     spritePath: '/sprites/items/potion-health.png',
-    description: 'Сушёное мясо и лепёшки. Понадобится в долгих переходах.',
+    description: 'Сушёное мясо и лепёшки. Нужны для привала у костра (восстановление + сохранение).',
     stackable: true,
     weight: 1,
   },

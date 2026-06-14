@@ -1,7 +1,6 @@
 import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
-import { PROPS } from '../data/props';
 
 const ENGAGE_RADIUS_SQ = 9; // 3 tiles
 
@@ -18,6 +17,7 @@ type Action =
   | 'inventory'
   | 'character'
   | 'spellbook'
+  | 'journal'
   | 'cancel';
 
 const FORWARD_DELTA: Array<readonly [number, number]> = [
@@ -44,6 +44,10 @@ export function initInput(): () => void {
       if (action === 'cancel') state.closeChestPrompt();
       return;
     }
+    if (state.campfirePromptId) {
+      if (action === 'cancel') state.closeCampfirePrompt();
+      return;
+    }
 
     // Overlay-aware shortcuts. I and C toggle their respective overlays
     // (and switch between them if the other is open). Esc always closes.
@@ -57,6 +61,10 @@ export function initInput(): () => void {
     }
     if (action === 'spellbook') {
       state.setOverlay(state.overlay === 'spells' ? null : 'spells');
+      return;
+    }
+    if (action === 'journal') {
+      state.setOverlay(state.overlay === 'quests' ? null : 'quests');
       return;
     }
     if (action === 'cancel') {
@@ -110,6 +118,8 @@ function mapKey(e: KeyboardEvent): Action | null {
       return 'character';
     case 'KeyB':
       return 'spellbook';
+    case 'KeyJ':
+      return 'journal';
     case 'Escape':
       return 'cancel';
   }
@@ -221,13 +231,8 @@ function tryMove(nx: number, ny: number) {
   game.setLogical({ ...game.logical, x: nx, y: ny });
   game.startAnim(nx + 0.5, ny + 0.5, game.visual.angle, STEP_DURATION_MS);
 
-  // Campfire rests the party when stepped on. Chests are click-to-open
-  // (handled by the ChestOverlay), not triggered by movement.
-  const tileProp = game.props.find((p) => p.x === nx && p.y === ny);
-  if (tileProp && tileProp.type === 'campfire' && PROPS.campfire.interactive) {
-    game.restParty();
-  }
-
+  // Chests and campfires are click-to-interact (handled by ChestOverlay),
+  // not triggered by movement.
   const adj = findAdjacentEnemy(nx, ny);
   if (adj) {
     tryEngage(nx, ny, adj.x, adj.y);

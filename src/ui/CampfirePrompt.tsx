@@ -1,0 +1,65 @@
+/**
+ * Campfire rest/save prompt. Resting fully restores the party and saves the
+ * game, but costs one ration — so camps are a managed resource, not free.
+ */
+import { useEffect } from 'react';
+import { useGame } from '../engine/state';
+import { PROPS } from '../data/props';
+
+export function CampfirePrompt() {
+  const campfirePromptId = useGame((s) => s.campfirePromptId);
+  const props = useGame((s) => s.props);
+  const inventory = useGame((s) => s.inventory);
+  const restParty = useGame((s) => s.restParty);
+  const close = useGame((s) => s.closeCampfirePrompt);
+
+  useEffect(() => {
+    if (!campfirePromptId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [campfirePromptId, close]);
+
+  if (!campfirePromptId) return null;
+  const prop = props.find((p) => p.id === campfirePromptId);
+  if (!prop || prop.type !== 'campfire') return null;
+
+  const rations = inventory.find((s) => s.itemId === 'rations')?.count ?? 0;
+
+  return (
+    <div className="overlay-root" onClick={close}>
+      <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
+        <div className="door-prompt-art">
+          <img src={PROPS.campfire.spritePath} alt="" />
+        </div>
+        <div className="door-prompt-body">
+          <h2>Костёр</h2>
+          <p className="door-prompt-text">
+            Привал восстановит HP и ману всей партии и сохранит игру.
+            Стоит 1 паёк. В запасе: {rations}.
+          </p>
+          <div className="door-prompt-buttons">
+            <button
+              className="door-btn primary"
+              disabled={rations <= 0}
+              onClick={() => {
+                restParty();
+                close();
+              }}
+            >
+              Отдохнуть (−1 паёк)
+            </button>
+            <button className="door-btn" onClick={close}>
+              Отойти
+            </button>
+          </div>
+          {rations <= 0 && (
+            <div className="door-prompt-hint">Нет пайка для привала</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

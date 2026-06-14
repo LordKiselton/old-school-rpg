@@ -23,8 +23,9 @@ export function OverlayTabs({ active }: { active: Overlay }) {
         {tab('inventory', 'Инвентарь')}
         {tab('character', 'Лист персонажа')}
         {tab('spells', 'Заклинания')}
+        {tab('quests', 'Журнал')}
       </div>
-      <span className="overlay-hint">[I]/[C]/[B]/[Esc]</span>
+      <span className="overlay-hint">[I]/[C]/[B]/[J]/[Esc]</span>
     </div>
   );
 }
