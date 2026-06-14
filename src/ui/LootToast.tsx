@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { Toast, TOAST_MS } from './Toast';
 
 export function LootToast() {
   const lastLootAt = useGame((s) => s.lastLootAt);
@@ -10,7 +11,7 @@ export function LootToast() {
   useEffect(() => {
     if (lastLootAt == null) return;
     setVisibleKey(lastLootAt);
-    const t = setTimeout(() => setVisibleKey(null), 2400);
+    const t = setTimeout(() => setVisibleKey(null), TOAST_MS);
     return () => clearTimeout(t);
   }, [lastLootAt]);
 
@@ -20,8 +21,8 @@ export function LootToast() {
   if (visibleKey == null || !lastLootSummary) return null;
 
   return (
-    <div key={visibleKey} className="loot-toast">
+    <Toast variant="loot" icon="✦" k={visibleKey}>
       Найдено: {lastLootSummary}
-    </div>
+    </Toast>
   );
 }

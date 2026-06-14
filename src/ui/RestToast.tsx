@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { Toast, TOAST_MS } from './Toast';
 
 export function RestToast() {
   const lastRestAt = useGame((s) => s.lastRestAt);
@@ -8,15 +9,15 @@ export function RestToast() {
   useEffect(() => {
     if (lastRestAt == null) return;
     setVisibleKey(lastRestAt);
-    const t = setTimeout(() => setVisibleKey(null), 2400);
+    const t = setTimeout(() => setVisibleKey(null), TOAST_MS);
     return () => clearTimeout(t);
   }, [lastRestAt]);
 
   if (visibleKey == null) return null;
 
   return (
-    <div key={visibleKey} className="rest-toast">
+    <Toast variant="rest" icon="☾" k={visibleKey}>
       Партия отдохнула. Игра сохранена.
-    </div>
+    </Toast>
   );
 }

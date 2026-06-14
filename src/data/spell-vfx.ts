@@ -10,8 +10,6 @@ import { particles, rand, lerp, pickColor, type ParticleSpawn } from '../engine/
 
 interface Vec2 { x: number; y: number }
 
-const FOV = (75 * Math.PI) / 180;
-
 /** Bounding rect of the main (non-dust) viewport canvas. */
 function viewportRect(): { x: number; y: number; w: number; h: number } {
   const canvas = document.querySelector('.viewport canvas:not(.dust-overlay)') as HTMLCanvasElement | null;
@@ -63,38 +61,6 @@ function projectilePerspective(
         color: pickColor(colors),
         lifetime: rand(180, 400) * Math.max(0.3, sizeScale),
         fadeOut: 130,
-      });
-    }
-    particles.emit(trail);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-
-/** Simple 2D flight (no perspective scaling). */
-function projectile2D(
-  origin: Vec2,
-  target: Vec2,
-  durationMs: number,
-  trailColors: string[],
-  trailDensity: number,
-  onImpact: () => void,
-): void {
-  const start = performance.now();
-  const tick = () => {
-    const t = (performance.now() - start) / durationMs;
-    if (t >= 1) { onImpact(); return; }
-    const eased = 1 - Math.pow(1 - t, 2);
-    const x = lerp(origin.x, target.x, eased);
-    const y = lerp(origin.y, target.y, eased);
-    const trail: ParticleSpawn[] = [];
-    for (let i = 0; i < trailDensity; i++) {
-      trail.push({
-        x: x + rand(-10, 10), y: y + rand(-10, 10),
-        vx: rand(-0.08, 0.08), vy: rand(-0.08, 0.08),
-        size: rand(3, 6),
-        color: pickColor(trailColors),
-        lifetime: rand(320, 620), fadeOut: 200,
       });
     }
     particles.emit(trail);

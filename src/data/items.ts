@@ -1,31 +1,92 @@
-import type { ClassId } from './classes';
+import type { Attribute, ClassId } from './classes';
 
 export type ItemType = 'weapon' | 'armor' | 'shield' | 'accessory' | 'consumable' | 'misc';
 export type ItemId =
   | 'sword'
+  | 'dagger'
   | 'axe'
+  | 'mace'
+  | 'warhammer'
+  | 'greatsword'
+  | 'rapier'
+  | 'kris-knife'
+  | 'apprentice-staff'
+  | 'oak-wand'
+  | 'arcane-tome'
+  | 'archmage-staff'
   | 'leather-armor'
+  | 'chainmail'
+  | 'plate-armor'
+  | 'mage-robe'
   | 'iron-shield'
+  | 'ring-of-might'
+  | 'amulet-of-focus'
+  | 'cloak-of-evasion'
+  | 'amulet-of-vigor'
+  | 'circlet-of-intellect'
+  | 'pendant-of-faith'
   | 'potion-health'
   | 'potion-mana'
   | 'rations';
 
-export type EquipSlot = 'weapon' | 'armor' | 'shield' | 'accessory';
+/** Concrete equipment slots on a character. */
+export type EquipSlot = 'leftHand' | 'rightHand' | 'armor' | 'accessory';
+
+/** What kind of slot an item needs. A 'hand' item can go in either hand
+ *  (subject to grip / class rules); the concrete hand is chosen at equip. */
+export type SlotKind = 'hand' | 'armor' | 'accessory';
+
+/** Weapon / off-hand category — drives class restrictions and stat scaling. */
+export type WeaponCategory =
+  | 'martial'  // swords, axes — STR, warriors
+  | 'blunt'    // maces — STR, warriors / clerics
+  | 'finesse'  // daggers, rapiers — DEX, rogues
+  | 'staff'    // 2H caster focus — casters
+  | 'wand'     // 1H caster focus — casters
+  | 'tome'     // off-hand caster focus — casters
+  | 'shield';  // off-hand defence
+
+/** How a hand item is held. 'light' = one-handed AND dual-wield eligible. */
+export type Grip = 'one-hand' | 'light' | 'two-hand';
 
 export interface ItemDef {
   id: ItemId;
   name: string;
   type: ItemType;
-  slot?: EquipSlot;
+  slot?: SlotKind;
   spritePath: string;
   description: string;
   weight?: number;
   weaponAttack?: number;
   weaponSpeed?: 'fast' | 'medium' | 'slow';
+  /** Hand-item geometry & class gating. */
+  grip?: Grip;
+  category?: WeaponCategory;
+  /** Bonus to spell power while equipped (caster focuses). */
+  spellPower?: number;
+  /** Which attribute scales this weapon's bonus damage. Defaults to the
+   *  category default, then the wielder's class meleeStat. */
+  scalingAttr?: Attribute;
   armorDefense?: number;
+  /** Flat attribute bonuses granted while equipped (rings, enchanted gear). */
+  attrBonus?: Partial<Record<Attribute, number>>;
   classes?: ClassId[];
   stackable?: boolean;
   consumeEffect?: { kind: 'heal-hp' | 'heal-mana'; amount: number };
+}
+
+/** Default scaling attribute for a weapon category. */
+export function categoryScaling(cat: WeaponCategory): Attribute {
+  switch (cat) {
+    case 'finesse': return 'dex';
+    case 'staff':
+    case 'wand':
+    case 'tome': return 'int';
+    case 'martial':
+    case 'blunt':
+    case 'shield':
+    default: return 'str';
+  }
 }
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -33,25 +94,169 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     id: 'sword',
     name: 'Меч',
     type: 'weapon',
-    slot: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'martial',
     spritePath: '/sprites/items/sword.png',
-    description: 'Прямой клинок. Сбалансированный удар, средний урон.',
+    description: 'Прямой клинок. Сбалансированный удар, средний урон. Масштабируется от Силы.',
     weaponAttack: 3,
     weaponSpeed: 'medium',
     classes: ['knight', 'rogue'],
     weight: 3,
   },
+  dagger: {
+    id: 'dagger',
+    name: 'Кинжал',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'light',
+    category: 'finesse',
+    spritePath: '/sprites/items/sword.png',
+    description: 'Лёгкий клинок. Масштабируется от Ловкости. Плут может носить два — две атаки за ход.',
+    weaponAttack: 2,
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    weight: 1,
+  },
   axe: {
     id: 'axe',
     name: 'Боевой топор',
     type: 'weapon',
-    slot: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'martial',
     spritePath: '/sprites/items/axe.png',
-    description: 'Тяжёлый топор. Высокий урон, медленный замах.',
-    weaponAttack: 5,
+    description: 'Тяжёлый двуручный топор. Высокий урон, занимает обе руки. Только воины.',
+    weaponAttack: 7,
     weaponSpeed: 'slow',
     classes: ['knight'],
-    weight: 5,
+    weight: 6,
+  },
+  mace: {
+    id: 'mace',
+    name: 'Булава',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'blunt',
+    spritePath: '/sprites/items/axe.png',
+    description: 'Одноручное дробящее оружие. Масштабируется от Силы. Для рыцарей и жрецов.',
+    weaponAttack: 4,
+    weaponSpeed: 'medium',
+    classes: ['knight', 'cleric'],
+    weight: 4,
+  },
+  warhammer: {
+    id: 'warhammer',
+    name: 'Боевой молот',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'blunt',
+    spritePath: '/sprites/items/axe.png',
+    description: 'Тяжёлый двуручный молот. Сокрушительный урон, занимает обе руки. Только рыцари.',
+    weaponAttack: 8,
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    weight: 8,
+  },
+  greatsword: {
+    id: 'greatsword',
+    name: 'Двуручный меч',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'martial',
+    spritePath: '/sprites/items/sword.png',
+    description: 'Массивный клинок в две руки. Высокий стабильный урон. Только рыцари.',
+    weaponAttack: 8,
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    weight: 7,
+  },
+  rapier: {
+    id: 'rapier',
+    name: 'Рапира',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'finesse',
+    spritePath: '/sprites/items/sword.png',
+    description: 'Колющий клинок. Масштабируется от Ловкости. Сильнее кинжала, но не парный.',
+    weaponAttack: 5,
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    weight: 2,
+  },
+  'kris-knife': {
+    id: 'kris-knife',
+    name: 'Волнистый криж',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'light',
+    category: 'finesse',
+    spritePath: '/sprites/items/sword.png',
+    description: 'Острый лёгкий клинок. Парный — отличная вторая рука для плута.',
+    weaponAttack: 3,
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    weight: 1,
+  },
+  'apprentice-staff': {
+    id: 'apprentice-staff',
+    name: 'Посох ученика',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'staff',
+    spellPower: 2,
+    spritePath: '/sprites/items/scroll.png',
+    description: 'Двуручный посох. +2 к силе заклинаний. Для магов и жрецов.',
+    weaponAttack: 1,
+    classes: ['mage', 'cleric'],
+    weight: 3,
+  },
+  'oak-wand': {
+    id: 'oak-wand',
+    name: 'Дубовый жезл',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'wand',
+    spellPower: 1,
+    spritePath: '/sprites/items/scroll.png',
+    description: 'Одноручный жезл. +1 к силе заклинаний. Сочетается с книгой.',
+    weaponAttack: 1,
+    classes: ['mage', 'cleric'],
+    weight: 1,
+  },
+  'arcane-tome': {
+    id: 'arcane-tome',
+    name: 'Магическая книга',
+    type: 'accessory',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'tome',
+    spellPower: 2,
+    armorDefense: 1,
+    spritePath: '/sprites/items/scroll.png',
+    description: 'Книга-фокусировка для второй руки. +2 к силе заклинаний, +1 защита.',
+    classes: ['mage', 'cleric'],
+    weight: 1,
+  },
+  'archmage-staff': {
+    id: 'archmage-staff',
+    name: 'Посох архимага',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'staff',
+    spellPower: 4,
+    spritePath: '/sprites/items/scroll.png',
+    description: 'Двуручный посох высшего круга. +4 к силе заклинаний. Только маги.',
+    weaponAttack: 2,
+    classes: ['mage'],
+    weight: 3,
   },
   'leather-armor': {
     id: 'leather-armor',
@@ -59,20 +264,119 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     type: 'armor',
     slot: 'armor',
     spritePath: '/sprites/items/potion-mana.png',
-    description: 'Лёгкая кожаная броня. Даёт базовую защиту любому бойцу.',
+    description: 'Лёгкая кожаная броня. Базовая защита для любого бойца.',
     armorDefense: 2,
     weight: 4,
+  },
+  chainmail: {
+    id: 'chainmail',
+    name: 'Кольчуга',
+    type: 'armor',
+    slot: 'armor',
+    spritePath: '/sprites/items/potion-mana.png',
+    description: 'Средняя кольчужная броня. Надёжная защита для рыцарей и жрецов.',
+    armorDefense: 4,
+    classes: ['knight', 'cleric'],
+    weight: 8,
+  },
+  'plate-armor': {
+    id: 'plate-armor',
+    name: 'Латный доспех',
+    type: 'armor',
+    slot: 'armor',
+    spritePath: '/sprites/items/potion-mana.png',
+    description: 'Тяжёлая латная броня. Максимальная защита. Только рыцари.',
+    armorDefense: 6,
+    classes: ['knight'],
+    weight: 14,
+  },
+  'mage-robe': {
+    id: 'mage-robe',
+    name: 'Мантия мага',
+    type: 'armor',
+    slot: 'armor',
+    spellPower: 1,
+    spritePath: '/sprites/items/potion-mana.png',
+    description: 'Лёгкая мантия. Немного защиты и +1 к силе заклинаний. Маги и жрецы.',
+    armorDefense: 1,
+    classes: ['mage', 'cleric'],
+    weight: 2,
   },
   'iron-shield': {
     id: 'iron-shield',
     name: 'Железный щит',
     type: 'shield',
-    slot: 'shield',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'shield',
     spritePath: '/sprites/items/scroll.png',
-    description: 'Тяжёлый щит из кованого железа. Надёжная защита для воинов.',
+    description: 'Тяжёлый щит из кованого железа. Носится в одной руке. Для рыцарей и жрецов.',
     armorDefense: 3,
     classes: ['knight', 'cleric'],
     weight: 5,
+  },
+  'ring-of-might': {
+    id: 'ring-of-might',
+    name: 'Кольцо мощи',
+    type: 'accessory',
+    slot: 'accessory',
+    attrBonus: { str: 2 },
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к Силе. Усиливает урон в ближнем бою.',
+    weight: 0,
+  },
+  'amulet-of-focus': {
+    id: 'amulet-of-focus',
+    name: 'Амулет сосредоточения',
+    type: 'accessory',
+    slot: 'accessory',
+    spellPower: 2,
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к силе заклинаний. Для магов и жрецов.',
+    classes: ['mage', 'cleric'],
+    weight: 0,
+  },
+  'cloak-of-evasion': {
+    id: 'cloak-of-evasion',
+    name: 'Плащ уклонения',
+    type: 'accessory',
+    slot: 'accessory',
+    attrBonus: { dex: 2 },
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к Ловкости. Точность, уклонение и инициатива.',
+    weight: 0,
+  },
+  'amulet-of-vigor': {
+    id: 'amulet-of-vigor',
+    name: 'Амулет стойкости',
+    type: 'accessory',
+    slot: 'accessory',
+    attrBonus: { con: 2 },
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к Выносливости. Больше HP и физического сопротивления.',
+    weight: 0,
+  },
+  'circlet-of-intellect': {
+    id: 'circlet-of-intellect',
+    name: 'Венец интеллекта',
+    type: 'accessory',
+    slot: 'accessory',
+    attrBonus: { int: 2 },
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к Интеллекту. Больше маны и силы заклинаний мага.',
+    classes: ['mage'],
+    weight: 0,
+  },
+  'pendant-of-faith': {
+    id: 'pendant-of-faith',
+    name: 'Подвеска веры',
+    type: 'accessory',
+    slot: 'accessory',
+    attrBonus: { faith: 2 },
+    spritePath: '/sprites/items/scroll.png',
+    description: '+2 к Вере. Больше маны и силы заклинаний жреца.',
+    classes: ['cleric'],
+    weight: 0,
   },
   'potion-health': {
     id: 'potion-health',

@@ -85,19 +85,21 @@ export const STARTER_SPELLS: Record<ClassId, SpellId[]> = {
   cleric: ['cure-light-wounds'],
 };
 
-/** INT-bonus formula for spell power: floor(int / 4). Mirrors STR for melee. */
-export function intBonus(int: number): number {
-  return Math.floor(int / 4);
+/** Spell-power bonus from the caster's casting stat: floor(stat / 4).
+ *  Mirrors STR/4 for melee. */
+export function castBonus(castStat: number): number {
+  return Math.floor(castStat / 4);
 }
 
-/** Roll spell effect. Returns final amount (positive number for both damage and heal). */
+/** Roll spell effect. `casterPower` is the value of the caster's casting
+ *  attribute (INT for mages, FAITH for clerics). */
 export function rollSpellEffect(
   spell: SpellDef,
-  casterInt: number,
+  casterPower: number,
 ): { amount: number; d4: number; crit: boolean } {
   const d4 = Math.floor(Math.random() * 4) + 1;
   const crit = d4 === 4;
-  let amount = spell.basePower + d4 + intBonus(casterInt);
+  let amount = spell.basePower + d4 + castBonus(casterPower);
   if (crit) amount = Math.floor(amount * 1.5);
   return { amount, d4, crit };
 }

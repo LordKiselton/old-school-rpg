@@ -13,7 +13,7 @@ const LOGICAL_W = 320;
 const LOGICAL_H = 200;
 const SHAKE_PIXELS = 14;
 const PROMOTE_FADE_MS = 350;
-const DEATH_FADE_MS = 1000;
+const DEATH_FADE_MS = 500;
 
 export function Viewport() {
   const canvasRef = useRef<HTMLCanvasElement>(null);

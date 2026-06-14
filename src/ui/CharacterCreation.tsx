@@ -12,7 +12,7 @@ import { Portrait } from '../party/portraits';
 import { useGame } from '../engine/state';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
-const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'luck'];
+const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
 const PORTRAIT_COUNT = 4;
 
 interface Draft {
@@ -40,7 +40,7 @@ export function CharacterCreation() {
 
   const cls = CLASSES[draft.classId];
   const hpMax = Math.max(1, Math.floor(cls.baseHp + cls.hpPerCon * draft.attributes.con));
-  const manaMax = Math.max(0, Math.floor(cls.baseMana + cls.manaPerInt * draft.attributes.int));
+  const manaMax = Math.max(0, Math.floor(cls.baseMana + cls.manaPerCast * draft.attributes[cls.castStat]));
 
   const confirm = () => {
     const c = makeCharacter(draft);

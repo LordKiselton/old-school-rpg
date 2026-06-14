@@ -10,10 +10,11 @@ import { makeProp } from '../world/prop';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
-import { canEquip, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
+import { canEquip, placeEquip, effectiveStats, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
 import type { ClassId } from '../data/classes';
+import { CLASSES } from '../data/classes';
 import {
   fireMagicArrowVfx,
   fireFireballVfx,
@@ -45,6 +46,19 @@ import { clearSave, loadSave, writeSave } from './save';
 export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
 export type Overlay = null | 'inventory' | 'character' | 'spells';
 export type Facing = 0 | 1 | 2 | 3;
+
+/** Migrate legacy equipment (weapon/shield slots) to the hand-slot model. */
+function migrateEquipment(eq: Record<string, ItemId> | undefined): Record<string, ItemId> {
+  if (!eq) return {};
+  const out: Record<string, ItemId> = {};
+  for (const [slot, id] of Object.entries(eq)) {
+    if (!id) continue;
+    if (slot === 'weapon') out.rightHand = id;
+    else if (slot === 'shield') out.leftHand = id;
+    else out[slot] = id;
+  }
+  return out;
+}
 
 const FACING_ANGLE: Record<Facing, number> = {
   0: -Math.PI / 2,
@@ -96,6 +110,9 @@ interface GameState {
   lastGoldGainAt: number | null;
   lastGoldGainAmount: number;
   inventory: InventoryStack[];
+  /** Item ids the player has inspected (hovered) at least once — drives the
+   *  "new item" highlight in the inventory. Items not in this set glow. */
+  seenItems: Set<ItemId>;
   lastLootAt: number | null;
   lastLootSummary: string | null;
   overlay: Overlay;
@@ -123,8 +140,9 @@ interface GameState {
   promptDoor: (propId: string) => void;
   closeDoorPrompt: () => void;
   openDoor: (propId: string) => void;
-  equipItem: (heroId: string, itemId: ItemId) => boolean;
+  equipItem: (heroId: string, itemId: ItemId, hand?: 'leftHand' | 'rightHand') => boolean;
   unequipSlot: (heroId: string, slot: EquipSlot) => boolean;
+  markItemSeen: (itemId: ItemId) => void;
   setLogical: (next: Logical) => void;
   startAnim: (toX: number, toY: number, toAngle: number, duration: number) => void;
   tickAnim: (now: number) => void;
@@ -529,8 +547,10 @@ export const useGame = create<GameState>((set, get) => {
     // VFX projectile was already fired at commit-time in performHeroSpell —
     // its impact burst spawns ~now (projectileMs synced with applyAt).
 
+    const castStat = CLASSES[caster.classId].castStat;
+    const casterPower = caster.attributes[castStat] + effectiveStats(caster).spellPower;
     for (const t of targets) {
-      const result = rollSpellEffect(spellDef, caster.attributes.int);
+      const result = rollSpellEffect(spellDef, casterPower);
       if (spellDef.effect === 'damage' && t.kind === 'enemy') {
         const critTag = result.crit ? ' КРИТ!' : '';
         appendLog({
@@ -701,6 +721,39 @@ export const useGame = create<GameState>((set, get) => {
       }
     }
 
+    // Off-hand swing — rogue dual-wield delivers a second, weaker attack on
+    // the same enemy (main full damage, off-hand ~60%).
+    if (p.actor.kind === 'hero' && targetIsEnemy && 'attributes' in actor) {
+      const heroStats = effectiveStats(actor as Character);
+      const stillThere = get().enemies.find((e) => e.id === p.target!.id);
+      if (heroStats.dualWield && heroStats.offhandAttack != null && stillThere && stillThere.hp > 0) {
+        const off = rollAttack(actor, stillThere, false, {
+          attackOverride: heroStats.offhandAttack,
+          damageMult: 0.6,
+        });
+        const now2 = performance.now();
+        if (off.miss) {
+          appendLog({ kind: 'miss', text: `${actorName} (вторая рука) → ${targetName}: промах.` });
+          pushVfx({ kind: 'number', id: vfxId(), text: 'мимо', tone: 'miss', target: { kind: 'enemy' }, t0: now2 });
+        } else {
+          const critTag = off.crit ? ' КРИТ!' : '';
+          appendLog({
+            kind: off.crit ? 'crit' : 'damage',
+            text: `${actorName} (вторая рука) → ${targetName}: ${off.damage}.${critTag}`,
+          });
+          pushVfx({
+            kind: 'number', id: vfxId(),
+            text: off.crit ? `−${off.damage} КРИТ!` : `−${off.damage}`,
+            tone: off.crit ? 'crit' : 'dmg', target: { kind: 'enemy' }, t0: now2,
+          });
+          pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
+          applyDamageToEnemy(p.target!.id, off.damage);
+          const slotIdx = get().combat!.frontSlots.findIndex((sl) => sl.enemyId === p.target!.id);
+          fireMeleeVfxForClass((actor as Character).classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
+        }
+      }
+    }
+
     set({ combat: { ...get().combat!, pending: { ...get().combat!.pending!, resolved: true } } });
   }
 
@@ -855,6 +908,7 @@ export const useGame = create<GameState>((set, get) => {
     lastGoldGainAt: null,
     lastGoldGainAmount: 0,
     inventory: [],
+    seenItems: new Set(),
     lastLootAt: null,
     lastLootSummary: null,
     overlay: null,
@@ -894,7 +948,7 @@ export const useGame = create<GameState>((set, get) => {
       });
     },
 
-    equipItem: (heroId, itemId) => {
+    equipItem: (heroId, itemId, hand) => {
       const { party, inventory } = get();
       if (!party) return false;
       const hero = party.find((c) => c.id === heroId);
@@ -910,23 +964,29 @@ export const useGame = create<GameState>((set, get) => {
         i === stackIdx ? { ...s, count: s.count - 1 } : s,
       ).filter((s) => s.count > 0);
 
-      // 2. Equip; if slot was occupied, push old item back to inventory
-      const slot = def.slot;
-      const replaced = hero.equipment[slot];
-      const nextParty = party.map((c) => {
-        if (c.id !== heroId) return c;
-        return { ...c, equipment: { ...c.equipment, [slot]: itemId } };
-      });
+      // 2. Pick a hand when not specified: prefer an empty hand so a second
+      //    one-hander naturally fills the off-hand (enables dual-wield).
+      let targetHand = hand;
+      if (!targetHand && def.slot === 'hand' && def.grip !== 'two-hand') {
+        targetHand = !hero.equipment.rightHand
+          ? 'rightHand'
+          : !hero.equipment.leftHand
+            ? 'leftHand'
+            : 'rightHand';
+      }
+
+      // 3. Place into equipment — placeEquip handles hand/two-hander logic
+      //    and reports any items displaced back to the bag.
+      const { equipment, displaced } = placeEquip(hero.equipment, itemId, targetHand);
+      const nextParty = party.map((c) =>
+        c.id === heroId ? recomputeMaxes({ ...c, equipment }) : c,
+      );
       let returnedInv = nextInv;
-      if (replaced) {
-        const idx = returnedInv.findIndex((s) => s.itemId === replaced);
-        if (idx >= 0) {
-          returnedInv = returnedInv.map((s, i) =>
-            i === idx ? { ...s, count: s.count + 1 } : s,
-          );
-        } else {
-          returnedInv = [...returnedInv, { itemId: replaced, count: 1 }];
-        }
+      for (const old of displaced) {
+        const idx = returnedInv.findIndex((s) => s.itemId === old);
+        returnedInv = idx >= 0
+          ? returnedInv.map((s, i) => (i === idx ? { ...s, count: s.count + 1 } : s))
+          : [...returnedInv, { itemId: old, count: 1 }];
       }
       set({ party: nextParty, inventory: returnedInv });
       return true;
@@ -943,14 +1003,25 @@ export const useGame = create<GameState>((set, get) => {
         if (c.id !== heroId) return c;
         const nextEquip = { ...c.equipment };
         delete nextEquip[slot];
-        return { ...c, equipment: nextEquip };
+        return recomputeMaxes({ ...c, equipment: nextEquip });
       });
       const idx = inventory.findIndex((s) => s.itemId === itemId);
       const nextInv = idx >= 0
         ? inventory.map((s, i) => (i === idx ? { ...s, count: s.count + 1 } : s))
         : [...inventory, { itemId, count: 1 }];
-      set({ party: nextParty, inventory: nextInv });
+      // Returning gear the player already owned isn't "new".
+      const seen = new Set(get().seenItems);
+      seen.add(itemId);
+      set({ party: nextParty, inventory: nextInv, seenItems: seen });
       return true;
+    },
+
+    markItemSeen: (itemId) => {
+      const seen = get().seenItems;
+      if (seen.has(itemId)) return;
+      const next = new Set(seen);
+      next.add(itemId);
+      set({ seenItems: next });
     },
 
     promptDoor: (propId) => set({ doorPropId: propId }),
@@ -1034,6 +1105,7 @@ export const useGame = create<GameState>((set, get) => {
         lastGoldGainAt: null,
         lastGoldGainAmount: 0,
         inventory: [],
+        seenItems: new Set(),
         lastLootAt: null,
         lastLootSummary: null,
         overlay: null,
@@ -1070,7 +1142,7 @@ export const useGame = create<GameState>((set, get) => {
           classId: cid,
           gender: i % 2 === 0 ? 'm' : 'f',
           portraitId: 0,
-          attributes: { str: 13, int: 13, dex: 13, con: 13, luck: 13 },
+          attributes: { str: 13, int: 13, dex: 13, con: 13, faith: 13 },
         });
         // Grant ALL spells from the registry that this class can cast.
         const allSpells = (Object.values(SPELLS) as { id: SpellId; classes: ClassId[] }[])
@@ -1082,13 +1154,43 @@ export const useGame = create<GameState>((set, get) => {
       // Pre-populate inventory with one of each item type so we can test
       // equip / use flows without scavenging the dungeon first.
       const testInventory: InventoryStack[] = [
-        { itemId: 'sword',         count: 1 },
-        { itemId: 'axe',           count: 1 },
-        { itemId: 'potion-health', count: 3 },
-        { itemId: 'potion-mana',   count: 2 },
-        { itemId: 'rations',       count: 5 },
+        // Knight
+        { itemId: 'sword',            count: 1 },
+        { itemId: 'mace',             count: 1 },
+        { itemId: 'greatsword',       count: 1 },
+        { itemId: 'warhammer',        count: 1 },
+        { itemId: 'iron-shield',      count: 1 },
+        { itemId: 'plate-armor',      count: 1 },
+        { itemId: 'chainmail',        count: 1 },
+        // Rogue
+        { itemId: 'dagger',           count: 2 },
+        { itemId: 'kris-knife',       count: 1 },
+        { itemId: 'rapier',           count: 1 },
+        { itemId: 'leather-armor',    count: 1 },
+        // Mage / Cleric
+        { itemId: 'apprentice-staff', count: 1 },
+        { itemId: 'archmage-staff',   count: 1 },
+        { itemId: 'oak-wand',         count: 1 },
+        { itemId: 'arcane-tome',      count: 1 },
+        { itemId: 'mage-robe',        count: 1 },
+        // Accessories
+        { itemId: 'ring-of-might',       count: 1 },
+        { itemId: 'amulet-of-focus',     count: 1 },
+        { itemId: 'cloak-of-evasion',    count: 1 },
+        { itemId: 'amulet-of-vigor',     count: 1 },
+        { itemId: 'circlet-of-intellect',count: 1 },
+        { itemId: 'pendant-of-faith',    count: 1 },
+        // Consumables
+        { itemId: 'potion-health',    count: 3 },
+        { itemId: 'potion-mana',      count: 2 },
+        { itemId: 'rations',          count: 5 },
       ];
-      set({ party: testParty, inventory: testInventory, scene: 'dungeon' });
+      set({
+        party: testParty,
+        inventory: testInventory,
+        seenItems: new Set(testInventory.map((s) => s.itemId)),
+        scene: 'dungeon',
+      });
     },
 
     loadFromSave: (map) => {
@@ -1098,9 +1200,9 @@ export const useGame = create<GameState>((set, get) => {
         const fromSave = save.props.find((p) => p.x === s.x && p.y === s.y && p.type === s.type);
         return fromSave ?? makeProp(s.type, s.x, s.y);
       });
-      const restoredParty = save.party.map((c) => ({
+      const restoredParty = save.party.map((c) => recomputeMaxes({
         ...c,
-        equipment: c.equipment ?? {},
+        equipment: migrateEquipment(c.equipment),
         spells: c.spells ?? [],
         row: c.row ?? defaultRow(c.classId),
       }));
@@ -1124,6 +1226,7 @@ export const useGame = create<GameState>((set, get) => {
         lastGoldGainAt: null,
         lastGoldGainAmount: 0,
         inventory: save.inventory ?? [],
+        seenItems: new Set((save.inventory ?? []).map((s) => s.itemId)),
         lastLootAt: null,
         lastLootSummary: null,
         overlay: null,
@@ -1489,13 +1592,42 @@ export const useGame = create<GameState>((set, get) => {
   };
 });
 
+/** How far the minimap reveals around the party — roughly the line-of-sight
+ *  range the player perceives in the 3D view. */
+const REVEAL_RADIUS = 10;
+
+/** Reveal tiles in line-of-sight up to REVEAL_RADIUS: cast rays from the
+ *  party to the perimeter of the radius box, marking tiles until a wall
+ *  blocks the view (the blocking wall itself is revealed). Corridors open up
+ *  far ahead, but rooms behind walls stay hidden. */
 function markVisited(visited: Set<number>, map: GameMap, x: number, y: number) {
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-      visited.add(ny * map.width + nx);
+  const R = REVEAL_RADIUS;
+  visited.add(y * map.width + x);
+  const cast = (tx: number, ty: number) => {
+    const dx = tx - x;
+    const dy = ty - y;
+    const dist = Math.hypot(dx, dy);
+    const steps = Math.max(1, Math.ceil(dist * 2));
+    let lastKey = -1;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const cx = Math.round(x + dx * t);
+      const cy = Math.round(y + dy * t);
+      if (cx < 0 || cy < 0 || cx >= map.width || cy >= map.height) break;
+      if (Math.hypot(cx - x, cy - y) > R + 0.5) break;
+      const key = cy * map.width + cx;
+      if (key !== lastKey) {
+        visited.add(key);
+        lastKey = key;
+        if (map.tiles[key] === 'wall') break; // see the wall, nothing beyond
+      }
     }
+  };
+  // Cast a ray to every cell on the perimeter of the RxR box.
+  for (let i = -R; i <= R; i++) {
+    cast(x + i, y - R);
+    cast(x + i, y + R);
+    cast(x - R, y + i);
+    cast(x + R, y + i);
   }
 }

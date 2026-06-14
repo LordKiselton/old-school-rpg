@@ -28,6 +28,11 @@ export function getDefense(c: Character | Enemy, defending: boolean): number {
   return defending ? base * 2 : base;
 }
 
+/** Flat physical damage reduction. Heroes get CON-based resist; enemies none. */
+export function getPhysResist(c: Character | Enemy): number {
+  return 'attributes' in c ? effectiveStats(c).physResist : 0;
+}
+
 export interface AttackOutcome {
   miss: boolean;
   damage: number;
@@ -35,10 +40,18 @@ export interface AttackOutcome {
   d4: number;
 }
 
+export interface AttackOpts {
+  /** Override the attacker's attack value (e.g. off-hand weapon). */
+  attackOverride?: number;
+  /** Final-damage multiplier (e.g. 0.6 for an off-hand swing). */
+  damageMult?: number;
+}
+
 export function rollAttack(
   attacker: Character | Enemy,
   target: Character | Enemy,
   targetDefending: boolean,
+  opts: AttackOpts = {},
 ): AttackOutcome {
   const hitRoll = rollD(20) + getDex(attacker);
   const dodge = 10 + getDex(target);
@@ -46,11 +59,13 @@ export function rollAttack(
     return { miss: true, damage: 0, crit: false, d4: 0 };
   }
   const d4 = rollD(4);
-  const atk = getAttack(attacker);
+  const atk = opts.attackOverride ?? getAttack(attacker);
   const def = getDefense(target, targetDefending);
-  let damage = Math.max(1, atk - def + d4);
+  const resist = getPhysResist(target);
+  let damage = Math.max(1, atk - def - resist + d4);
   const crit = d4 === 4;
   if (crit) damage *= 2;
+  if (opts.damageMult != null) damage = Math.max(1, Math.floor(damage * opts.damageMult));
   return { miss: false, damage, crit, d4 };
 }
 

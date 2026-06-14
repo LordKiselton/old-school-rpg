@@ -375,7 +375,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       return db - da;
     });
     for (const s of sorted) {
-      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights, now);
+      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights);
     }
   }
 }
@@ -533,7 +533,6 @@ function drawSprite(
   w: number,
   h: number,
   lights?: LightSource[],
-  now?: number,
 ) {
   if (!imageReady(s.image)) return;
 

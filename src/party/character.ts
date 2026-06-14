@@ -1,7 +1,7 @@
 import type { Attribute, ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
 import type { EquipSlot, ItemId } from '../data/items';
-import { ITEMS } from '../data/items';
+import { ITEMS, categoryScaling } from '../data/items';
 import type { SpellId } from '../data/spells';
 import { STARTER_SPELLS } from '../data/spells';
 
@@ -53,11 +53,64 @@ export interface EffectiveStats {
   manaMax: number;
   baseAttack: number;
   baseDefense: number;
+  /** Flat physical damage reduction from CON. */
+  physResist: number;
+  /** Attribute that scaled the melee attack (weapon override or class default). */
+  scalingAttr: Attribute;
+  /** Off-hand attack value when dual-wielding (null otherwise). */
+  offhandAttack: number | null;
+  /** True when the hero gets a second off-hand swing (rogue, two light weapons). */
+  dualWield: boolean;
+  /** Total spell-power bonus from equipped caster focuses. */
+  spellPower: number;
 }
 
+export const HAND_SLOTS: EquipSlot[] = ['leftHand', 'rightHand'];
+
+/** A hand item that deals melee damage (has weaponAttack). */
+function isWeaponItem(id: ItemId | undefined): boolean {
+  return !!id && ITEMS[id].weaponAttack != null;
+}
+
+/** The two-handed weapon currently held (stored in rightHand by convention). */
+export function heldTwoHander(eq: Equipment): ItemId | null {
+  const r = eq.rightHand;
+  return r && ITEMS[r].grip === 'two-hand' ? r : null;
+}
+
+/** Pick the primary (main-hand) weapon: highest weaponAttack, right hand wins ties. */
+function mainWeapon(eq: Equipment): ItemId | undefined {
+  const hands = [eq.rightHand, eq.leftHand].filter(Boolean) as ItemId[];
+  const weapons = hands.filter((id) => ITEMS[id].weaponAttack != null);
+  if (weapons.length === 0) return undefined;
+  return weapons.reduce((best, id) =>
+    ITEMS[id].weaponAttack! > ITEMS[best].weaponAttack! ? id : best, weapons[0]);
+}
+
+/** Sum of attribute bonuses granted by all equipped items. */
+export function equipAttrBonus(c: Character): Partial<Record<Attribute, number>> {
+  const out: Partial<Record<Attribute, number>> = {};
+  for (const slot of Object.keys(c.equipment) as EquipSlot[]) {
+    const id = c.equipment[slot];
+    if (!id) continue;
+    const ab = ITEMS[id].attrBonus;
+    if (!ab) continue;
+    for (const k of Object.keys(ab) as Attribute[]) {
+      out[k] = (out[k] ?? 0) + (ab[k] ?? 0);
+    }
+  }
+  return out;
+}
+
+/** Effective attribute value (base + equipment bonuses). */
+export function effectiveAttr(c: Character, a: Attribute): number {
+  return c.attributes[a] + (equipAttrBonus(c)[a] ?? 0);
+}
+
+/** Innate (unarmed) attack — class base + melee-stat scaling. */
 export function baseAttack(c: Pick<Character, 'classId' | 'attributes'>): number {
   const cls = CLASSES[c.classId];
-  return cls.baseAttack + Math.floor(c.attributes.str / 4);
+  return cls.baseAttack + Math.floor(c.attributes[cls.meleeStat] / 4);
 }
 
 export function baseDefense(c: Pick<Character, 'classId' | 'attributes'>): number {
@@ -65,18 +118,58 @@ export function baseDefense(c: Pick<Character, 'classId' | 'attributes'>): numbe
   return cls.baseDefense + Math.floor(c.attributes.dex / 6);
 }
 
+/** Scaling attribute of a weapon: explicit override → category default. */
+function weaponScaling(id: ItemId): Attribute {
+  const def = ITEMS[id];
+  if (def.scalingAttr) return def.scalingAttr;
+  if (def.category) return categoryScaling(def.category);
+  return 'str';
+}
+
 export function effectiveStats(c: Character): EffectiveStats {
-  const ba = baseAttack(c);
-  const bd = baseDefense(c);
-  let atkBonus = 0;
+  const cls = CLASSES[c.classId];
+  const bonus = equipAttrBonus(c);
+  const eff = (a: Attribute) => c.attributes[a] + (bonus[a] ?? 0);
+
+  // Primary (main-hand) weapon dictates the melee scaling stat & attack bonus.
+  const mainId = mainWeapon(c.equipment);
+  const scalingAttr: Attribute = mainId ? weaponScaling(mainId) : cls.meleeStat;
+  const atkBonus = mainId ? (ITEMS[mainId].weaponAttack ?? 0) : 0;
+
+  const ba = cls.baseAttack + Math.floor(eff(scalingAttr) / 4);
+  const bd = cls.baseDefense + Math.floor(eff('dex') / 6);
+
+  // Defense & spell-power sum across ALL equipped items (shield, armor, tome…).
   let defBonus = 0;
+  let spellPower = 0;
   for (const slot of Object.keys(c.equipment) as EquipSlot[]) {
     const id = c.equipment[slot];
     if (!id) continue;
     const def = ITEMS[id];
-    if (def.weaponAttack) atkBonus += def.weaponAttack;
     if (def.armorDefense) defBonus += def.armorDefense;
+    if (def.spellPower) spellPower += def.spellPower;
   }
+
+  // Dual-wield: rogue holding two LIGHT weapons gets a second swing.
+  const rh = c.equipment.rightHand;
+  const lh = c.equipment.leftHand;
+  const bothLight =
+    !!rh && !!lh &&
+    ITEMS[rh].grip === 'light' && ITEMS[lh].grip === 'light' &&
+    isWeaponItem(rh) && isWeaponItem(lh);
+  const dualWield = cls.combat.dualWield && bothLight;
+
+  let offhandAttack: number | null = null;
+  if (dualWield) {
+    // Off-hand = the weapon that ISN'T the main one.
+    const offId = mainId === rh ? lh : rh;
+    if (offId) {
+      const offScale = weaponScaling(offId);
+      offhandAttack =
+        cls.baseAttack + Math.floor(eff(offScale) / 4) + (ITEMS[offId].weaponAttack ?? 0);
+    }
+  }
+
   return {
     baseAttack: ba,
     baseDefense: bd,
@@ -84,6 +177,11 @@ export function effectiveStats(c: Character): EffectiveStats {
     defenseBonus: defBonus,
     attack: ba + atkBonus,
     defense: bd + defBonus,
+    physResist: Math.floor(eff('con') / 8),
+    scalingAttr,
+    offhandAttack,
+    dualWield,
+    spellPower,
     hpMax: c.hpMax,
     manaMax: c.manaMax,
   };
@@ -110,43 +208,108 @@ export function xpProgressInLevel(c: Pick<Character, 'level' | 'xp'>): { current
   };
 }
 
-/** Apply one level-up: bumps level, recomputes hpMax/manaMax from class
- * formula, and on every 3rd level grants +1 to the class primary attribute.
- * HP/mana current values are bumped by the delta so that levelling never
- * leaves the hero with a hp ratio loss. */
+/** Max-HP from class, level, and an (already effective) CON value. */
+export function computeHpMax(classId: ClassId, level: number, con: number): number {
+  const cls = CLASSES[classId];
+  return Math.max(1, Math.floor(cls.baseHp + cls.hpPerCon * con) + (level - 1) * 4);
+}
+
+/** Max-mana from class, level, and an (already effective) casting-stat value. */
+export function computeManaMax(classId: ClassId, level: number, castVal: number): number {
+  const cls = CLASSES[classId];
+  return cls.baseMana > 0
+    ? Math.max(0, Math.floor(cls.baseMana + cls.manaPerCast * castVal) + (level - 1) * 2)
+    : 0;
+}
+
+/** Recompute hpMax/manaMax from EFFECTIVE attributes (base + equipment) and
+ *  reconcile current hp/mana: a positive max delta (e.g. equipping a +CON
+ *  amulet) raises current by the same amount so a full hero stays full and
+ *  there's no equip/unequip exploit; a negative delta clamps down. Current
+ *  values of 0 (unconscious / dead) are never revived. */
+export function recomputeMaxes(c: Character): Character {
+  const con = effectiveAttr(c, 'con');
+  const castVal = effectiveAttr(c, CLASSES[c.classId].castStat);
+  const hpMax = computeHpMax(c.classId, c.level, con);
+  const manaMax = computeManaMax(c.classId, c.level, castVal);
+  const hpGrow = c.hp > 0 ? Math.max(0, hpMax - c.hpMax) : 0;
+  const manaGrow = Math.max(0, manaMax - c.manaMax);
+  return {
+    ...c,
+    hpMax,
+    manaMax,
+    hp: Math.min(hpMax, c.hp + hpGrow),
+    mana: Math.min(manaMax, c.mana + manaGrow),
+  };
+}
+
+/** Apply one level-up: bumps level, grants +1 to the class primary attribute
+ * every 3rd level, then recomputes HP/mana caps (level + effective attrs). */
 export function applyLevelUp(c: Character): Character {
   const cls = CLASSES[c.classId];
   const newLevel = c.level + 1;
-
   let attrs = c.attributes;
   if (newLevel % 3 === 0) {
     attrs = { ...attrs, [cls.primaryAttr]: attrs[cls.primaryAttr] + 1 };
   }
-  // Recompute HP/mana caps from current CON/INT
-  const newHpMax = Math.max(1, Math.floor(cls.baseHp + cls.hpPerCon * attrs.con) + (newLevel - 1) * 4);
-  const newManaMax = cls.baseMana > 0
-    ? Math.max(0, Math.floor(cls.baseMana + cls.manaPerInt * attrs.int) + (newLevel - 1) * 2)
-    : 0;
-  const hpDelta = newHpMax - c.hpMax;
-  const manaDelta = newManaMax - c.manaMax;
-
-  return {
-    ...c,
-    level: newLevel,
-    attributes: attrs,
-    hpMax: newHpMax,
-    manaMax: newManaMax,
-    hp: Math.min(newHpMax, c.hp + hpDelta),
-    mana: Math.min(newManaMax, c.mana + manaDelta),
-  };
+  return recomputeMaxes({ ...c, level: newLevel, attributes: attrs });
 }
 
 export function canEquip(c: Character, itemId: ItemId): boolean {
   const def = ITEMS[itemId];
   if (!def.slot) return false;
-  if (def.classes && !def.classes.includes(c.classId)) return false;
   if (c.status === 'dead') return false;
+  if (def.classes && !def.classes.includes(c.classId)) return false;
+  const rules = CLASSES[c.classId].combat;
+  if (def.slot === 'hand') {
+    if (def.category && !rules.categories.includes(def.category)) return false;
+    if (def.grip === 'two-hand' && !rules.twoHand) return false;
+  }
   return true;
+}
+
+/** Compute equipment after placing `itemId`, plus items displaced to the bag.
+ *  `hand` chooses which hand for one-hand/light items (default right). A
+ *  two-handed weapon always takes both hands; equipping into a hand clears
+ *  any held two-hander. */
+export function placeEquip(
+  eq: Equipment,
+  itemId: ItemId,
+  hand: 'leftHand' | 'rightHand' = 'rightHand',
+): { equipment: Equipment; displaced: ItemId[] } {
+  const def = ITEMS[itemId];
+  const next: Equipment = { ...eq };
+  const displaced: ItemId[] = [];
+  const drop = (slot: EquipSlot) => {
+    const cur = next[slot];
+    if (cur) {
+      displaced.push(cur);
+      delete next[slot];
+    }
+  };
+
+  if (def.slot === 'armor' || def.slot === 'accessory') {
+    drop(def.slot);
+    next[def.slot] = itemId;
+    return { equipment: next, displaced };
+  }
+
+  // Hand item.
+  if (def.grip === 'two-hand') {
+    drop('leftHand');
+    drop('rightHand');
+    next.rightHand = itemId;
+    return { equipment: next, displaced };
+  }
+
+  // One-hand / light: clear a held two-hander first (it occupies both hands).
+  if (heldTwoHander(next)) {
+    drop('rightHand');
+    drop('leftHand');
+  }
+  drop(hand);
+  next[hand] = itemId;
+  return { equipment: next, displaced };
 }
 
 export function rollAttributes(): Attributes {
@@ -155,7 +318,7 @@ export function rollAttributes(): Attributes {
     int: roll3d6(),
     dex: roll3d6(),
     con: roll3d6(),
-    luck: roll3d6(),
+    faith: roll3d6(),
   };
 }
 
@@ -177,8 +340,8 @@ export interface CharacterDraft {
 
 export function makeCharacter(draft: CharacterDraft): Character {
   const cls = CLASSES[draft.classId];
-  const hpMax = Math.max(1, Math.floor(cls.baseHp + cls.hpPerCon * draft.attributes.con));
-  const manaMax = Math.max(0, Math.floor(cls.baseMana + cls.manaPerInt * draft.attributes.int));
+  const hpMax = computeHpMax(draft.classId, 1, draft.attributes.con);
+  const manaMax = computeManaMax(draft.classId, 1, draft.attributes[cls.castStat]);
   return {
     id: makeId(),
     name: draft.name,

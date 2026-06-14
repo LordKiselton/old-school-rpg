@@ -44,7 +44,7 @@ export const VFX_SHAKE_DURATION = 280;
 export const VFX_VIGNETTE_DURATION = 360;
 export const VFX_WORLD_FLASH_DURATION = 800;
 
-export const DEATH_HOLD_MS = 2500;
+export const DEATH_HOLD_MS = 1100;
 
 export function vfxDuration(v: VfxEffect): number {
   switch (v.kind) {

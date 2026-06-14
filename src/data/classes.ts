@@ -1,5 +1,19 @@
 export type ClassId = 'knight' | 'mage' | 'rogue' | 'cleric';
-export type Attribute = 'str' | 'int' | 'dex' | 'con' | 'luck';
+export type Attribute = 'str' | 'int' | 'dex' | 'con' | 'faith';
+
+/** Mirror of WeaponCategory from items.ts (kept as string union to avoid a
+ *  circular import — items.ts already imports from classes.ts). */
+export type WeaponCategoryId =
+  | 'martial' | 'blunt' | 'finesse' | 'staff' | 'wand' | 'tome' | 'shield';
+
+export interface ClassCombatRules {
+  /** Hand-item categories this class is allowed to equip. */
+  categories: WeaponCategoryId[];
+  /** May wield two-handed weapons (greataxe, staff). */
+  twoHand: boolean;
+  /** Gains a second (off-hand) attack when holding two LIGHT weapons. */
+  dualWield: boolean;
+}
 
 export interface ClassDef {
   id: ClassId;
@@ -9,10 +23,18 @@ export interface ClassDef {
   baseHp: number;
   hpPerCon: number;
   baseMana: number;
-  manaPerInt: number;
+  /** Mana per point of the class's casting attribute (castStat). */
+  manaPerCast: number;
   baseAttack: number;
   baseDefense: number;
+  /** Attribute that grows automatically on level-up. */
   primaryAttr: Attribute;
+  /** Default melee scaling stat when no weapon dictates otherwise. */
+  meleeStat: Attribute;
+  /** Attribute that powers this class's spells & mana pool. */
+  castStat: Attribute;
+  /** What weapons / off-hand items this class may use. */
+  combat: ClassCombatRules;
   hint: string;
   skill: { name: string; description: string };
 }
@@ -26,11 +48,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseHp: 28,
     hpPerCon: 2,
     baseMana: 0,
-    manaPerInt: 0,
+    manaPerCast: 0,
     baseAttack: 5,
     baseDefense: 4,
     primaryAttr: 'str',
-    hint: 'Танк передней линии. Лучшая защита и HP.',
+    meleeStat: 'str',
+    castStat: 'str',
+    combat: { categories: ['martial', 'blunt', 'shield'], twoHand: true, dualWield: false },
+    hint: 'Танк передней линии. Лучшая защита и HP. Носит двуручное оружие и щиты.',
     skill: { name: 'Атлетика', description: 'Сила вышибает запертые двери, плавание, лазание' },
   },
   mage: {
@@ -41,11 +66,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseHp: 12,
     hpPerCon: 1,
     baseMana: 8,
-    manaPerInt: 3,
+    manaPerCast: 3,
     baseAttack: 7,
     baseDefense: 1,
     primaryAttr: 'int',
-    hint: 'Высокий урон с дистанции, хрупкий. Задний ряд.',
+    meleeStat: 'str',
+    castStat: 'int',
+    combat: { categories: ['staff', 'wand', 'tome'], twoHand: true, dualWield: false },
+    hint: 'Высокий урон с дистанции, хрупкий. Задний ряд. Посохи, жезлы, книги.',
     skill: { name: 'Знание', description: 'Идентифицирует магические предметы и слабости врагов' },
   },
   rogue: {
@@ -56,11 +84,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseHp: 18,
     hpPerCon: 1.5,
     baseMana: 0,
-    manaPerInt: 0,
+    manaPerCast: 0,
     baseAttack: 6,
     baseDefense: 2,
     primaryAttr: 'dex',
-    hint: 'Высокая инициатива, средний урон, открывает запертое.',
+    meleeStat: 'dex',
+    castStat: 'dex',
+    combat: { categories: ['finesse', 'martial'], twoHand: false, dualWield: true },
+    hint: 'Высокая инициатива, парные клинки (2 атаки), открывает запертое.',
     skill: { name: 'Замки и ловушки', description: 'Открывает замки, обезвреживает ловушки' },
   },
   cleric: {
@@ -71,11 +102,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseHp: 22,
     hpPerCon: 1.5,
     baseMana: 6,
-    manaPerInt: 2,
+    manaPerCast: 2,
     baseAttack: 4,
     baseDefense: 3,
-    primaryAttr: 'int',
-    hint: 'Поддержка, лечение. Передний ряд.',
+    primaryAttr: 'faith',
+    meleeStat: 'str',
+    castStat: 'faith',
+    combat: { categories: ['blunt', 'shield', 'staff', 'wand', 'tome'], twoHand: true, dualWield: false },
+    hint: 'Поддержка, лечение. Булава+щит или посох/жезл/книга.',
     skill: { name: 'Лечение', description: 'Ускоренное восстановление HP, диагностика болезней' },
   },
 };
@@ -85,5 +119,14 @@ export const ATTRIBUTE_LABEL: Record<Attribute, string> = {
   int: 'Интеллект',
   dex: 'Ловкость',
   con: 'Выносливость',
-  luck: 'Удача',
+  faith: 'Вера',
+};
+
+/** Short one-line description of what each attribute does in play. */
+export const ATTRIBUTE_HINT: Record<Attribute, string> = {
+  str: 'Урон тяжёлым оружием, требования к тяжёлой экипировке',
+  int: 'Сила и запас маны мага',
+  dex: 'Точность, уклонение, инициатива, урон лёгким оружием',
+  con: 'Запас HP и физическое сопротивление',
+  faith: 'Сила и запас маны жреца',
 };

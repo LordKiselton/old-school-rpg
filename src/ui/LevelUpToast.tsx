@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { Toast, TOAST_MS } from './Toast';
 
 export function LevelUpToast() {
   const lastLevelUpAt = useGame((s) => s.lastLevelUpAt);
@@ -11,7 +12,7 @@ export function LevelUpToast() {
   useEffect(() => {
     if (lastLevelUpAt == null) return;
     setVisibleKey(lastLevelUpAt);
-    const t = setTimeout(() => setVisibleKey(null), 2800);
+    const t = setTimeout(() => setVisibleKey(null), TOAST_MS);
     return () => clearTimeout(t);
   }, [lastLevelUpAt]);
 
@@ -21,8 +22,8 @@ export function LevelUpToast() {
   if (visibleKey == null || !lastLevelUpName) return null;
 
   return (
-    <div key={visibleKey} className="levelup-toast">
+    <Toast variant="levelup" icon="★" k={visibleKey}>
       {lastLevelUpName} получает уровень {lastLevelUpLevel}!
-    </div>
+    </Toast>
   );
 }

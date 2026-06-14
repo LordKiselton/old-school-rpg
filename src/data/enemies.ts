@@ -36,8 +36,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'rations', count: 1, chance: 0.4 },
       { itemId: 'potion-health', count: 1, chance: 0.25 },
       { itemId: 'potion-mana', count: 1, chance: 0.12 },
-      { itemId: 'sword', count: 1, chance: 0.06 },
+      { itemId: 'dagger', count: 1, chance: 0.08 },
+      { itemId: 'mace', count: 1, chance: 0.06 },
       { itemId: 'leather-armor', count: 1, chance: 0.05 },
+      { itemId: 'oak-wand', count: 1, chance: 0.04 },
     ],
     spritePaths: {
       idle: '/sprites/skeleton-idle.png',
@@ -57,7 +59,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'potion-health', count: 2, chance: 0.6 },
       { itemId: 'iron-shield', count: 1, chance: 0.3 },
-      { itemId: 'axe', count: 1, chance: 0.2 },
+      { itemId: 'warhammer', count: 1, chance: 0.18 },
+      { itemId: 'chainmail', count: 1, chance: 0.15 },
+      { itemId: 'amulet-of-vigor', count: 1, chance: 0.12 },
+      { itemId: 'archmage-staff', count: 1, chance: 0.08 },
     ],
     spritePaths: {
       idle: '/sprites/golem-idle.png',

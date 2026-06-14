@@ -42,8 +42,15 @@ export interface ChestLoot {
 }
 
 export const CHEST_LOOT_TABLES: ChestLoot[] = [
-  { items: [{ itemId: 'sword', count: 1 }], gold: [10, 25] },
-  { items: [{ itemId: 'axe', count: 1 }], gold: [15, 30] },
+  { items: [{ itemId: 'mace', count: 1 }, { itemId: 'leather-armor', count: 1 }], gold: [10, 25] },
+  { items: [{ itemId: 'greatsword', count: 1 }], gold: [15, 30] },
+  { items: [{ itemId: 'rapier', count: 1 }, { itemId: 'kris-knife', count: 1 }], gold: [12, 28] },
+  { items: [{ itemId: 'oak-wand', count: 1 }, { itemId: 'arcane-tome', count: 1 }], gold: [12, 28] },
+  { items: [{ itemId: 'apprentice-staff', count: 1 }, { itemId: 'mage-robe', count: 1 }], gold: [12, 28] },
+  { items: [{ itemId: 'chainmail', count: 1 }], gold: [18, 35] },
+  { items: [{ itemId: 'ring-of-might', count: 1 }], gold: [20, 40] },
+  { items: [{ itemId: 'amulet-of-focus', count: 1 }], gold: [20, 40] },
+  { items: [{ itemId: 'cloak-of-evasion', count: 1 }], gold: [20, 40] },
   {
     items: [
       { itemId: 'potion-health', count: 2 },
