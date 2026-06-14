@@ -23,7 +23,18 @@ export function getImage(url: string): HTMLImageElement {
 }
 
 export function getMeta(url: string): SpriteMeta {
-  return metaCache.get(url) ?? DEFAULT_META;
+  const cached = metaCache.get(url);
+  if (cached) return cached;
+  // Compute synchronously the moment the image is decodable, so a sprite's
+  // very first drawn frame already uses the correct feet anchor instead of
+  // the default (which would render it floating, then snap down once the
+  // async load handler eventually ran).
+  const img = imgCache.get(url);
+  if (img && img.complete && img.naturalWidth > 0) {
+    computeMeta(url, img);
+    return metaCache.get(url) ?? DEFAULT_META;
+  }
+  return DEFAULT_META;
 }
 
 export function preload(urls: string[]): void {

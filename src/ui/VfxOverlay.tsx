@@ -1,10 +1,6 @@
 import { useGame } from '../engine/state';
 import type { VfxNumber, VfxVignette } from '../combat/vfx';
 
-const PARTY_CARD_W = 96;
-const PARTY_GAP = 6;
-const PARTY_BOTTOM_OFFSET = 151;
-
 export function VfxOverlay() {
   const vfx = useGame((s) => s.combat?.vfx ?? []);
   const numbers = vfx.filter((v): v is VfxNumber => v.kind === 'number');
@@ -47,9 +43,14 @@ function computePos(target: VfxNumber['target']): { x: number; y: number } {
   if (target.kind === 'enemy') {
     return { x: window.innerWidth / 2, y: window.innerHeight * 0.3 };
   }
-  const total = 4 * PARTY_CARD_W + 3 * PARTY_GAP;
-  const startX = window.innerWidth / 2 - total / 2;
-  const cx = startX + target.partyIdx * (PARTY_CARD_W + PARTY_GAP) + PARTY_CARD_W / 2;
-  const cy = window.innerHeight - PARTY_BOTTOM_OFFSET;
-  return { x: cx, y: cy };
+  // Anchor over the actual party card so it stays correct at any card size.
+  const cards = document.querySelectorAll('.party-hud .member-card');
+  const frame = (cards[target.partyIdx] as HTMLElement | undefined)?.querySelector(
+    '.member-frame',
+  ) as HTMLElement | undefined;
+  if (frame) {
+    const r = frame.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height * 0.42 };
+  }
+  return { x: window.innerWidth / 2, y: window.innerHeight - 200 };
 }

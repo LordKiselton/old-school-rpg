@@ -24,7 +24,12 @@ export function MiniMap() {
     if (engagedIds && engagedIds.has(e.id) && slottedIds && !slottedIds.has(e.id)) {
       continue;
     }
-    enemyAt.set(e.y * map.width + e.x, true);
+    const i = e.y * map.width + e.x;
+    // Only reveal enemies the party has actually seen: their tile must be
+    // explored (revealed via line-of-sight), or they're in the current fight.
+    const inCurrentFight = !!engagedIds && engagedIds.has(e.id);
+    if (!visited.has(i) && !inCurrentFight) continue;
+    enemyAt.set(i, true);
   }
   const propAt = new Map<number, { type: string; opened?: boolean }>();
   for (const p of props) {

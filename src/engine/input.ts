@@ -30,7 +30,7 @@ const FORWARD_DELTA: Array<readonly [number, number]> = [
 export function initInput(): () => void {
   const handler = (e: KeyboardEvent) => {
     const state = useGame.getState();
-    const action = mapKey(e.key);
+    const action = mapKey(e);
     if (!action) return;
     e.preventDefault();
 
@@ -38,6 +38,10 @@ export function initInput(): () => void {
     // open. Esc dismisses it, all other shortcuts are absorbed.
     if (state.doorPropId) {
       if (action === 'cancel') state.closeDoorPrompt();
+      return;
+    }
+    if (state.chestPromptId) {
+      if (action === 'cancel') state.closeChestPrompt();
       return;
     }
 
@@ -76,46 +80,35 @@ export function initInput(): () => void {
   return () => window.removeEventListener('keydown', handler);
 }
 
-function mapKey(key: string): Action | null {
-  switch (key) {
+/**
+ * Map a key event to a game action by PHYSICAL key (`e.code`), so controls
+ * work regardless of keyboard layout/locale (e.g. a Russian layout reports
+ * `e.key === 'ц'` for the W key, but `e.code` is always `'KeyW'`). Arrow keys
+ * have stable codes too.
+ */
+function mapKey(e: KeyboardEvent): Action | null {
+  switch (e.code) {
     case 'ArrowUp':
-    case 'w':
-    case 'W':
+    case 'KeyW':
       return 'forward';
     case 'ArrowDown':
-    case 's':
-    case 'S':
+    case 'KeyS':
       return 'back';
     case 'ArrowLeft':
+    case 'KeyA':
       return 'strafeL';
     case 'ArrowRight':
+    case 'KeyD':
       return 'strafeR';
-    case 'a':
-    case 'A':
-      return 'strafeL';
-    case 'd':
-    case 'D':
-      return 'strafeR';
-    case 'q':
-    case 'Q':
+    case 'KeyQ':
       return 'turnL';
-    case 'e':
-    case 'E':
+    case 'KeyE':
       return 'turnR';
-    case 'i':
-    case 'I':
-    case 'ш':
-    case 'Ш':
+    case 'KeyI':
       return 'inventory';
-    case 'c':
-    case 'C':
-    case 'с':
-    case 'С':
+    case 'KeyC':
       return 'character';
-    case 'b':
-    case 'B':
-    case 'и':
-    case 'И':
+    case 'KeyB':
       return 'spellbook';
     case 'Escape':
       return 'cancel';
@@ -228,14 +221,11 @@ function tryMove(nx: number, ny: number) {
   game.setLogical({ ...game.logical, x: nx, y: ny });
   game.startAnim(nx + 0.5, ny + 0.5, game.visual.angle, STEP_DURATION_MS);
 
-  // Step onto an interactive floor-prop (campfire, chest).
-  const prop = game.props.find((p) => p.x === nx && p.y === ny);
-  if (prop && PROPS[prop.type].interactive) {
-    if (prop.type === 'campfire') {
-      game.restParty();
-    } else if (prop.type === 'chest' && !prop.opened) {
-      game.openChest(prop.id);
-    }
+  // Campfire rests the party when stepped on. Chests are click-to-open
+  // (handled by the ChestOverlay), not triggered by movement.
+  const tileProp = game.props.find((p) => p.x === nx && p.y === ny);
+  if (tileProp && tileProp.type === 'campfire' && PROPS.campfire.interactive) {
+    game.restParty();
   }
 
   const adj = findAdjacentEnemy(nx, ny);

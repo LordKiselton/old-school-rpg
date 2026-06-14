@@ -10,6 +10,9 @@ import { Inventory } from './ui/Inventory';
 import { CharacterSheet } from './ui/CharacterSheet';
 import { SpellsSheet } from './ui/SpellsSheet';
 import { DoorPrompt } from './ui/DoorPrompt';
+import { ChestPrompt } from './ui/ChestPrompt';
+import { ChestOverlay } from './ui/ChestOverlay';
+import { DamageOverlay } from './ui/DamageOverlay';
 import { LootToast } from './ui/LootToast';
 import { LevelUpToast } from './ui/LevelUpToast';
 import { ParticleOverlay } from './ui/ParticleOverlay';
@@ -40,8 +43,10 @@ export function App() {
       <Viewport />
       <Hud />
       <LowHpHaze />
+      {scene === 'dungeon' && <ChestOverlay />}
       {scene === 'combat' && <CombatHud />}
       <PartyHud />
+      <DamageOverlay />
       <GoldHud />
       <ParticleOverlay />
       <RestToast />
@@ -51,6 +56,7 @@ export function App() {
       {overlay === 'character' && <CharacterSheet />}
       {overlay === 'spells' && <SpellsSheet />}
       <DoorPrompt />
+      <ChestPrompt />
       {scene === 'dungeon' && (
         <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот · I — инвентарь · C — лист · B — заклинания</div>
       )}

@@ -12,6 +12,8 @@ export interface SpriteRender {
   image: HTMLImageElement;
   feetFrac?: number;
   alpha?: number;
+  /** Draw a crisp gold silhouette outline behind the sprite (hover highlight). */
+  highlight?: boolean;
 }
 
 export interface RaycastInput {
@@ -567,6 +569,33 @@ function drawSprite(
 
   const imgW = imageWidth(s.image);
   const imgH = imageHeight(s.image);
+
+  // Hover highlight — crisp gold silhouette outline drawn BEHIND the sprite,
+  // so the sprite columns below cover the centre and leave only a thin ring
+  // that hugs the figure's outline.
+  if (s.highlight) {
+    const offW = visEndX - visStartX;
+    const offH = Math.max(1, drawEndY - drawStartY);
+    const tctx = getTintCanvas(offW, offH);
+    if (tctx) {
+      tctx.clearRect(0, 0, offW, offH);
+      for (let stripe = visStartX; stripe < visEndX; stripe++) {
+        const u = (stripe - drawStartX) / spriteWidth;
+        if (u < 0 || u >= 1) continue;
+        const texX = Math.floor(u * imgW);
+        tctx.drawImage(s.image, texX, 0, 1, imgH, stripe - visStartX, 0, 1, offH);
+      }
+      tctx.globalCompositeOperation = 'source-atop';
+      tctx.fillStyle = '#ffd76b';
+      tctx.fillRect(0, 0, offW, offH);
+      tctx.globalCompositeOperation = 'source-over';
+      const O = 2;
+      const offs = [[-O, 0], [O, 0], [0, -O], [0, O], [-O, -O], [O, -O], [-O, O], [O, O]];
+      for (const [ox, oy] of offs) {
+        ctx.drawImage(_tintCanvas!, 0, 0, offW, offH, visStartX + ox, drawStartY + oy, offW, offH);
+      }
+    }
+  }
 
   const distFade = Math.max(0.25, 1 - transformY / FADE_DIST);
   const spriteAlpha = s.alpha ?? 1;

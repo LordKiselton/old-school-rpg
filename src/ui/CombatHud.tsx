@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
 import { CombatStartBanner } from './CombatStartBanner';
+import { loadSave } from '../engine/save';
 import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
+import { projectToView } from '../engine/projection';
 import { ItemIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
+
+const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
 
 type CastFlow =
   | null
@@ -24,7 +28,20 @@ export function CombatHud() {
   const performItem = useGame((s) => s.performHeroItem);
   const inventory = useGame((s) => s.inventory);
   const endCombat = useGame((s) => s.endCombat);
+  const returnToMenu = useGame((s) => s.returnToMenu);
+  const setHoveredEnemy = useGame((s) => s.setHoveredEnemy);
+  const visual = useGame((s) => s.visual);
+  const loadFromSave = useGame((s) => s.loadFromSave);
+  const setScene = useGame((s) => s.setScene);
+  const map = useGame((s) => s.map);
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
+  const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
+
+  const hasSave = loadSave() != null;
+  const onLoadSave = () => {
+    if (map && loadFromSave(map)) setScene('dungeon');
+    else returnToMenu();
+  };
 
   if (!combat || !party) return null;
 
@@ -60,10 +77,87 @@ export function CombatHud() {
     .map((id) => enemies.find((e) => e.id === id))
     .filter((e): e is typeof enemies[number] => !!e && e.hp > 0);
 
+  // Currently-targeted enemy: the clicked one if still alive & slotted, else
+  // the front-most. Drives melee attacks and single-target enemy spells.
+  const slottedIds = slottedEnemies.map((e) => e.id);
+  const targetId =
+    selectedEnemyId && slottedIds.includes(selectedEnemyId)
+      ? selectedEnemyId
+      : slottedIds[0] ?? null;
+
+  // Enemies are clickable for targeting throughout the hero's decision phase
+  // (main menu or any sub-menu).
+  const heroDeciding = combat.awaitingHero && !!activeHero && !combat.ended;
+  const enemiesClickable = heroDeciding;
+  const onEnemyClick = (id: string) => {
+    // On the main action menu, a second click on the already-selected enemy
+    // performs a basic attack; a first click just selects it.
+    if (showActionMenu && !castFlow) {
+      if (id === targetId) performAction('attack', id);
+      else setSelectedEnemyId(id);
+    } else {
+      setSelectedEnemyId(id);
+    }
+  };
+
   return (
     <>
       <VfxOverlay />
       <CombatStartBanner />
+
+      {/* Enemy HP bars + click-to-target overlays. The layer is CSS-sized to
+          match the letterboxed canvas; children are positioned by logical
+          fractions (in %), so everything stays aligned at any aspect ratio. */}
+      <div className="combat-overlay-layer">
+        {combat.frontSlots.map((sl) => {
+          if (!sl.enemyId) return null;
+          const e = enemies.find((en) => en.id === sl.enemyId && en.hp > 0);
+          if (!e) return null;
+          const proj = projectToView(e.x, e.y, visual.x, visual.y, visual.angle);
+          if (!proj) return null;
+          const hpPct = Math.max(0, (e.hp / e.hpMax) * 100);
+          const isTarget = enemiesClickable && e.id === targetId;
+          const leftPct = proj.fracX * 100;
+          // Hit box: ~30% narrower than the sprite footprint (sprite width =
+          // height; width as a fraction of the wider view ≈ sizeFrac*0.625).
+          const hitWpct = proj.sizeFrac * 0.625 * 0.6 * 100;
+          const hitHpct = proj.sizeFrac * 0.92 * 100;
+          // HP bar sits just above the head; clamp so a huge near sprite's bar
+          // doesn't fly off the top of the screen.
+          const barTopPct = Math.max(3, 50 - proj.sizeFrac * 50 - 2);
+          return (
+            <div
+              key={e.id}
+              className={`enemy-overlay${enemiesClickable ? ' clickable' : ''}${isTarget ? ' targeted' : ''}`}
+            >
+              <div
+                className="enemy-hpbar"
+                style={{ left: `${leftPct}%`, top: `${barTopPct}%` }}
+              >
+                <div className="enemy-name">{ENEMIES[e.type].name}</div>
+                <div className="enemy-bar">
+                  <div className="enemy-fill" style={{ width: `${hpPct}%` }} />
+                  <span>{e.hp}/{e.hpMax}</span>
+                </div>
+              </div>
+              <button
+                className="enemy-hit"
+                style={{
+                  left: `${leftPct}%`,
+                  width: `${hitWpct}%`,
+                  height: `${hitHpct}%`,
+                }}
+                onClick={() => onEnemyClick(e.id)}
+                onMouseEnter={() => enemiesClickable && setHoveredEnemy(e.id)}
+                onMouseLeave={() => setHoveredEnemy(null)}
+                disabled={!enemiesClickable}
+                aria-label={`Цель: ${ENEMIES[e.type].name}`}
+              />
+            </div>
+          );
+        })}
+      </div>
+
       <div className="combat-log">
         {combat.log.slice(-12).map((entry, i) => (
           <div key={i} className={`log-entry log-${entry.kind}`}>
@@ -81,9 +175,16 @@ export function CombatHud() {
             )}
           </div>
           <div className="action-buttons">
-            <button onClick={() => performAction('attack')}>Атаковать</button>
-            <button onClick={() => performAction('defend')}>Защита</button>
+            <button className="act-btn act-attack" onClick={() => performAction('attack', targetId ?? undefined)}>
+              <span className="act-icon">{ACTION_ICON.attack}</span>
+              <span>Атаковать</span>
+            </button>
+            <button className="act-btn act-defend" onClick={() => performAction('defend')}>
+              <span className="act-icon">{ACTION_ICON.defend}</span>
+              <span>Защита</span>
+            </button>
             <button
+              className="act-btn act-cast"
               disabled={!canCast}
               title={
                 heroSpells.length === 0
@@ -94,14 +195,17 @@ export function CombatHud() {
               }
               onClick={() => setCastFlow({ phase: 'spell-list' })}
             >
-              Каст
+              <span className="act-icon">{ACTION_ICON.cast}</span>
+              <span>Каст</span>
             </button>
             <button
+              className="act-btn act-item"
               disabled={!canUseItem}
               title={canUseItem ? 'Использовать предмет' : 'Нет расходников'}
               onClick={() => setCastFlow({ phase: 'item-list' })}
             >
-              Предмет
+              <span className="act-icon">{ACTION_ICON.item}</span>
+              <span>Предмет</span>
             </button>
           </div>
         </div>
@@ -124,7 +228,15 @@ export function CombatHud() {
                     if (sp.target === 'aoe-enemies' || sp.target === 'self') {
                       performSpell(sp.id);
                       setCastFlow(null);
+                    } else if (sp.target === 'enemy') {
+                      // Cast on the currently-selected enemy (click a different
+                      // enemy in the scene first to retarget).
+                      if (targetId) {
+                        performSpell(sp.id, undefined, targetId);
+                        setCastFlow(null);
+                      }
                     } else {
+                      // ally-target → pick an ally
                       setCastFlow({ phase: 'pick-target', spellId: sp.id });
                     }
                   }}
@@ -293,9 +405,18 @@ export function CombatHud() {
               )}
             </div>
           )}
-          <button onClick={endCombat}>
-            {ended === 'victory' ? 'Продолжить' : 'Закрыть'}
-          </button>
+          {ended === 'victory' ? (
+            <button onClick={endCombat}>Продолжить</button>
+          ) : (
+            <div className="combat-end-buttons">
+              {hasSave && (
+                <button className="confirm" onClick={onLoadSave}>
+                  Загрузить сохранение
+                </button>
+              )}
+              <button onClick={returnToMenu}>В главное меню</button>
+            </div>
+          )}
         </div>
       )}
     </>

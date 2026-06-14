@@ -24,4 +24,4 @@ export function Toast({
   );
 }
 
-export const TOAST_MS = 2600;
+export const TOAST_MS = 4500;

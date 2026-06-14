@@ -13,6 +13,8 @@ export interface PropSpawn {
   type: PropType;
   x: number;
   y: number;
+  locked?: boolean;
+  trapped?: boolean;
 }
 
 export interface GameMap {
@@ -34,6 +36,12 @@ const PROP_GLYPHS: Record<string, PropType> = {
   F: 'campfire',
   C: 'chest',
   D: 'door',
+};
+
+/** Chest variants: L = locked, T = locked + trapped (the dangerous prize). */
+const CHEST_VARIANTS: Record<string, { locked?: boolean; trapped?: boolean }> = {
+  L: { locked: true },
+  T: { locked: true, trapped: true },
 };
 
 export function loadMap(text: string): GameMap {
@@ -62,6 +70,12 @@ export function loadMap(text: string): GameMap {
         // Other props sit on a regular floor tile.
         tiles[i] = propType === 'door' ? 'door' : 'floor';
         propSpawns.push({ type: propType, x, y });
+        continue;
+      }
+      const chestVariant = CHEST_VARIANTS[ch];
+      if (chestVariant) {
+        tiles[i] = 'floor';
+        propSpawns.push({ type: 'chest', x, y, ...chestVariant });
         continue;
       }
       switch (ch) {

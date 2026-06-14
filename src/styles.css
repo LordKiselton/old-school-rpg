@@ -1135,7 +1135,7 @@ body {
   z-index: 55;
   pointer-events: none;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.7);
-  animation: toast-fade 2600ms ease-out forwards;
+  animation: toast-fade 4500ms ease-out forwards;
   opacity: 0;
 }
 .toast-icon {
@@ -1668,6 +1668,20 @@ body {
   text-transform: uppercase;
   text-align: right;
 }
+
+/* Chest interaction extras */
+.door-prompt-buttons { flex-wrap: wrap; }
+.door-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.door-btn.risky { border-color: #8a3a32; color: #d8554a; }
+.door-btn.risky:hover { background: #2a1614; color: #ff7a6a; border-color: #d8554a; }
+.chest-chance { color: #82c882; font-size: 13px; }
+.chest-result {
+  margin: 2px 0 4px;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+}
+.chest-result.ok { color: #82c882; }
+.chest-result.fail { color: #d8554a; }
 
 /* === Hero portrait popup (PartyHud) === */
 
@@ -2256,7 +2270,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  width: 96px;
+  width: 120px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -2312,33 +2326,46 @@ body {
 }
 
 .member-bars {
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  margin-top: 4px;
 }
 
 .bar {
-  height: 9px;
+  height: 16px;
   background: rgba(0, 0, 0, 0.78);
   border: 1px solid #1f1f1f;
   position: relative;
   overflow: hidden;
 }
 .bar .fill {
-  height: 100%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   transition: width 0.22s;
 }
 .bar.hp .fill {
   background: #b8332a;
   box-shadow: inset 0 1px 0 #d8554a;
+  transition: width 0.14s;
+}
+/* "Ghost" trail: lags behind the real bar so the chunk just lost flashes as a
+   pale sliver before catching up. */
+.bar.hp .fill.ghost {
+  background: #f0c0b0;
+  box-shadow: none;
+  transition: width 0.55s ease 0.22s;
 }
 .bar.mana .fill {
   background: #3a5d8c;
   box-shadow: inset 0 1px 0 #6a92c8;
+}
+/* Invisible placeholder for non-casters — reserves the mana row's height so
+   the name/class line up across every party card. */
+.bar.mana.empty {
+  visibility: hidden;
 }
 .bar span {
   position: absolute;
@@ -2346,7 +2373,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: bold;
   color: #fff;
   text-shadow:
@@ -2360,8 +2387,8 @@ body {
   flex-direction: column;
   align-items: center;
   margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: 14px;
+  line-height: 1.25;
 }
 .member-name {
   color: #ffd76b;
@@ -2373,7 +2400,7 @@ body {
 }
 .member-class {
   color: #998a66;
-  font-size: 11px;
+  font-size: 13px;
 }
 .def-tag { color: #5a8db5; }
 
@@ -2435,6 +2462,83 @@ body {
   border-color: #c8443a;
 }
 
+/* ─── Enemy HP bars + click-to-target overlays ──────────────────────────── */
+/* Layer matches the letterboxed canvas exactly (object-fit: contain of a
+   320×200 view → aspect 1.6), in pure CSS so it tracks any aspect/resize. */
+.combat-overlay-layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(100vw, 160vh);
+  height: min(100vh, 62.5vw);
+  pointer-events: none;
+  /* Below the party HUD (10) and action menu (11) so their clicks win over a
+     large near-enemy hit box. */
+  z-index: 9;
+}
+.enemy-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.enemy-hpbar {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  width: 110px;
+  text-align: center;
+}
+.enemy-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: #e8d8b0;
+  text-shadow: -1px 0 0 #000, 1px 0 0 #000, 0 -1px 0 #000, 0 1px 0 #000;
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+.enemy-bar {
+  position: relative;
+  height: 13px;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid #1f1f1f;
+  overflow: hidden;
+}
+.enemy-fill {
+  height: 100%;
+  background: #b8332a;
+  box-shadow: inset 0 1px 0 #d8554a;
+  transition: width 0.22s;
+}
+.enemy-bar span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: -1px 0 0 #000, 1px 0 0 #000, 0 -1px 0 #000, 0 1px 0 #000;
+}
+/* Invisible hit area over the sprite (size/left set inline as % of layer). */
+.enemy-hit {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border: 2px solid transparent;
+  padding: 0;
+}
+.enemy-overlay.clickable .enemy-hit {
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* The selection frame is the in-scene gold silhouette (drawn on hover by the
+   raycaster). The persistent target is marked only by a highlighted name/bar. */
+.enemy-overlay.targeted .enemy-fill { background: #d8453a; }
+.enemy-overlay.targeted .enemy-name { color: var(--accent-gold-bright); }
+.enemy-overlay.targeted .enemy-name::after { content: ' ◄'; color: var(--accent-gold); }
+
 .action-active {
   color: #ffd76b;
   margin-bottom: 6px;
@@ -2446,33 +2550,45 @@ body {
 .action-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 5px;
 }
 
-.action-buttons button {
+.action-buttons .act-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: #1d1c14;
-  color: #ddd;
+  color: #e8e0c8;
   border: 1px solid #4a4636;
-  padding: 9px 6px;
+  border-left: 4px solid #4a4636;
+  padding: 11px 10px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
   letter-spacing: 0.5px;
   box-shadow: inset 0 1px 0 #3a382a;
 }
+.act-btn .act-icon {
+  font-size: 19px;
+  line-height: 1;
+  color: var(--act-accent, var(--accent-gold-dim));
+}
+.act-attack  { --act-accent: #d8554a; }
+.act-defend  { --act-accent: #5a8db5; }
+.act-cast    { --act-accent: #c98cff; }
+.act-item    { --act-accent: #82c882; }
 
-.action-buttons button:hover:not(:disabled) {
+.action-buttons .act-btn:hover:not(:disabled) {
   border-color: #ffd76b;
+  border-left-color: var(--act-accent, #ffd76b);
   background: #2a2616;
   color: #ffd76b;
 }
-
-.action-buttons button:active:not(:disabled) {
+.action-buttons .act-btn:active:not(:disabled) {
   background: #14130d;
   box-shadow: none;
 }
-
-.action-buttons button:disabled {
+.action-buttons .act-btn:disabled {
   opacity: 0.32;
   cursor: not-allowed;
 }
@@ -2564,6 +2680,12 @@ body {
 .combat-end button:hover {
   background: #3a3018;
 }
+.combat-end-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
 
 /* === VFX === */
 
@@ -2623,6 +2745,93 @@ body {
   0%   { opacity: 0; }
   18%  { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* ─── Unified hero-damage feedback (combat + traps + hazards) ────────────── */
+.dmg-num {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 50;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  text-shadow:
+    -2px 0 0 #000, 2px 0 0 #000,
+    0 -2px 0 #000, 0 2px 0 #000,
+    -2px -2px 0 #000, 2px -2px 0 #000,
+    -2px 2px 0 #000, 2px 2px 0 #000;
+  animation: vfx-num 900ms cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
+}
+.dmg-num.crit { letter-spacing: 1.5px; }
+
+.dmg-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0) 26%,
+    rgba(170, 24, 24, calc(var(--dmg-mag, 0.5) * 0.9)) 100%
+  );
+  opacity: 0;
+  animation: dmg-vignette 700ms ease-out forwards;
+}
+@keyframes dmg-vignette {
+  0%   { opacity: 0; }
+  14%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.dmg-ko-banner {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  transform: translateX(-50%);
+  z-index: 56;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: #d8554a;
+  letter-spacing: 1px;
+  text-shadow: 2px 2px 0 #000;
+  animation: dmg-vignette 950ms ease-out forwards;
+}
+
+/* Red flash over the portrait of a hero that just took damage. */
+.hit-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--hit-color, #ff5a4a) 55%, transparent) 0%,
+    transparent 75%
+  );
+  animation: hit-flash 360ms ease-out forwards;
+}
+@keyframes hit-flash {
+  0%   { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+/* Hurt jolt on the whole card. */
+.member-card.hurt {
+  animation: card-jolt 240ms steps(4, jump-none);
+}
+@keyframes card-jolt {
+  0%   { transform: translate(0, 0); }
+  25%  { transform: translate(-3px, 1px); }
+  50%  { transform: translate(3px, -1px); }
+  75%  { transform: translate(-2px, 0); }
+  100% { transform: translate(0, 0); }
+}
+
+/* KO heroes: drained, desaturated portrait. */
+.member-card.status-unconscious .portrait,
+.member-card.status-dead .portrait {
+  filter: grayscale(0.85) brightness(0.7);
 }
 
 .low-hp-haze {

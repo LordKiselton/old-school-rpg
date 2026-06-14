@@ -10,6 +10,7 @@ import { makeProp } from '../world/prop';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
+import { rollSkill, bestRogue, LOCK_DC, TRAP_DC, TRAP_DAMAGE } from '../data/skills';
 import { canEquip, placeEquip, effectiveStats, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
@@ -34,6 +35,8 @@ import type {
 } from '../combat/types';
 import type { VfxEffect } from '../combat/vfx';
 import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
+import type { DamageFx, DamageType } from '../combat/damage';
+import { DAMAGE_FX_MS, damageFxId } from '../combat/damage';
 import { tileAt } from '../world/map';
 import { buildMap, doorTargetFor, type MapId } from '../world/maps';
 import {
@@ -120,6 +123,13 @@ interface GameState {
   lastLevelUpAt: number | null;
   lastLevelUpName: string | null;
   lastLevelUpLevel: number;
+  /** Always-on hero-damage feedback events (combat hits, traps, hazards). */
+  damageFx: DamageFx[];
+  pruneDamageFx: (now: number) => void;
+  /** Enemy currently hovered in combat — drives the silhouette highlight. */
+  hoveredEnemyId: string | null;
+  /** Prop (chest) currently hovered in the dungeon — silhouette highlight. */
+  hoveredPropId: string | null;
   /** When non-null, a door prompt modal is open. Movement is blocked. */
   doorPropId: string | null;
   /** Which map is currently loaded — used by door logic to look up
@@ -137,6 +147,12 @@ interface GameState {
   setActiveHeroIdx: (idx: number) => void;
   openOverlayForHero: (overlay: Overlay, heroIdx: number) => void;
   openChest: (propId: string) => boolean;
+  /** Chest-interaction modal (locked/trapped chests). */
+  chestPromptId: string | null;
+  promptChest: (propId: string) => void;
+  closeChestPrompt: () => void;
+  pickLock: (propId: string) => { ok: boolean; text: string };
+  disarmTrap: (propId: string) => { ok: boolean; text: string };
   promptDoor: (propId: string) => void;
   closeDoorPrompt: () => void;
   openDoor: (propId: string) => void;
@@ -150,7 +166,10 @@ interface GameState {
 
   startCombat: (enemyIds: string[], faceX: number, faceY: number) => void;
   endCombat: () => void;
-  performHeroAction: (action: HeroAction) => void;
+  returnToMenu: () => void;
+  setHoveredEnemy: (id: string | null) => void;
+  setHoveredProp: (id: string | null) => void;
+  performHeroAction: (action: HeroAction, targetEnemyId?: string) => void;
   performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
   tickCombat: (now: number) => void;
@@ -178,27 +197,53 @@ export const useGame = create<GameState>((set, get) => {
     }
   }
 
+  /** A sprung chest trap — damages every conscious hero (with feedback). */
+  function springTrap() {
+    const { party } = get();
+    if (!party) return;
+    for (const c of party) {
+      if (c.status === 'dead' || c.hp <= 0) continue;
+      damageHero(c.id, TRAP_DAMAGE, 'physical');
+    }
+  }
+
   function setEnemyState(id: string, state: EnemyState) {
     set((s) => ({
       enemies: s.enemies.map((e) => (e.id === id ? { ...e, state } : e)),
     }));
   }
 
-  function applyDamageToHero(heroId: string, dmg: number) {
-    set((s) => {
-      if (!s.party) return s;
-      const party = s.party.map((c) => {
-        if (c.id !== heroId) return c;
-        const hp = Math.max(0, c.hp - dmg);
-        return {
-          ...c,
-          hp,
-          status: hp <= 0 ? ('unconscious' as const) : c.status,
-        };
-      });
-      return { party };
-    });
+  /**
+   * Single entry point for ALL damage to a hero — combat hits, traps, future
+   * hazards. Applies HP/status and emits one unified feedback event
+   * (floating number + vignette + portrait flash, in or out of combat).
+   */
+  function damageHero(heroId: string, dmg: number, dtype: DamageType = 'physical', crit = false) {
+    const s = get();
+    if (!s.party) return;
+    const idx = s.party.findIndex((c) => c.id === heroId);
+    const hero = s.party[idx];
+    if (!hero || hero.status === 'dead') return;
+    const hp = Math.max(0, hero.hp - dmg);
+    const ko = hp <= 0 && hero.hp > 0;
+    const party = s.party.map((c, i) =>
+      i === idx ? { ...c, hp, status: hp <= 0 ? ('unconscious' as const) : c.status } : c,
+    );
+    const fx: DamageFx = {
+      id: damageFxId(),
+      partyIdx: idx,
+      name: hero.name,
+      amount: dmg,
+      dtype,
+      crit,
+      severity: Math.max(0, Math.min(1, dmg / Math.max(1, hero.hpMax))),
+      ko,
+      t0: performance.now(),
+    };
+    set({ party, damageFx: [...s.damageFx, fx] });
+    if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
   }
+
 
   /**
    * Award XP equally to alive heroes (status === 'ok'). Mutates each
@@ -677,26 +722,21 @@ export const useGame = create<GameState>((set, get) => {
         kind: outcome.crit ? 'crit' : 'damage',
         text: `${actorName} → ${targetName}: ${outcome.damage}.${critTag}`,
       });
-      pushVfx({
-        kind: 'number',
-        id: vfxId(),
-        text: outcome.crit ? `−${outcome.damage} КРИТ!` : `−${outcome.damage}`,
-        tone: outcome.crit ? 'crit' : 'dmg',
-        target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy' },
-        t0: now,
-      });
-
-      const shakeMag = outcome.crit ? 1.0 : 0.5;
-      pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
-
-      if (targetIsHero) {
+      // Enemy hits show a number over the enemy (combat channel); hero hits
+      // go through damageHero, which emits the unified hero-damage feedback.
+      if (targetIsEnemy) {
         pushVfx({
-          kind: 'vignette',
+          kind: 'number',
           id: vfxId(),
-          magnitude: outcome.crit ? 1.0 : 0.65,
+          text: outcome.crit ? `−${outcome.damage} КРИТ!` : `−${outcome.damage}`,
+          tone: outcome.crit ? 'crit' : 'dmg',
+          target: { kind: 'enemy' },
           t0: now,
         });
       }
+
+      const shakeMag = outcome.crit ? 1.0 : 0.5;
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
 
       if (targetIsEnemy) {
         applyDamageToEnemy(p.target!.id, outcome.damage);
@@ -706,10 +746,7 @@ export const useGame = create<GameState>((set, get) => {
           fireMeleeVfxForClass(actor.classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
         }
       } else if (targetIsHero) {
-        applyDamageToHero(p.target!.id, outcome.damage);
-        if (get().party?.find((c) => c.id === p.target!.id)?.status === 'unconscious') {
-          appendLog({ kind: 'death', text: `${targetName} без сознания.` });
-        }
+        damageHero(p.target!.id, outcome.damage, 'physical', outcome.crit);
       }
 
       // Crit micro-pause: extend the pending action so the impact lingers
@@ -916,7 +953,17 @@ export const useGame = create<GameState>((set, get) => {
     lastLevelUpAt: null,
     lastLevelUpName: null,
     lastLevelUpLevel: 0,
+    damageFx: [],
+    pruneDamageFx: (now) => {
+      const fx = get().damageFx;
+      if (fx.length === 0) return;
+      const fresh = fx.filter((d) => now - d.t0 < DAMAGE_FX_MS);
+      if (fresh.length !== fx.length) set({ damageFx: fresh });
+    },
+    hoveredEnemyId: null,
+    hoveredPropId: null,
     doorPropId: null,
+    chestPromptId: null,
     currentMapId: 'm1-dungeon',
 
     setScene: (scene) => set({ scene }),
@@ -1043,7 +1090,7 @@ export const useGame = create<GameState>((set, get) => {
       // world (map, enemies, props, visited) gets swapped.
       const newMap = buildMap(target.mapId);
       const enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-      const newProps = newMap.propSpawns.map((s) => makeProp(s.type, s.x, s.y));
+      const newProps = newMap.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped }));
       const visited = new Set<number>();
       markVisited(visited, newMap, target.exitX, target.exitY);
       set({
@@ -1069,17 +1116,78 @@ export const useGame = create<GameState>((set, get) => {
       const { props } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'chest' || prop.opened) return false;
+      // Still locked — can't just open it (needs lockpicking).
+      if (prop.locked) return false;
+      // Armed trap not yet disarmed — opening springs it.
+      if (prop.trapped && !prop.disarmed) {
+        springTrap();
+      }
       const loot = rollChestLoot();
       const goldGain = loot.gold[0];
-      const nextProps = props.map((p) => (p.id === propId ? { ...p, opened: true } : p));
+      const nextProps = props.map((p) =>
+        p.id === propId ? { ...p, opened: true, disarmed: true } : p,
+      );
       set((s) => ({
         props: nextProps,
         gold: s.gold + goldGain,
         lastGoldGainAt: goldGain > 0 ? performance.now() : s.lastGoldGainAt,
         lastGoldGainAmount: goldGain > 0 ? goldGain : s.lastGoldGainAmount,
+        hoveredPropId: null,
       }));
       get().addItems(loot.items);
       return true;
+    },
+
+    promptChest: (propId) => set({ chestPromptId: propId, hoveredPropId: null }),
+    closeChestPrompt: () => set({ chestPromptId: null, hoveredPropId: null }),
+
+    pickLock: (propId) => {
+      const { props, party } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'chest' || !prop.locked) {
+        return { ok: false, text: 'Замок уже не заперт.' };
+      }
+      const rogue = party ? bestRogue(party) : null;
+      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы вскрыть замок.' };
+      const r = rollSkill(rogue.attributes.dex, LOCK_DC);
+      if (r.success) {
+        set({ props: props.map((p) => (p.id === propId ? { ...p, locked: false } : p)) });
+        return { ok: true, text: r.crit ? 'Щелчок! Замок поддался мгновенно.' : 'Замок вскрыт.' };
+      }
+      // Failure jams the lock for good. A fumble on a trapped chest also
+      // springs the trap.
+      const sprungTrap = r.fumble && prop.trapped && !prop.disarmed;
+      if (sprungTrap) springTrap();
+      set({
+        props: get().props.map((p) =>
+          p.id === propId ? { ...p, lockBroken: true, disarmed: p.disarmed || sprungTrap } : p,
+        ),
+      });
+      return {
+        ok: false,
+        text: sprungTrap
+          ? 'Отмычка сорвалась — ловушка сработала, замок заклинило намертво.'
+          : 'Отмычка сломалась в замке — сундук больше не открыть.',
+      };
+    },
+
+    disarmTrap: (propId) => {
+      const { props, party } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'chest' || !prop.trapped || prop.disarmed) {
+        return { ok: false, text: 'Ловушки нет.' };
+      }
+      const rogue = party ? bestRogue(party) : null;
+      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы обезвредить ловушку.' };
+      const r = rollSkill(rogue.attributes.dex, TRAP_DC);
+      if (r.success) {
+        set({ props: props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
+        return { ok: true, text: r.crit ? 'Механизм аккуратно обезврежен.' : 'Ловушка обезврежена.' };
+      }
+      // Failure springs the trap, but spends it (now safe to open).
+      springTrap();
+      set({ props: get().props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
+      return { ok: false, text: 'Ловушка сработала!' };
     },
 
     init: (map) => {
@@ -1088,7 +1196,7 @@ export const useGame = create<GameState>((set, get) => {
       const visited = new Set<number>();
       markVisited(visited, map, map.startX, map.startY);
       const enemies = map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y));
+      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped }));
       clearSave();
       set({
         map,
@@ -1198,7 +1306,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!save) return false;
       const restoredProps = map.propSpawns.map((s) => {
         const fromSave = save.props.find((p) => p.x === s.x && p.y === s.y && p.type === s.type);
-        return fromSave ?? makeProp(s.type, s.x, s.y);
+        return fromSave ?? makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped });
       });
       const restoredParty = save.party.map((c) => recomputeMaxes({
         ...c,
@@ -1381,10 +1489,26 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'dungeon',
         combat: null,
         defending: new Set(),
+        hoveredEnemyId: null,
       });
     },
 
-    performHeroAction: (action) => {
+    setHoveredEnemy: (id) => set({ hoveredEnemyId: id }),
+    setHoveredProp: (id) => set({ hoveredPropId: id }),
+
+    /** Abandon the current run and return to the main menu (used after a
+     *  party wipe). Combat state is cleared; the save on disk is untouched so
+     *  the player can continue from their last campfire rest. */
+    returnToMenu: () => {
+      set({
+        scene: 'start',
+        combat: null,
+        defending: new Set(),
+        overlay: null,
+      });
+    },
+
+    performHeroAction: (action, targetEnemyId) => {
       const s = get();
       if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
       const ref = s.combat.turnOrder[s.combat.activeIdx];
@@ -1411,16 +1535,22 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
 
-      // attack — pick front-first: iterate slots in order (center, then flanks).
+      // attack — use the explicitly chosen target if it's a live slotted
+      // enemy; otherwise pick front-first (center, then flanks).
       let enemy: Enemy | null = null;
-      for (const slot of s.combat!.frontSlots) {
-        if (!slot.enemyId) continue;
-        const candidate = s.enemies.find(
-          (e) => e.id === slot.enemyId && e.hp > 0,
-        );
-        if (candidate) {
-          enemy = candidate;
-          break;
+      if (targetEnemyId) {
+        const slotted = s.combat!.frontSlots.some((sl) => sl.enemyId === targetEnemyId);
+        const chosen = s.enemies.find((e) => e.id === targetEnemyId && e.hp > 0);
+        if (slotted && chosen) enemy = chosen;
+      }
+      if (!enemy) {
+        for (const slot of s.combat!.frontSlots) {
+          if (!slot.enemyId) continue;
+          const candidate = s.enemies.find((e) => e.id === slot.enemyId && e.hp > 0);
+          if (candidate) {
+            enemy = candidate;
+            break;
+          }
         }
       }
       if (!enemy) return;

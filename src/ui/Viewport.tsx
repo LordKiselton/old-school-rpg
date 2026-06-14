@@ -49,7 +49,7 @@ export function Viewport() {
     const renderLoop = () => {
       const now = performance.now();
       const fullState = useGame.getState();
-      const { map, visual, enemies, combat, props } = fullState;
+      const { map, visual, enemies, combat, props, hoveredEnemyId, hoveredPropId } = fullState;
 
       // Shake offset from active vfx
       let shakeX = 0;
@@ -113,6 +113,7 @@ export function Viewport() {
             image: getImage(url),
             feetFrac: getMeta(url).feetFrac,
             alpha,
+            highlight: combat != null && e.hp > 0 && e.id === hoveredEnemyId,
           });
         }
         for (const p of props) {
@@ -125,6 +126,7 @@ export function Viewport() {
             y: p.y,
             image: getImage(url),
             feetFrac: getMeta(url).feetFrac,
+            highlight: !combat && p.id === hoveredPropId,
           });
         }
         // Collect light sources: campfires + active spell VFX flashes
@@ -172,6 +174,7 @@ export function Viewport() {
       const s = useGame.getState();
       s.tickAnim(now);
       s.tickCombat(now);
+      s.pruneDamageFx(now);
     }, 16);
 
     return () => {

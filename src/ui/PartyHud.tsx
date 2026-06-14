@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
 import { Portrait } from '../party/portraits';
 import { CLASSES } from '../data/classes';
+import { DTYPE_COLOR } from '../combat/damage';
 
-const PORTRAIT_SIZE = 88;
+const PORTRAIT_SIZE = 108;
 const REST_FLASH_MS = 900;
 
 export function PartyHud() {
@@ -13,6 +14,7 @@ export function PartyHud() {
   const lastRestAt = useGame((s) => s.lastRestAt);
   const lastLevelUpAt = useGame((s) => s.lastLevelUpAt);
   const lastLevelUpName = useGame((s) => s.lastLevelUpName);
+  const damageFx = useGame((s) => s.damageFx);
   const openOverlayForHero = useGame((s) => s.openOverlayForHero);
   const [restFlashKey, setRestFlashKey] = useState<number | null>(null);
   const [popupHeroId, setPopupHeroId] = useState<string | null>(null);
@@ -67,9 +69,13 @@ export function PartyHud() {
           lastLevelUpAt != null &&
           lastLevelUpName === c.name &&
           performance.now() - lastLevelUpAt < 1200;
+        // Most recent damage event for this hero (drives flash + shake).
+        let lastHit = null as (typeof damageFx)[number] | null;
+        for (const d of damageFx) if (d.partyIdx === idx) lastHit = d;
+        const hurt = lastHit != null && performance.now() - lastHit.t0 < 360;
         const cls = `member-card status-${c.status}${active ? ' active' : ''}${
           isDefending ? ' defending' : ''
-        }${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}`;
+        }${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}${hurt ? ' hurt' : ''}`;
         const isPopupOpen = popupHeroId === c.id;
 
         const onPortraitClick = () => {
@@ -91,19 +97,30 @@ export function PartyHud() {
                 portraitId={c.portraitId}
                 size={PORTRAIT_SIZE}
               />
-              <div className="member-bars">
-                <div className="bar hp">
-                  <div className="fill" style={{ width: `${hpPct}%` }} />
-                  <span>{c.hp}/{c.hpMax}</span>
-                </div>
-                {c.manaMax > 0 && (
-                  <div className="bar mana">
-                    <div className="fill" style={{ width: `${manaPct}%` }} />
-                    <span>{c.mana}/{c.manaMax}</span>
-                  </div>
-                )}
-              </div>
+              {lastHit && (
+                <span
+                  key={lastHit.id}
+                  className="hit-flash"
+                  style={{ ['--hit-color' as string]: DTYPE_COLOR[lastHit.dtype] }}
+                />
+              )}
             </button>
+            <div className="member-bars">
+              <div className="bar hp">
+                <div className="fill ghost" style={{ width: `${hpPct}%` }} />
+                <div className="fill" style={{ width: `${hpPct}%` }} />
+                <span>{c.hp}/{c.hpMax}</span>
+              </div>
+              {c.manaMax > 0 ? (
+                <div className="bar mana">
+                  <div className="fill" style={{ width: `${manaPct}%` }} />
+                  <span>{c.mana}/{c.manaMax}</span>
+                </div>
+              ) : (
+                // Reserve the mana row so name/class align across all cards.
+                <div className="bar mana empty" aria-hidden="true" />
+              )}
+            </div>
             <div className="member-meta">
               <span className="member-name">
                 <span className={`row-tag row-${c.row}`} title={c.row === 'front' ? 'Передний ряд' : 'Задний ряд'}>
