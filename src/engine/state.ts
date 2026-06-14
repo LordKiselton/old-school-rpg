@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { GameMap } from '../world/map';
+import { hasLineOfSight } from '../world/los';
 import type { Character } from '../party/character';
 import type { Enemy } from '../world/enemy';
 import type { EnemyState } from '../data/enemies';
@@ -109,6 +110,9 @@ interface GameState {
   anim: Anim | null;
   visited: Set<number>;
   combat: CombatState | null;
+  /** Combat queued to start once the party's move animation finishes — so the
+   *  player visibly steps into the room before the fight begins. */
+  pendingEngage: { ids: string[]; focusX: number; focusY: number } | null;
   defending: Set<string>;
   lastRestAt: number | null;
   gold: number;
@@ -155,6 +159,9 @@ interface GameState {
   setParty: (party: Character[]) => void;
   setMap: (map: GameMap) => void;
   init: (map: GameMap) => void;
+  /** One overworld enemy "turn": aggro on sight, hunters step toward the
+   *  party, and combat auto-triggers on interception. Called after each move. */
+  enemyAggroStep: () => void;
   initTestRoom: (map: GameMap) => void;
   loadFromSave: (map: GameMap) => boolean;
   addItems: (stacks: InventoryStack[]) => void;
@@ -196,6 +203,61 @@ interface GameState {
   /** Use a consumable outside combat (heal HP/mana). Returns false if wasted. */
   useConsumable: (itemId: ItemId, heroId: string) => boolean;
   tickCombat: (now: number) => void;
+}
+
+/** Engagement radius² (squared euclid) shared with input.ts. ~4 tiles — wide
+ *  enough to pull a spread-out pack into one fight (fewer idle bystanders). */
+const ENGAGE_RADIUS_SQ = 16;
+
+/** BFS one step from (sx,sy) toward (tx,ty) over walkable floor tiles, avoiding
+ *  `blocked` tiles (other enemies). Returns the next tile to move onto, or null
+ *  if unreachable / already adjacent (first step would land on the target). */
+function bfsStepToward(
+  map: GameMap,
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  blocked: Set<number>,
+): { x: number; y: number } | null {
+  const key = (x: number, y: number) => y * map.width + x;
+  const start = key(sx, sy);
+  const goal = key(tx, ty);
+  const prev = new Map<number, number>();
+  const seen = new Set<number>([start]);
+  let queue: [number, number][] = [[sx, sy]];
+  let found = false;
+  while (queue.length && !found) {
+    const next: [number, number][] = [];
+    for (const [x, y] of queue) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx, ny = y + dy;
+        const k = key(nx, ny);
+        if (seen.has(k)) continue;
+        if (nx === tx && ny === ty) { prev.set(k, key(x, y)); found = true; break; }
+        if (tileAt(map, nx, ny) !== 'floor') continue; // walls + doors block
+        if (blocked.has(k)) continue;
+        seen.add(k);
+        prev.set(k, key(x, y));
+        next.push([nx, ny]);
+      }
+      if (found) break;
+    }
+    queue = next;
+  }
+  if (!found) return null;
+  // Walk back from goal to the first step out of start.
+  let cur = goal;
+  let step = goal;
+  while (prev.get(cur) !== start && prev.has(cur)) {
+    step = cur;
+    cur = prev.get(cur)!;
+  }
+  step = prev.get(cur) === start ? cur : step;
+  const fx = step % map.width;
+  const fy = Math.floor(step / map.width);
+  if (fx === tx && fy === ty) return null; // already adjacent — engage, don't step
+  return { x: fx, y: fy };
 }
 
 export const useGame = create<GameState>((set, get) => {
@@ -893,13 +955,15 @@ export const useGame = create<GameState>((set, get) => {
     return ENEMIES[c.type].name;
   }
 
-  /** Compute up to 3 candidate slot tiles in front of the party. */
+  /** Up to 3 candidate front-slot tiles, each tagged with its lateral side
+   *  (-1 = left, 0 = centre, +1 = right) so enemies can be matched to the
+   *  side they actually approached from. */
   function computeSlotCandidates(
     map: GameMap,
     px: number,
     py: number,
     facing: Facing,
-  ): { x: number; y: number }[] {
+  ): { x: number; y: number; lateral: number }[] {
     const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
     const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
     // Perp: left = (fdy, -fdx), right = (-fdy, fdx)
@@ -912,46 +976,101 @@ export const useGame = create<GameState>((set, get) => {
     // steps ahead and one to each side. Center reads as "directly opposing"
     // the party; flanks tuck behind via z-buffer occlusion when overlapping.
     const vFormation = [
-      { x: px + fdx, y: py + fdy },                       // center, depth 1
-      { x: px + 2 * fdx + lx, y: py + 2 * fdy + ly },     // left flank, depth 2
-      { x: px + 2 * fdx + rx, y: py + 2 * fdy + ry },     // right flank, depth 2
+      { x: px + fdx, y: py + fdy, lateral: 0 },                    // center, depth 1
+      { x: px + 2 * fdx + lx, y: py + 2 * fdy + ly, lateral: -1 }, // left flank, depth 2
+      { x: px + 2 * fdx + rx, y: py + 2 * fdy + ry, lateral: 1 },  // right flank, depth 2
     ].filter((c) => tileAt(map, c.x, c.y) !== 'wall');
     if (vFormation.length > 0) return vFormation;
 
     // Fallback for tight corridor: just the engagement tile.
-    return [{ x: px + fdx, y: py + fdy }].filter(
+    return [{ x: px + fdx, y: py + fdy, lateral: 0 }].filter(
       (c) => tileAt(map, c.x, c.y) !== 'wall',
     );
   }
 
-  /** Greedy-assign enemies to slot tiles by closest distance. */
-  function assignEnemiesToSlots(
-    candidates: { x: number; y: number }[],
-    enemies: Enemy[],
-  ): { slots: CombatSlot[]; waiting: string[] } {
-    const remaining = enemies.slice();
-    const slots: CombatSlot[] = [];
-    for (const c of candidates) {
-      if (remaining.length === 0) {
-        slots.push({ x: c.x, y: c.y, enemyId: null });
-        continue;
+  /** Staging tiles BEHIND the front V — deeper ranks where reinforcements
+   *  wait, visible to the player. They slide forward into a front slot when a
+   *  front enemy dies. Ordered nearest-rank-first so the queue fills front-to-
+   *  back. Wall tiles skipped. */
+  function computeStagingTiles(
+    map: GameMap,
+    px: number,
+    py: number,
+    facing: Facing,
+  ): { x: number; y: number }[] {
+    const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
+    const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
+    const lx = fdy, ly = -fdx, rx = -fdy, ry = fdx;
+    const tiles: { x: number; y: number }[] = [];
+    for (const d of [3, 4, 5]) {
+      for (const [ox, oy] of [[0, 0], [lx, ly], [rx, ry]] as const) {
+        tiles.push({ x: px + d * fdx + ox, y: py + d * fdy + oy });
       }
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < remaining.length; i++) {
-        const e = remaining[i];
-        const dx = e.x - c.x;
-        const dy = e.y - c.y;
-        const d = dx * dx + dy * dy;
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      slots.push({ x: c.x, y: c.y, enemyId: remaining[bestIdx].id });
-      remaining.splice(bestIdx, 1);
     }
-    return { slots, waiting: remaining.map((e) => e.id) };
+    return tiles.filter((c) => tileAt(map, c.x, c.y) !== 'wall');
+  }
+
+  /** Match enemies to front slots respecting which SIDE each enemy stands on
+   *  (relative to the party's facing), not just raw distance — so an enemy on
+   *  the right lands in the right slot. Optimal min-cost assignment (slots ≤ 3,
+   *  so brute force is trivial); leftovers become the waiting queue. */
+  function assignEnemiesToSlots(
+    candidates: { x: number; y: number; lateral: number }[],
+    enemies: Enemy[],
+    px: number,
+    py: number,
+    facing: Facing,
+  ): { slots: CombatSlot[]; waiting: string[] } {
+    const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
+    const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
+    const prx = -fdy, pry = fdx; // right-perp: + = right of facing, - = left
+    const lateralOf = (e: Enemy) => (e.x - px) * prx + (e.y - py) * pry;
+
+    const S = candidates.length;
+    const E = enemies.length;
+    const need = Math.min(S, E);
+    const cost = (ei: number, si: number) => {
+      const e = enemies[ei];
+      const c = candidates[si];
+      const dl = lateralOf(e) - c.lateral;      // side mismatch dominates…
+      const dx = e.x - c.x, dy = e.y - c.y;     // …distance breaks ties
+      return dl * dl * 100 + dx * dx + dy * dy;
+    };
+
+    let best: number[] | null = null;            // best[si] = enemy index | -1
+    let bestCost = Infinity;
+    const assign = new Array(S).fill(-1);
+    const usedE = new Array(E).fill(false);
+    const rec = (si: number, acc: number, placed: number) => {
+      if (acc >= bestCost) return;
+      if (si === S) {
+        if (placed === need && acc < bestCost) { bestCost = acc; best = assign.slice(); }
+        return;
+      }
+      // leave this slot empty (only matters when enemies < slots)…
+      assign[si] = -1;
+      rec(si + 1, acc, placed);
+      // …or place an unused enemy here.
+      for (let ei = 0; ei < E; ei++) {
+        if (usedE[ei]) continue;
+        usedE[ei] = true;
+        assign[si] = ei;
+        rec(si + 1, acc + cost(ei, si), placed + 1);
+        usedE[ei] = false;
+      }
+      assign[si] = -1;
+    };
+    rec(0, 0, 0);
+
+    const placement = best ?? new Array(S).fill(-1);
+    const slots: CombatSlot[] = candidates.map((c, si) => ({
+      x: c.x,
+      y: c.y,
+      enemyId: placement[si] >= 0 ? enemies[placement[si]].id : null,
+    }));
+    const used = new Set(placement.filter((ei) => ei >= 0));
+    const waiting = enemies.filter((_, i) => !used.has(i)).map((e) => e.id);
+    return { slots, waiting };
   }
 
   function checkSlotPromotion(now: number) {
@@ -1009,7 +1128,15 @@ export const useGame = create<GameState>((set, get) => {
         enemies: st.enemies.map((en) => {
           const m = moved.get(en.id);
           if (!m) return en;
-          return { ...en, x: m.x, y: m.y, promotedAt: now };
+          // Reinforcement steps forward from its staging tile into the freed
+          // slot — slide (it's already on-screen in the rank), no fade-pop.
+          return {
+            ...en,
+            x: m.x,
+            y: m.y,
+            promotedAt: null,
+            move: { fromX: en.x, fromY: en.y, t0: now, duration: 240 },
+          };
         }),
       }));
     }
@@ -1033,6 +1160,7 @@ export const useGame = create<GameState>((set, get) => {
     anim: null,
     visited: new Set(),
     combat: null,
+    pendingEngage: null,
     defending: new Set(),
     guarding: {},
     lastRestAt: null,
@@ -1269,6 +1397,7 @@ export const useGame = create<GameState>((set, get) => {
         anim: null,
         visited,
         combat: null,
+        pendingEngage: null,
         defending: new Set(),
         guarding: {},
         doorPropId: null,
@@ -1375,6 +1504,7 @@ export const useGame = create<GameState>((set, get) => {
         anim: null,
         visited,
         combat: null,
+        pendingEngage: null,
         defending: new Set(),
         guarding: {},
         lastRestAt: null,
@@ -1399,6 +1529,83 @@ export const useGame = create<GameState>((set, get) => {
       });
       get().startQuest('iron-heart');
       get().startQuest('hidden-cache');
+    },
+
+    enemyAggroStep: () => {
+      const s = get();
+      if (s.combat || s.pendingEngage || !s.map || !s.party) return;
+      const map = s.map;
+      const px = s.logical.x;
+      const py = s.logical.y;
+      const now = performance.now();
+
+      // 1. Engagement is checked from CURRENT positions — an enemy already in
+      //    range engages from where it stands and does NOT take a pursuit step
+      //    this same turn (that step's slide would be cut short by the
+      //    combat-entry slide, looking like it "teleports" mid-stride).
+      const inEngage = (e: Enemy) => {
+        if (e.hp <= 0) return false;
+        const dx = px - e.x;
+        const dy = py - e.y;
+        return dx * dx + dy * dy <= ENGAGE_RADIUS_SQ && hasLineOfSight(map, e.x, e.y, px, py);
+      };
+      const group = s.enemies.filter(inEngage);
+      if (group.length > 0) {
+        set({
+          enemies: s.enemies.map((e) =>
+            inEngage(e) && !e.aggro ? { ...e, aggro: true, aggroAt: now } : e),
+        });
+        const focus = group.reduce((b, e) =>
+          (px - e.x) ** 2 + (py - e.y) ** 2 < (px - b.x) ** 2 + (py - b.y) ** 2 ? e : b, group[0]);
+        // Defer the fight until the party's step animation finishes (tickAnim).
+        set({ pendingEngage: { ids: group.map((e) => e.id), focusX: focus.x, focusY: focus.y } });
+        return;
+      }
+
+      // 2. Nobody in range → aggro on sight + hunters step one tile toward the
+      //    party. (Pursuit only happens when NOT engaging, so a step always
+      //    finishes before any combat begins.)
+      const occupied = new Set<number>();
+      for (const e of s.enemies) if (e.hp > 0) occupied.add(e.y * map.width + e.x);
+
+      const next = s.enemies.map((e) => {
+        if (e.hp <= 0) return e;
+        const def = ENEMIES[e.type];
+        const dx = px - e.x;
+        const dy = py - e.y;
+        const d2 = dx * dx + dy * dy;
+        const sees = d2 <= def.vision * def.vision && hasLineOfSight(map, e.x, e.y, px, py);
+
+        let aggro = e.aggro;
+        let aggroAt = e.aggroAt;
+        if (sees && !aggro) { aggro = true; aggroAt = now; }        // spotted!
+        // Lose interest only if it has wandered well out of sight range.
+        if (!sees && aggro && d2 > (def.vision + 3) * (def.vision + 3)) { aggro = false; aggroAt = null; }
+
+        if (!aggro) return e.aggro === aggro ? e : { ...e, aggro, aggroAt };
+
+        // Cadence: only move every `moveEvery` turns (slow golem lumbers).
+        const tick = e.moveTick + 1;
+        if (tick < def.moveEvery) return { ...e, aggro, aggroAt, moveTick: tick };
+
+        occupied.delete(e.y * map.width + e.x);
+        const step = bfsStepToward(map, e.x, e.y, px, py, occupied);
+        if (!step) {
+          occupied.add(e.y * map.width + e.x); // stays put (adjacent or blocked)
+          return { ...e, aggro, aggroAt, moveTick: 0 };
+        }
+        occupied.add(step.y * map.width + step.x);
+        return {
+          ...e,
+          x: step.x,
+          y: step.y,
+          aggro,
+          aggroAt,
+          moveTick: 0,
+          move: { fromX: e.x, fromY: e.y, t0: now, duration: 320 },
+        };
+      });
+      set({ enemies: next });
     },
 
     /**
@@ -1493,7 +1700,14 @@ export const useGame = create<GameState>((set, get) => {
       set({
         map,
         party: restoredParty,
-        enemies: save.enemies,
+        // Back-compat: older saves predate the pursuit fields.
+        enemies: save.enemies.map((e) => ({
+          ...e,
+          aggro: e.aggro ?? false,
+          aggroAt: e.aggroAt ?? null,
+          moveTick: e.moveTick ?? 0,
+          move: e.move ?? null,
+        })),
         props: restoredProps,
         logical: save.logical,
         visual: {
@@ -1504,6 +1718,7 @@ export const useGame = create<GameState>((set, get) => {
         anim: null,
         visited: new Set(save.visited),
         combat: null,
+        pendingEngage: null,
         defending: new Set(),
         guarding: {},
         lastRestAt: null,
@@ -1583,6 +1798,12 @@ export const useGame = create<GameState>((set, get) => {
       const t = (now - anim.t0) / anim.duration;
       if (t >= 1) {
         set({ visual: { ...anim.to }, anim: null });
+        // Step finished — now spring any deferred ambush (player has arrived).
+        const pe = get().pendingEngage;
+        if (pe && !get().combat) {
+          set({ pendingEngage: null });
+          get().startCombat(pe.ids, pe.focusX, pe.focusY);
+        }
         return;
       }
       const eased = 1 - Math.pow(1 - t, 3);
@@ -1617,16 +1838,46 @@ export const useGame = create<GameState>((set, get) => {
 
       // Compute slot tiles in front of the party (skip walls).
       const candidates = computeSlotCandidates(map, logical.x, logical.y, facing);
-      const { slots, waiting } = assignEnemiesToSlots(candidates, inFight);
+      const { slots, waiting } = assignEnemiesToSlots(candidates, inFight, logical.x, logical.y, facing);
 
-      // Mutate enemy positions to their assigned slots.
-      const slotMap = new Map<string, { x: number; y: number }>();
+      // Front slots (active) + back staging tiles (reinforcements, visible).
+      const formation = new Map<string, { x: number; y: number }>();
       for (const slot of slots) {
-        if (slot.enemyId) slotMap.set(slot.enemyId, { x: slot.x, y: slot.y });
+        if (slot.enemyId) formation.set(slot.enemyId, { x: slot.x, y: slot.y });
       }
+      const staging = computeStagingTiles(map, logical.x, logical.y, facing);
+      waiting.forEach((id, i) => {
+        // Park each waiter on a staging tile; if we ran out, stack on the last
+        // one (a clump behind the line — still slides forward on promotion).
+        const t = staging.length > 0
+          ? staging[Math.min(i, staging.length - 1)]
+          : { x: logical.x + 2 * (facing === 1 ? 1 : facing === 3 ? -1 : 0),
+              y: logical.y + 2 * (facing === 2 ? 1 : facing === 0 ? -1 : 0) };
+        formation.set(id, t);
+      });
+      // Slide EVERY engaged enemy from where it stood into its formation tile
+      // (front or back rank) — no snap, no fade-in from nowhere.
+      const combatNow = performance.now();
       const nextEnemies = enemies.map((e) => {
-        const pos = slotMap.get(e.id);
-        return pos ? { ...e, x: pos.x, y: pos.y } : e;
+        const pos = formation.get(e.id);
+        if (!pos) return e;
+        // Start the formation slide from where the enemy VISUALLY is right now
+        // (continuing any in-flight pursuit slide) — never from a tile it
+        // hasn't visibly reached, which would look like a jump.
+        let fromX = e.x;
+        let fromY = e.y;
+        if (e.move) {
+          const mt = Math.min(1, (combatNow - e.move.t0) / e.move.duration);
+          fromX = e.move.fromX + (e.x - e.move.fromX) * mt;
+          fromY = e.move.fromY + (e.y - e.move.fromY) * mt;
+        }
+        return {
+          ...e,
+          x: pos.x,
+          y: pos.y,
+          promotedAt: null,
+          move: { fromX, fromY, t0: combatNow, duration: 300 },
+        };
       });
 
       const turnOrder = buildTurnOrder(party, inFight);
@@ -1640,6 +1891,7 @@ export const useGame = create<GameState>((set, get) => {
 
       set({
         scene: 'combat',
+        pendingEngage: null,
         logical: { ...logical, facing },
         enemies: nextEnemies,
         anim: {
@@ -1674,6 +1926,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         scene: 'dungeon',
         combat: null,
+        pendingEngage: null,
         defending: new Set(),
         guarding: {},
         hoveredEnemyId: null,
@@ -1690,6 +1943,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         scene: 'start',
         combat: null,
+        pendingEngage: null,
         defending: new Set(),
         guarding: {},
         overlay: null,

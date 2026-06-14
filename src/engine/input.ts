@@ -2,7 +2,7 @@ import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 
-const ENGAGE_RADIUS_SQ = 9; // 3 tiles
+const ENGAGE_RADIUS_SQ = 16; // ~4 tiles (kept in sync with state.ts)
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;
@@ -81,6 +81,9 @@ export function initInput(): () => void {
     if (state.overlay) return;
     if (state.doorPropId) return;
     if (state.combat) return;
+    // A fight is queued and about to fire (after the current step) — freeze
+    // input so the player can't slip another move in before it starts.
+    if (state.pendingEngage) return;
 
     if (state.anim) {
       const elapsed = performance.now() - state.anim.t0;
@@ -184,30 +187,6 @@ function tryEngage(triggerX: number, triggerY: number, focusX: number, focusY: n
   return true;
 }
 
-function findAdjacentEnemy(nx: number, ny: number) {
-  const game = useGame.getState();
-  if (!game.map) return null;
-  const map = game.map;
-  // Chebyshev radius 1: 4 cardinal + 4 diagonal neighbors. Sort by squared
-  // distance so we engage the geometrically closest first.
-  const candidates = game.enemies
-    .filter((e) => {
-      if (e.hp <= 0) return false;
-      const dx = Math.abs(e.x - nx);
-      const dy = Math.abs(e.y - ny);
-      return dx <= 1 && dy <= 1;
-    })
-    .map((e) => ({
-      e,
-      d2: (e.x - nx) ** 2 + (e.y - ny) ** 2,
-    }))
-    .sort((a, b) => a.d2 - b.d2);
-  for (const { e } of candidates) {
-    if (hasLineOfSight(map, nx, ny, e.x, e.y)) return e;
-  }
-  return null;
-}
-
 function tryMove(nx: number, ny: number) {
   const game = useGame.getState();
   if (!game.map) return;
@@ -238,10 +217,9 @@ function tryMove(nx: number, ny: number) {
   game.setLogical({ ...game.logical, x: nx, y: ny });
   game.startAnim(nx + 0.5, ny + 0.5, game.visual.angle, STEP_DURATION_MS);
 
-  // Chests and campfires are click-to-interact (handled by ChestOverlay),
-  // not triggered by movement.
-  const adj = findAdjacentEnemy(nx, ny);
-  if (adj) {
-    tryEngage(nx, ny, adj.x, adj.y);
-  }
+  // The world takes its turn: enemies that can see the party aggro and step
+  // toward it. Engagement (incl. walking up to a non-aggro enemy) is QUEUED as
+  // pendingEngage and fired once this step's animation finishes — so the party
+  // visibly arrives before the fight starts.
+  useGame.getState().enemyAggroStep();
 }

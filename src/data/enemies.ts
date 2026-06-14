@@ -21,6 +21,12 @@ export interface EnemyDef {
    *  without making it harder for heroes to hit IT (DEX governs both sides;
    *  accuracy only adds to the attack roll). */
   accuracy: number;
+  /** Sight radius (tiles). Within this + line-of-sight the enemy aggros and
+   *  starts hunting the party. */
+  vision: number;
+  /** Steps the enemy waits between moves (1 = every party step, 2 = every
+   *  other → a slow, lumbering golem). */
+  moveEvery: number;
   goldDrop: [number, number];
   xpReward: number;
   lootTable?: LootEntry[];
@@ -36,6 +42,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     defense: 2,
     dex: 8,
     accuracy: 4,
+    vision: 5,
+    moveEvery: 1,
     goldDrop: [4, 10],
     xpReward: 11,
     lootTable: [
@@ -61,6 +69,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     defense: 7,
     dex: 8,
     accuracy: 5,
+    vision: 6,
+    moveEvery: 2,
     goldDrop: [40, 80],
     xpReward: 90,
     lootTable: [

@@ -46,10 +46,23 @@ export function Viewport() {
 
     let raf = 0;
     let lastShakeWasZero = true;
+    // During combat, props CLOSE to the party (where an enemy could slide onto
+    // their tile) fade out so there's no overlap; distant props stay visible
+    // for scenery. `combatFade` ramps 0→1 fast on engage (~120ms, before the
+    // enemy's ~300ms slide-in) and eases back on exit (~300ms).
+    let combatFade = 0;
+    let lastPropNow = 0;
     const renderLoop = () => {
       const now = performance.now();
       const fullState = useGame.getState();
-      const { map, visual, enemies, combat, props, hoveredEnemyId, hoveredPropId } = fullState;
+      const { map, visual, logical, enemies, combat, props, hoveredEnemyId, hoveredPropId } = fullState;
+
+      const dt = lastPropNow ? Math.min(64, now - lastPropNow) : 16;
+      lastPropNow = now;
+      const fadeTarget = combat ? 1 : 0;
+      combatFade = fadeTarget > combatFade
+        ? Math.min(fadeTarget, combatFade + dt / 120)
+        : Math.max(fadeTarget, combatFade - dt / 300);
 
       // Shake offset from active vfx
       let shakeX = 0;
@@ -87,10 +100,10 @@ export function Viewport() {
           if (e.hp <= 0 && e.diedAt != null && now - e.diedAt > DEATH_HOLD_MS) {
             continue;
           }
-          if (combat) {
-            const inSlot = combat.frontSlots.some((s) => s.enemyId === e.id);
-            if (!inSlot) continue;
-          }
+          // In combat we still draw EVERY living enemy, not just the fight's
+          // group: the engaged ones sit in formation, while pack-mates that
+          // were too far to be pulled in stay visible where they stand — kept
+          // on-screen for scale/epic and world consistency (no popping out).
           const spriteState = e.hp <= 0 ? 'hit' : e.state;
           const url = ENEMIES[e.type].spritePaths[spriteState];
           let alpha = 1;
@@ -107,18 +120,35 @@ export function Viewport() {
               alpha = Math.max(0, Math.min(1, elapsed / PROMOTE_FADE_MS));
             }
           }
+          // Slide the billboard between tiles (no walk frames needed —
+          // discrete grid step + position lerp). Used both for overworld
+          // pursuit and for sliding into the combat formation on engage.
+          let rx = e.x;
+          let ry = e.y;
+          if (e.move) {
+            const t = Math.min(1, (now - e.move.t0) / e.move.duration);
+            rx = e.move.fromX + (e.x - e.move.fromX) * t;
+            ry = e.move.fromY + (e.y - e.move.fromY) * t;
+          }
           sprites.push({
-            x: e.x,
-            y: e.y,
+            x: rx,
+            y: ry,
             image: getImage(url),
             feetFrac: getMeta(url).feetFrac,
             alpha,
             highlight: combat != null && e.hp > 0 && e.id === hoveredEnemyId,
           });
         }
+        // Props within this squared radius of the party can be overlapped by
+        // an enemy in the formation, so they fade in combat. Covers the front
+        // slots + staging ranks (depth ≤ ~5); farther props stay for scenery.
+        const PROP_FADE_NEAR_SQ = 28;
         for (const p of props) {
           // Doors render as wall-mounted tile texture, not floor billboards.
           if (p.type === 'door') continue;
+          const near = (p.x - logical.x) ** 2 + (p.y - logical.y) ** 2 <= PROP_FADE_NEAR_SQ;
+          const alpha = near ? 1 - combatFade : 1;
+          if (alpha < 0.02) continue; // fully faded out during combat
           const def = PROPS[p.type];
           const url = p.opened && def.spritePathOpen ? def.spritePathOpen : def.spritePath;
           sprites.push({
@@ -126,6 +156,7 @@ export function Viewport() {
             y: p.y,
             image: getImage(url),
             feetFrac: getMeta(url).feetFrac,
+            alpha,
             highlight: !combat && p.id === hoveredPropId,
           });
         }

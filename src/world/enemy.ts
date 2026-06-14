@@ -15,6 +15,14 @@ export interface Enemy {
   state: EnemyState;
   diedAt: number | null;
   promotedAt: number | null;
+  /** True once the enemy has spotted the party and started hunting. */
+  aggro: boolean;
+  /** When aggro flipped on (for the brief "!" alert tell). */
+  aggroAt: number | null;
+  /** Enemy-turns counted toward its next move (cadence via moveEvery). */
+  moveTick: number;
+  /** Active slide tween between tiles (origin + start time), for rendering. */
+  move: { fromX: number; fromY: number; t0: number; duration: number } | null;
 }
 
 export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
@@ -33,5 +41,9 @@ export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
     state: 'idle',
     diedAt: null,
     promotedAt: null,
+    aggro: false,
+    aggroAt: null,
+    moveTick: 0,
+    move: null,
   };
 }
