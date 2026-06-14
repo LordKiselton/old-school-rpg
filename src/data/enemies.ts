@@ -16,6 +16,11 @@ export interface EnemyDef {
   attack: number;
   defense: number;
   dex: number;
+  /** Flat to-hit bonus, on top of DEX. Lets a slow, low-DEX bruiser still
+   *  land blows reliably (so enemies feel threatening, not stormtrooper-y)
+   *  without making it harder for heroes to hit IT (DEX governs both sides;
+   *  accuracy only adds to the attack roll). */
+  accuracy: number;
   goldDrop: [number, number];
   xpReward: number;
   lootTable?: LootEntry[];
@@ -26,12 +31,13 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   skeleton: {
     type: 'skeleton',
     name: 'Скелет',
-    hpMax: 14,
-    attack: 6,
+    hpMax: 20,
+    attack: 9,
     defense: 2,
     dex: 8,
-    goldDrop: [4, 11],
-    xpReward: 12,
+    accuracy: 4,
+    goldDrop: [4, 10],
+    xpReward: 11,
     lootTable: [
       { itemId: 'rations', count: 1, chance: 0.4 },
       { itemId: 'potion-health', count: 1, chance: 0.25 },
@@ -50,10 +56,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   golem: {
     type: 'golem',
     name: 'Железный Голем',
-    hpMax: 80,
-    attack: 12,
+    hpMax: 135,
+    attack: 18,
     defense: 7,
-    dex: 7,
+    dex: 8,
+    accuracy: 5,
     goldDrop: [40, 80],
     xpReward: 90,
     lootTable: [

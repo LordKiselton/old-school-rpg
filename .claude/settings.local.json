@@ -25,7 +25,11 @@
       "Bash(cd /c/old-school-rpg)",
       "Bash(find \"C:/old-school-rpg\" -maxdepth 2 -iname \"*.md\" -not -path \"*/node_modules/*\")",
       "Bash(ls \"C:/old-school-rpg/docs\")",
-      "Bash(grep -nE \"^#{1,3} |^## Phase|Phase [A-J]\" BACKLOG.md)"
+      "Bash(grep -nE \"^#{1,3} |^## Phase|Phase [A-J]\" BACKLOG.md)",
+      "Bash(\"/c/Program Files/nodejs/npm.cmd\" run sim)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" sim/.out/balance.mjs)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" node_modules/esbuild/bin/esbuild sim/balance.ts --bundle --platform=node --format=esm --outfile=sim/.out/balance.mjs)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" node_modules/typescript/bin/tsc --noEmit)"
     ]
   }
 }

@@ -531,6 +531,14 @@ export const useGame = create<GameState>((set, get) => {
       advanceTurn();
       return;
     }
+    // Only front-slot (visible, targetable) enemies act. Reinforcements wait
+    // in the queue and attack only once they step into a slot — the player
+    // never takes hits from an enemy they can't see/target.
+    const slotted = s.combat.frontSlots.some((sl) => sl.enemyId === enemy.id);
+    if (!slotted) {
+      advanceTurn();
+      return;
+    }
     const target = pickEnemyTarget(s.party);
     if (!target) {
       advanceTurn();

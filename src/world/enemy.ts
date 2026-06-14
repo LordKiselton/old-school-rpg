@@ -11,6 +11,7 @@ export interface Enemy {
   attack: number;
   defense: number;
   dex: number;
+  accuracy: number;
   state: EnemyState;
   diedAt: number | null;
   promotedAt: number | null;
@@ -28,6 +29,7 @@ export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
     attack: def.attack,
     defense: def.defense,
     dex: def.dex,
+    accuracy: def.accuracy,
     state: 'idle',
     diedAt: null,
     promotedAt: null,

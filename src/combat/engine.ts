@@ -11,6 +11,12 @@ export function getDex(c: Character | Enemy): number {
   return 'attributes' in c ? c.attributes.dex : c.dex;
 }
 
+/** Flat to-hit bonus beyond DEX. Heroes rely on DEX alone; enemies add their
+ *  `accuracy` so a slow bruiser still lands blows without dodging better. */
+export function getAccuracy(c: Character | Enemy): number {
+  return 'attributes' in c ? 0 : c.accuracy;
+}
+
 export function getAttack(c: Character | Enemy): number {
   if ('attributes' in c) {
     return effectiveStats(c).attack;
@@ -53,8 +59,12 @@ export function rollAttack(
   targetDefending: boolean,
   opts: AttackOpts = {},
 ): AttackOutcome {
-  const hitRoll = rollD(20) + getDex(attacker);
-  const dodge = 10 + getDex(target);
+  // Hit = d20 + atkDEX vs (HIT_BASE + tgtDEX). Lower base → fewer whiffs
+  // (equal-DEX hit ≈ (20-HIT_BASE)/20). Tuned to keep the game from feeling
+  // miss-spammy while DEX still matters.
+  const HIT_BASE = 7;
+  const hitRoll = rollD(20) + getDex(attacker) + getAccuracy(attacker);
+  const dodge = HIT_BASE + getDex(target);
   if (hitRoll <= dodge) {
     return { miss: true, damage: 0, crit: false, d4: 0 };
   }

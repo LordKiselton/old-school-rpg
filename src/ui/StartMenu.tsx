@@ -1,6 +1,8 @@
 import { loadSave } from '../engine/save';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
+import { buildReferenceParty } from '../data/reference-party';
+import { STARTER_PARTY_ITEMS } from '../party/character';
 import { MenuBackdrop } from './MenuBackdrop';
 
 function formatSavedAt(ts: number): string {
@@ -16,6 +18,16 @@ export function StartMenu() {
     // Rebuild the map fresh so the latest layout is always used.
     const ok = useGame.getState().loadFromSave(buildMap('m1-dungeon'));
     if (ok) useGame.getState().setScene('dungeon');
+  };
+
+  const onRecommended = () => {
+    // Mirror CharacterCreation.confirm, but with the fixed reference roster —
+    // straight into the dungeon, no creation flow.
+    const game = useGame.getState();
+    game.init(buildMap('m1-dungeon'));
+    game.setParty(buildReferenceParty());
+    game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
+    game.setScene('dungeon');
   };
 
   const onNewGame = () => {
@@ -39,8 +51,12 @@ export function StartMenu() {
             <span className="start-meta">сейв от {formatSavedAt(save.savedAt)}</span>
           </button>
         )}
+        <button className="confirm" onClick={onRecommended}>
+          Рекомендованная партия
+          <span className="start-meta">4 класса · готовый баланс · быстрый старт</span>
+        </button>
         <button className="confirm" onClick={onNewGame}>
-          Новая игра
+          Создать свою партию
         </button>
         <button className="confirm test-room-btn" onClick={onTestRoom}>
           Тестовая комната
