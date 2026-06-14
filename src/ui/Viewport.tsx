@@ -141,8 +141,8 @@ export function Viewport() {
             const elapsed = now - v.t0;
             if (elapsed < 0 || elapsed >= VFX_WORLD_FLASH_DURATION) continue;
             const fade = 1 - elapsed / VFX_WORLD_FLASH_DURATION;
-            // Strong initial flash with ease-out
-            const intensity = fade * fade * 2.2;
+            // Ease-out, scaled by the flash's own strength (melee << spell).
+            const intensity = fade * fade * 1.9 * (v.strength ?? 1);
             lights.push({
               x: v.x, y: v.y, radius: v.radius,
               r: v.r, g: v.g, b: v.b,

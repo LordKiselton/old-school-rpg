@@ -27,7 +27,7 @@ import {
   heroPortraitPos,
   getSpellProjectileMs,
 } from '../data/spell-vfx';
-import { fireMeleeVfxForClass } from '../data/melee-vfx';
+import { fireMeleeVfxForClass, meleeFlashColor } from '../data/melee-vfx';
 import type {
   CombatLogEntry,
   CombatSlot,
@@ -193,6 +193,8 @@ interface GameState {
   guarding: Record<string, string>;
   performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
+  /** Use a consumable outside combat (heal HP/mana). Returns false if wasted. */
+  useConsumable: (itemId: ItemId, heroId: string) => boolean;
   tickCombat: (now: number) => void;
 }
 
@@ -569,6 +571,7 @@ export const useGame = create<GameState>((set, get) => {
     spellId: SpellId,
     targets: { kind: 'hero' | 'enemy'; id: string }[],
     frontSlots: { x: number; y: number; enemyId: string | null }[],
+    casterId?: string,
   ) {
     const enemyPositions = targets
       .filter((t) => t.kind === 'enemy')
@@ -580,12 +583,18 @@ export const useGame = create<GameState>((set, get) => {
       .filter((t) => t.kind === 'hero')
       .map((t) => heroPortraitPos(t.id));
 
+    // Projectiles launch from beneath the caster's portrait (so the trail
+    // rises out from under the party HUD instead of flying over it).
+    const origin = casterId
+      ? { x: heroPortraitPos(casterId).x, y: window.innerHeight - 18 }
+      : undefined;
+
     switch (spellId) {
       case 'magic-arrow':
-        for (const pos of enemyPositions) fireMagicArrowVfx(pos);
+        for (const pos of enemyPositions) fireMagicArrowVfx(pos, origin);
         break;
       case 'fireball':
-        if (enemyPositions.length > 0) fireFireballVfx(enemyPositions);
+        if (enemyPositions.length > 0) fireFireballVfx(enemyPositions, origin);
         break;
       case 'lightning':
         for (const pos of enemyPositions) fireLightningVfx(pos);
@@ -676,6 +685,7 @@ export const useGame = create<GameState>((set, get) => {
             y: hitEnemy.y + 0.5,
             r: col.r, g: col.g, b: col.b,
             radius: col.radius,
+            strength: 1.3,
             t0: now,
           });
         }
@@ -805,6 +815,21 @@ export const useGame = create<GameState>((set, get) => {
         if (p.actor.kind === 'hero' && 'attributes' in actor) {
           const slotIdx = s.combat.frontSlots.findIndex((sl) => sl.enemyId === p.target!.id);
           fireMeleeVfxForClass(actor.classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
+          // Caster melees emit a faint light flash (echo of their spells).
+          const flash = meleeFlashColor(actor.classId);
+          const tEnemy = get().enemies.find((e) => e.id === p.target!.id);
+          if (flash && tEnemy) {
+            pushVfx({
+              kind: 'world-flash',
+              id: vfxId(),
+              x: tEnemy.x + 0.5,
+              y: tEnemy.y + 0.5,
+              r: flash.r, g: flash.g, b: flash.b,
+              radius: flash.radius,
+              strength: 0.45,
+              t0: now,
+            });
+          }
         }
       } else if (targetIsHero) {
         damageHero(heroTargetId, outcome.damage, 'physical', outcome.crit);
@@ -1793,7 +1818,7 @@ export const useGame = create<GameState>((set, get) => {
         : target
           ? [target]
           : [];
-      fireSpellParticles(spellId, refsForVfx, s.combat.frontSlots);
+      fireSpellParticles(spellId, refsForVfx, s.combat.frontSlots, hero.id);
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
@@ -1809,6 +1834,33 @@ export const useGame = create<GameState>((set, get) => {
         resolved: false,
       };
       set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+    },
+
+    useConsumable: (itemId, heroId) => {
+      const s = get();
+      if (!s.party || s.combat) return false; // combat goes through performHeroItem
+      const stack = s.inventory.find((st) => st.itemId === itemId);
+      if (!stack || stack.count < 1) return false;
+      const def = ITEMS[itemId];
+      if (!def.consumeEffect) return false;
+      const target = s.party.find((c) => c.id === heroId);
+      if (!target || target.status === 'dead') return false;
+      const { kind, amount } = def.consumeEffect;
+      // Don't let the player waste a charge on a full bar.
+      if (kind === 'heal-hp' && target.hp >= target.hpMax) return false;
+      if (kind === 'heal-mana' && (target.manaMax === 0 || target.mana >= target.manaMax)) return false;
+      set((cur) => ({
+        inventory: cur.inventory
+          .map((st) => (st.itemId === itemId ? { ...st, count: st.count - 1 } : st))
+          .filter((st) => st.count > 0),
+        party: cur.party!.map((c) => {
+          if (c.id !== heroId) return c;
+          return kind === 'heal-hp'
+            ? { ...c, hp: Math.min(c.hpMax, c.hp + amount) }
+            : { ...c, mana: Math.min(c.manaMax, c.mana + amount) };
+        }),
+      }));
+      return true;
     },
 
     performHeroItem: (itemId, targetHeroId) => {

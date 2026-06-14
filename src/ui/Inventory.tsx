@@ -13,6 +13,12 @@ import {
 } from '../party/character';
 import { OverlayTabs } from './OverlayTabs';
 import { ItemIcon } from './ItemIcon';
+import { FrameFx, type FxRect } from './FrameFx';
+
+const EQUIP_COLORS = ['#ffd76b', '#fff0b8', '#fff', '#c0c0c0'];
+const HEAL_HP_COLORS = ['#5fb56a', '#82c882', '#b8e8a0', '#fff'];
+const HEAL_MANA_COLORS = ['#5a8db5', '#a8d8ff', '#6a92c8', '#fff'];
+let _fxId = 1;
 
 const TYPE_LABEL: Record<string, string> = {
   weapon: 'Оружие',
@@ -107,6 +113,7 @@ export function Inventory() {
   const setOverlay = useGame((s) => s.setOverlay);
   const equipItem = useGame((s) => s.equipItem);
   const unequipSlot = useGame((s) => s.unequipSlot);
+  const useConsumable = useGame((s) => s.useConsumable);
   const seenItems = useGame((s) => s.seenItems);
   const markItemSeen = useGame((s) => s.markItemSeen);
   const scene = useGame((s) => s.scene);
@@ -119,6 +126,17 @@ export function Inventory() {
   const [mouse, setMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [tab, setTab] = useState<BagTab>('all');
   const [sort, setSort] = useState<'smart' | 'new'>('smart');
+  const [confirmItemId, setConfirmItemId] = useState<ItemId | null>(null);
+  const [fx, setFx] = useState<{ id: number; rect: FxRect; colors: string[] }[]>([]);
+
+  const spawnFx = (sel: string, colors: string[]) => {
+    const el = document.querySelector(sel) as HTMLElement | null;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const id = _fxId++;
+    setFx((f) => [...f, { id, rect: { left: r.left, top: r.top, width: r.width, height: r.height }, colors }]);
+    setTimeout(() => setFx((f) => f.filter((x) => x.id !== id)), 1450);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -148,10 +166,27 @@ export function Inventory() {
   // ── Equip / unequip actions ────────────────────────────────────────────
   const onBagClick = (itemId: ItemId) => {
     if (inCombat) return;
+    const def = ITEMS[itemId];
     if (canEquip(activeHero, itemId)) {
-      equipItem(activeHero.id, itemId);
-      setHoverId(null);
+      // Find where it will land, equip, then burst particles from that slot.
+      const slot = slotHolding(placeEquip(activeHero.equipment, itemId).equipment, itemId);
+      if (equipItem(activeHero.id, itemId)) {
+        setHoverId(null);
+        if (slot) spawnFx(`.equip-slot[data-slot="${slot}"]`, EQUIP_COLORS);
+      }
+    } else if (def.consumeEffect) {
+      setConfirmItemId(itemId);
     }
+  };
+
+  const onConfirmUse = (heroId: string) => {
+    if (!confirmItemId) return;
+    const def = ITEMS[confirmItemId];
+    if (useConsumable(confirmItemId, heroId) && def.consumeEffect) {
+      const colors = def.consumeEffect.kind === 'heal-mana' ? HEAL_MANA_COLORS : HEAL_HP_COLORS;
+      spawnFx(`.hero-strip [data-hero-id="${heroId}"]`, colors);
+    }
+    setConfirmItemId(null);
   };
   const onSlotClick = (slot: EquipSlot) => {
     if (inCombat) return;
@@ -209,6 +244,7 @@ export function Inventory() {
           {party.map((c, i) => (
             <button
               key={c.id}
+              data-hero-id={c.id}
               className={`hero-tab status-${c.status}${i === activeHeroIdx ? ' on' : ''}`}
               onClick={() => setActiveHeroIdx(i)}
             >
@@ -232,6 +268,7 @@ export function Inventory() {
                 return (
                   <button
                     key={slot}
+                    data-slot={slot}
                     className={`equip-slot${def ? ' filled' : ' empty'}${blockedByTwoHander ? ' blocked' : ''}`}
                     onClick={() => onSlotClick(slot)}
                     onContextMenu={(e) => { e.preventDefault(); onSlotClick(slot); }}
@@ -362,7 +399,7 @@ export function Inventory() {
             <div className="bag-hint">
               {inCombat
                 ? 'В бою — только просмотр.'
-                : 'Клик по предмету — надеть · клик по слоту — снять'}
+                : 'Клик: надеть / выпить (расходник) · клик по слоту — снять'}
             </div>
           </div>
         </div>
@@ -445,6 +482,43 @@ export function Inventory() {
           </div>
         )}
       </div>
+
+      {/* Use-consumable confirmation: pick the hero to use it on. */}
+      {confirmItemId && (() => {
+        const def = ITEMS[confirmItemId];
+        const eff = def.consumeEffect;
+        const effText = eff?.kind === 'heal-mana'
+          ? `+${eff.amount} маны`
+          : eff ? `+${eff.amount} HP` : '';
+        return (
+          <div className="overlay-root inv-confirm-root" onClick={() => setConfirmItemId(null)}>
+            <div className="inv-confirm" onClick={(e) => e.stopPropagation()}>
+              <div className="inv-confirm-head">
+                <ItemIcon item={def} size={34} />
+                <div>
+                  <div className="tt-name">{def.name}</div>
+                  <div className="tt-type">{effText} · кому?</div>
+                </div>
+              </div>
+              <div className="cast-target-list">
+                {party.filter((c) => c.status !== 'dead').map((c) => (
+                  <button key={c.id} className="cast-target-row ally" onClick={() => onConfirmUse(c.id)}>
+                    <span>{c.name}</span>
+                    <span className="target-hp">
+                      {eff?.kind === 'heal-mana' ? `${c.mana}/${c.manaMax}` : `${c.hp}/${c.hpMax}`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <button className="cast-back-btn" onClick={() => setConfirmItemId(null)}>← Отмена</button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {fx.map((f) => (
+        <FrameFx key={f.id} rect={f.rect} colors={f.colors} />
+      ))}
     </div>
   );
 }

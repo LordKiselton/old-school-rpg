@@ -74,7 +74,7 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 50;
+  z-index: 80;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -524,10 +524,23 @@ body {
 
 .equip-doll {
   display: grid;
-  grid-template-rows: repeat(4, 1fr);
+  /* Fixed row height so slots never resize as their content changes. */
+  grid-template-rows: repeat(4, 58px);
   gap: 6px;
   margin-bottom: 12px;
 }
+.equip-doll .equip-slot {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.equip-doll .equip-slot-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.equip-doll .equip-slot-content { min-width: 0; }
 
 .stat-strip {
   display: flex;
@@ -601,6 +614,40 @@ body {
 }
 .bag-sort-btn:hover { color: #c8b88a; }
 .bag-sort-btn.on { border-color: var(--accent-gold); color: var(--accent-gold-bright); }
+
+.inv-confirm {
+  background: #0d0d0d;
+  border: 2px solid #ffd76b;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.8);
+  width: min(360px, 90vw);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inv-confirm-head { display: flex; gap: 10px; align-items: center; }
+
+/* Contained particle rain inside a frame (item slot / hero card). */
+.frame-fx {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 88;
+}
+.frame-fx-dot {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  animation-name: frame-fall;
+  animation-timing-function: ease-in; /* gravity: gentle start, accelerating fall */
+  animation-fill-mode: forwards;
+}
+@keyframes frame-fall {
+  0%   { top: -8%;  opacity: 0; transform: scale(0.3); }
+  18%  { opacity: 1; transform: scale(1); }
+  70%  { opacity: 0.9; }
+  100% { top: 104%; opacity: 0; transform: scale(0.85); }
+}
 
 /* ─── Journal ────────────────────────────────────────────────────────────── */
 .journal-body {
@@ -1312,10 +1359,20 @@ body {
    One shape & animation for every world event (loot, rest, level-up). The
    variant supplies a distinct accent colour + icon so the kind of event
    reads instantly. */
-.toast {
-  position: absolute;
+/* Toast queue: a fixed stack, newest at the bottom, older pushed up. */
+.toast-host {
+  position: fixed;
   left: 50%;
+  top: 8%;
   transform: translateX(-50%);
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1328,10 +1385,8 @@ body {
   letter-spacing: 0.5px;
   color: var(--parchment);
   white-space: nowrap;
-  z-index: 55;
-  pointer-events: none;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.7);
-  animation: toast-fade 4500ms ease-out forwards;
+  animation: toast-life 4500ms ease-out forwards;
   opacity: 0;
 }
 .toast-icon {
@@ -1341,21 +1396,20 @@ body {
 }
 .toast-text { font-size: 17px; }
 
-.toast--quest      { --toast-accent: #6db0ff; top: 33%; }
-.toast--quest-fail { --toast-accent: #c8443a; top: 33%; }
-.toast--loot    { --toast-accent: #d4af37; top: 26%; }
-.toast--rest    { --toast-accent: #e8954a; top: 26%; }
+.toast--quest      { --toast-accent: #6db0ff; }
+.toast--quest-fail { --toast-accent: #c8443a; }
+.toast--loot    { --toast-accent: #d4af37; }
+.toast--rest    { --toast-accent: #e8954a; }
 .toast--levelup {
   --toast-accent: #c98cff;
-  top: 17%;
   font-family: var(--font-display);
   color: var(--accent-gold-bright);
 }
 
-@keyframes toast-fade {
-  0%       { opacity: 0; transform: translate(-50%, 8px); }
-  8%, 88%  { opacity: 1; transform: translate(-50%, 0); }
-  100%     { opacity: 0; transform: translate(-50%, -6px); }
+@keyframes toast-life {
+  0%       { opacity: 0; transform: translateY(10px); }
+  6%, 88%  { opacity: 1; transform: translateY(0); }
+  100%     { opacity: 0; transform: translateY(-6px); }
 }
 
 /* === Character Sheet (C overlay) === */
@@ -1777,6 +1831,9 @@ body {
   border: 2px solid #ffd76b;
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.8);
   width: min(620px, 92vw);
+  /* Fixed footprint so every interaction window (door / chest / campfire)
+     is the same size regardless of how many options it offers. */
+  min-height: 300px;
   max-height: 92vh;
   overflow: hidden;
 }
@@ -1825,12 +1882,14 @@ body {
 
 .door-prompt-buttons {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: auto;
 }
 
 .door-btn {
-  flex: 1;
+  flex: 0 0 auto;
+  width: 100%;
   background: #1d1c14;
   color: #ddd;
   border: 1px solid #4a4636;
@@ -1859,7 +1918,7 @@ body {
 }
 
 .door-prompt-hint {
-  margin-top: auto;
+  margin-top: 6px;
   color: #555;
   font-size: 13px;
   letter-spacing: 2px;
@@ -1868,7 +1927,6 @@ body {
 }
 
 /* Chest interaction extras */
-.door-prompt-buttons { flex-wrap: wrap; }
 .door-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .door-btn.risky { border-color: #8a3a32; color: #d8554a; }
 .door-btn.risky:hover { background: #2a1614; color: #ff7a6a; border-color: #d8554a; }
@@ -2800,7 +2858,7 @@ body {
   border: 2px solid #ffd76b;
   padding: 22px 28px;
   text-align: center;
-  z-index: 60;
+  z-index: 90;
   min-width: 280px;
   box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.7);
 }

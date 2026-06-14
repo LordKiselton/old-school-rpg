@@ -62,6 +62,25 @@ const GLYPH_BY_TYPE: Record<ItemType, string> = {
   misc: '?',
 };
 
+/** Icon tile for non-item resources (gold, XP) — same look as ItemIcon so
+ *  reward lists read consistently. */
+export function MiscIcon({
+  color,
+  glyph,
+  size = 24,
+}: {
+  color: string;
+  glyph: string;
+  size?: number;
+}) {
+  const fontSize = Math.max(12, Math.floor(size * 0.62));
+  return (
+    <div className="item-icon" style={{ width: size, height: size, background: color, fontSize }}>
+      <span className="item-icon-glyph">{glyph}</span>
+    </div>
+  );
+}
+
 export function ItemIcon({
   item,
   size = 32,

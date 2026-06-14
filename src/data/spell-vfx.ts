@@ -85,7 +85,7 @@ export function getSpellProjectileMs(spellId: string): number {
 
 const MAGIC_ARROW_COLORS = ['#c97df0', '#9b6dd1', '#e0a8ff', '#fff'];
 
-export function fireMagicArrowVfx(target: Vec2): void {
+export function fireMagicArrowVfx(target: Vec2, origin?: Vec2): void {
   const doImpact = (impactPos: Vec2) => {
     // Direction the projectile was travelling in screen space
     const origin = casterOrigin();
@@ -144,7 +144,7 @@ export function fireMagicArrowVfx(target: Vec2): void {
     particles.emit(burst);
   };
 
-  projectilePerspective(casterOrigin(), target, 360, MAGIC_ARROW_COLORS, 14, doImpact);
+  projectilePerspective(origin ?? casterOrigin(), target, 360, MAGIC_ARROW_COLORS, 14, doImpact);
 }
 
 // ── Fireball ─────────────────────────────────────────────────────────────────
@@ -219,14 +219,14 @@ function fireballImpact(screenTargets: Vec2[], centroid: Vec2): void {
   }, 140);
 }
 
-export function fireFireballVfx(targets: Vec2[]): void {
+export function fireFireballVfx(targets: Vec2[], origin?: Vec2): void {
   if (targets.length === 0) return;
   const centroid = {
     x: targets.reduce((a, t) => a + t.x, 0) / targets.length,
     y: targets.reduce((a, t) => a + t.y, 0) / targets.length,
   };
   const trail = [...FIREBALL_CORE, ...FIREBALL_FLAME];
-  projectilePerspective(casterOrigin(), centroid, 420, trail, 14, () => {
+  projectilePerspective(origin ?? casterOrigin(), centroid, 420, trail, 14, () => {
     fireballImpact(targets, centroid);
   });
 }
@@ -383,6 +383,49 @@ export function fireHealVfx(target: Vec2): void {
 }
 
 // ── Position helpers ─────────────────────────────────────────────────────────
+
+/** Sparkle burst when a consumable is used (heal = green, mana = blue). */
+export function fireUseItemVfx(pos: Vec2, kind: 'heal-hp' | 'heal-mana'): void {
+  const colors = kind === 'heal-mana'
+    ? ['#5a8db5', '#6a92c8', '#a8d8ff', '#fff']
+    : ['#5fb56a', '#82c882', '#b8e8a0', '#fff'];
+  const burst: ParticleSpawn[] = [];
+  for (let i = 0; i < 90; i++) {
+    const a = rand(0, Math.PI * 2);
+    const r = rand(0, 22);
+    burst.push({
+      x: pos.x + Math.cos(a) * r,
+      y: pos.y + Math.sin(a) * r,
+      vx: Math.cos(a) * rand(0.04, 0.16),
+      vy: -rand(0.06, 0.26) + Math.sin(a) * 0.04,
+      size: rand(4, 8),
+      color: pickColor(colors),
+      lifetime: rand(550, 1000),
+      fadeOut: 420,
+    });
+  }
+  particles.emit(burst);
+}
+
+/** Radial burst out of an equipment slot when gear is equipped. */
+export function fireEquipVfx(pos: Vec2): void {
+  const colors = ['#ffd76b', '#fff0b8', '#fff', '#c0c0c0'];
+  const burst: ParticleSpawn[] = [];
+  for (let i = 0; i < 70; i++) {
+    const a = rand(0, Math.PI * 2);
+    const speed = rand(0.14, 0.46);
+    burst.push({
+      x: pos.x, y: pos.y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      size: rand(4, 8),
+      color: pickColor(colors),
+      lifetime: rand(420, 780),
+      drag: 0.004,
+    });
+  }
+  particles.emit(burst);
+}
 
 export function heroPortraitPos(heroId: string): Vec2 {
   const el = document.querySelector(

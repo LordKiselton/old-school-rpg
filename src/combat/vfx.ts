@@ -34,6 +34,8 @@ export interface VfxWorldFlash {
   g: number;
   b: number;
   radius: number;
+  /** Brightness multiplier (1 = full spell flash; melee uses ~0.5). */
+  strength?: number;
   t0: number;
 }
 

@@ -7,7 +7,7 @@ import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
 import { projectToView } from '../engine/projection';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 
 const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
@@ -392,14 +392,14 @@ export function CombatHud() {
                 <ul className="haul-list">
                   {combat.loot.xp > 0 && (
                     <li>
-                      <span className="haul-xp-mark">↑</span>
+                      <MiscIcon color="#5a8db5" glyph="↑" size={24} />
                       <span className="haul-name">Опыт</span>
                       <span className="haul-count">+{combat.loot.xp} XP</span>
                     </li>
                   )}
                   {combat.loot.gold > 0 && (
                     <li>
-                      <span className="gold-icon">★</span>
+                      <MiscIcon color="#c9a64a" glyph="★" size={24} />
                       <span className="haul-name">Золото</span>
                       <span className="haul-count">+{combat.loot.gold}</span>
                     </li>
