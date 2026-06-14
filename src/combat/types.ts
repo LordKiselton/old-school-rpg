@@ -48,6 +48,9 @@ export interface CombatState {
   turnOrder: CombatantRef[];
   activeIdx: number;
   round: number;
+  /** True when this fight began as an ambush (enemies closed in from behind) —
+   *  they got an initiative edge; drives the banner / log. */
+  surprise: boolean;
   log: CombatLogEntry[];
   pending: PendingAction | null;
   awaitingHero: boolean;

@@ -79,15 +79,38 @@ export function rollAttack(
   return { miss: false, damage, crit, d4 };
 }
 
-export function buildTurnOrder(party: Character[], enemies: Enemy[]): CombatantRef[] {
-  const all: { ref: CombatantRef; dex: number; tiebreaker: number }[] = [];
+/** Per-side flat initiative modifier (e.g. an ambush bonus for the enemies). */
+export interface InitMods {
+  hero?: number;
+  enemy?: number;
+}
+
+/** D&D-style initiative: each combatant rolls d20 + DEX (+ side modifier), and
+ *  acts in descending order. The roll adds variance — a fast enemy can beat a
+ *  slow hero — and the side modifier lets a surprise/ambush tilt the order. */
+export function buildTurnOrder(
+  party: Character[],
+  enemies: Enemy[],
+  mods: InitMods = {},
+): CombatantRef[] {
+  const hMod = mods.hero ?? 0;
+  const eMod = mods.enemy ?? 0;
+  const all: { ref: CombatantRef; init: number; tiebreaker: number }[] = [];
   for (const c of party) {
-    all.push({ ref: { kind: 'hero', id: c.id }, dex: c.attributes.dex, tiebreaker: Math.random() });
+    all.push({
+      ref: { kind: 'hero', id: c.id },
+      init: rollD(20) + c.attributes.dex + hMod,
+      tiebreaker: Math.random(),
+    });
   }
   for (const e of enemies) {
-    all.push({ ref: { kind: 'enemy', id: e.id }, dex: e.dex, tiebreaker: Math.random() });
+    all.push({
+      ref: { kind: 'enemy', id: e.id },
+      init: rollD(20) + e.dex + eMod,
+      tiebreaker: Math.random(),
+    });
   }
-  all.sort((a, b) => b.dex - a.dex || a.tiebreaker - b.tiebreaker);
+  all.sort((a, b) => b.init - a.init || a.tiebreaker - b.tiebreaker);
   return all.map((x) => x.ref);
 }
 

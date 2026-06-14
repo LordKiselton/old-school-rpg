@@ -1827,6 +1827,15 @@ export const useGame = create<GameState>((set, get) => {
 
       const dx = faceX - logical.x;
       const dy = faceY - logical.y;
+
+      // Ambush check: was the triggering enemy BEHIND the party's facing at the
+      // moment of engagement (it crept up out of view)? Dot of (enemy-party)
+      // with the party's pre-engagement forward vector < 0 → surprise.
+      const pf = logical.facing;
+      const pfx = pf === 1 ? 1 : pf === 3 ? -1 : 0;
+      const pfy = pf === 2 ? 1 : pf === 0 ? -1 : 0;
+      const surprise = dx * pfx + dy * pfy < 0;
+
       let facing: Facing = logical.facing;
       if (Math.abs(dx) >= Math.abs(dy)) facing = (dx >= 0 ? 1 : 3) as Facing;
       else facing = (dy > 0 ? 2 : 0) as Facing;
@@ -1880,7 +1889,9 @@ export const useGame = create<GameState>((set, get) => {
         };
       });
 
-      const turnOrder = buildTurnOrder(party, inFight);
+      // Ambush tilts initiative toward the enemies (they likely, not always,
+      // act first); otherwise it's a straight d20 + DEX roll for everyone.
+      const turnOrder = buildTurnOrder(party, inFight, surprise ? { enemy: 6 } : {});
 
       // Visual must finish travelling to the (new) logical tile centre even
       // if a step animation was mid-flight when combat triggered. Without
@@ -1905,7 +1916,13 @@ export const useGame = create<GameState>((set, get) => {
           turnOrder,
           activeIdx: 0,
           round: 1,
-          log: [{ kind: 'round', text: '— Бой начался. Раунд 1 —' }],
+          surprise,
+          log: surprise
+            ? [
+                { kind: 'crit', text: 'Засада! Враги застали партию врасплох.' },
+                { kind: 'round', text: '— Бой начался. Раунд 1 —' },
+              ]
+            : [{ kind: 'round', text: '— Бой начался. Раунд 1 —' }],
           pending: null,
           awaitingHero: false,
           ended: null,

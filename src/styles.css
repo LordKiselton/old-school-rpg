@@ -3170,6 +3170,10 @@ body {
   animation: hp-haze-pulse 2.4s ease-in-out infinite;
 }
 
+.combat-banner.ambush {
+  color: #ff3b30;
+}
+
 .combat-banner {
   position: fixed;
   left: 50%;
