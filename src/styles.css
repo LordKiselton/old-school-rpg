@@ -112,40 +112,60 @@ body {
   color: #aa9966;
 }
 
-.minimap .row {
+.minimap .row,
+.map-full .row {
   white-space: pre;
   display: block;
 }
 
-.minimap .arrow {
-  color: #ffd76b;
-  font-weight: bold;
-}
+.minimap .arrow,
+.map-full .arrow { color: #ffd76b; font-weight: bold; }
+.minimap .enemy-mark,
+.map-full .enemy-mark { color: #c8443a; font-weight: bold; }
+.minimap .campfire-mark,
+.map-full .campfire-mark { color: #ff8a3a; font-weight: bold; }
+.minimap .chest-mark,
+.map-full .chest-mark { color: #ffd76b; font-weight: bold; }
+.minimap .chest-mark.opened,
+.map-full .chest-mark.opened { color: #6f6353; font-weight: normal; }
+.minimap .door-mark,
+.map-full .door-mark { color: #c97a3a; font-weight: bold; }
 
-.minimap .enemy-mark {
-  color: #c8443a;
-  font-weight: bold;
+/* Full-map overlay (key M) */
+.map-panel {
+  width: min(92vw, 760px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
 }
-
-.minimap .campfire-mark {
-  color: #ff8a3a;
-  font-weight: bold;
+.map-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  background: #0a0a08;
+  display: flex;
+  justify-content: center;
 }
-
-.minimap .chest-mark {
-  color: #ffd76b;
-  font-weight: bold;
+.map-full {
+  font-family: 'Courier New', monospace;
+  font-size: 20px;
+  line-height: 1;
+  color: #aa9966;
+  display: inline-block;
 }
-
-.minimap .chest-mark.opened {
-  color: #6f6353;
-  font-weight: normal;
+.map-legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #998a66;
+  border-top: 1px solid #2a2618;
 }
-
-.minimap .door-mark {
-  color: #c97a3a;
-  font-weight: bold;
-}
+.map-scroll::-webkit-scrollbar { width: 9px; height: 9px; }
+.map-scroll::-webkit-scrollbar-track { background: #14130d; }
+.map-scroll::-webkit-scrollbar-thumb { background: #2a2618; }
 
 .help {
   position: absolute;
@@ -2244,14 +2264,40 @@ body {
 /* === Start menu === */
 
 .start-menu {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 28px;
   padding: 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 40%, #161228 0%, #0b0916 55%, #060409 100%);
+}
+
+/* Magical particle-stream backdrop (menu + loading screen). */
+.menu-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.start-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  padding: 40px 56px;
+  background: rgba(10, 8, 18, 0.42);
+  border: 1px solid #2a2440;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
 }
 
 .start-title {
@@ -2259,6 +2305,7 @@ body {
   letter-spacing: 8px;
   color: #ffd76b;
   font-weight: bold;
+  text-shadow: 3px 3px 0 #2a1d05;
 }
 
 .start-sub {
@@ -2334,10 +2381,10 @@ body {
 .creation-progress span.cur { color: #aa9966; }
 
 .creation-grid {
-  max-width: 1100px;
+  max-width: 820px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
@@ -2458,6 +2505,7 @@ body {
   margin-top: 8px;
   color: #ddd;
   font-size: 16px;
+  min-height: 1.5em; /* stable whether mana line shows or not */
 }
 .stats .derived b { color: #ffd76b; }
 
@@ -2467,6 +2515,11 @@ body {
   margin-top: 8px;
   line-height: 1.4;
 }
+/* Reserve space so the Class block's height (hint + skill vary per class)
+   doesn't shift the rows below — keeps the stats line and button from
+   jumping when you switch class. */
+.creation .block .hint { min-height: 2.9em; }
+.creation .block .skill { min-height: 2.9em; }
 .skill b { color: #ffd76b; }
 
 .party-so-far {
@@ -2504,6 +2557,20 @@ body {
 
 .block.ready {
   grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  /* Fixed footprint + button pinned to the bottom so adding heroes (the
+     party list grows) never pushes the confirm button around. */
+  min-height: 180px;
+}
+.block.ready .confirm {
+  margin-top: auto;
+}
+/* Empty state and the filled list occupy the same height → no jump on add. */
+.block.ready .party-so-far,
+.block.ready .hint {
+  min-height: 84px;
+  align-content: flex-start;
 }
 
 /* === Party HUD === */
@@ -3138,4 +3205,49 @@ body {
 @keyframes hp-haze-pulse {
   0%, 100% { filter: brightness(0.9); }
   50%      { filter: brightness(1.25); }
+}
+
+/* === Loading screen === */
+.loading-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 40%, #161228 0%, #0b0916 55%, #060409 100%);
+}
+.loading-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.loading-title {
+  font-size: 56px;
+  letter-spacing: 8px;
+  color: #ffd76b;
+  font-weight: bold;
+  text-shadow: 3px 3px 0 #2a1d05;
+}
+.loading-bar {
+  width: 340px;
+  height: 16px;
+  background: #0a0814;
+  border: 1px solid #2a2440;
+  padding: 2px;
+}
+.loading-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #b48cff, #ffd76b);
+  transition: width 0.18s linear;
+}
+.loading-label {
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: #998a66;
 }

@@ -10,6 +10,7 @@ import {
 import { randomName } from '../data/names';
 import { Portrait } from '../party/portraits';
 import { useGame } from '../engine/state';
+import { buildMap } from '../world/maps';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
@@ -47,8 +48,7 @@ export function CharacterCreation() {
     const next = [...members, c];
     if (next.length === 4) {
       const game = useGame.getState();
-      if (!game.map) return;
-      game.init(game.map);
+      game.init(buildMap('m1-dungeon'));
       game.setParty(next);
       game.setScene('dungeon');
     } else {
@@ -92,56 +92,6 @@ export function CharacterCreation() {
           <p className="skill"><b>{cls.skill.name}.</b> {cls.skill.description}</p>
         </section>
 
-        <section className="block">
-          <h3>Пол</h3>
-          <div className="picker">
-            {(['m', 'f'] as const).map((g) => (
-              <button
-                key={g}
-                className={`btn ${g === draft.gender ? 'on' : ''}`}
-                onClick={() => setDraft({ ...draft, gender: g, name: randomName(g) })}
-              >
-                {g === 'm' ? 'Мужчина' : 'Женщина'}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="block">
-          <h3>Портрет</h3>
-          <div className="picker">
-            {Array.from({ length: PORTRAIT_COUNT }, (_, n) => (
-              <button
-                key={n}
-                className={`portrait-btn ${n === draft.portraitId ? 'on' : ''}`}
-                onClick={() => setDraft({ ...draft, portraitId: n })}
-                aria-label={`Портрет ${n + 1}`}
-              >
-                <Portrait classId={draft.classId} gender={draft.gender} portraitId={n} size={56} />
-              </button>
-            ))}
-          </div>
-          <p className="hint">Плейсхолдеры — заменим на пиксель-арт по мере генерации.</p>
-        </section>
-
-        <section className="block">
-          <h3>Имя</h3>
-          <div className="name-row">
-            <input
-              type="text"
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              maxLength={20}
-            />
-            <button
-              className="btn small"
-              onClick={() => setDraft({ ...draft, name: randomName(draft.gender) })}
-            >
-              ⟳ случайное
-            </button>
-          </div>
-        </section>
-
         <section className="block stats">
           <h3>Статы (3d6)</h3>
           <ul>
@@ -164,6 +114,52 @@ export function CharacterCreation() {
             HP: <b>{hpMax}</b>
             {manaMax > 0 ? <> · Мана: <b>{manaMax}</b></> : null}
           </p>
+        </section>
+
+        <section className="block">
+          <h3>Пол и имя</h3>
+          <div className="picker">
+            {(['m', 'f'] as const).map((g) => (
+              <button
+                key={g}
+                className={`btn ${g === draft.gender ? 'on' : ''}`}
+                onClick={() => setDraft({ ...draft, gender: g, name: randomName(g) })}
+              >
+                {g === 'm' ? 'Мужчина' : 'Женщина'}
+              </button>
+            ))}
+          </div>
+          <div className="name-row">
+            <input
+              type="text"
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              maxLength={20}
+            />
+            <button
+              className="btn small"
+              onClick={() => setDraft({ ...draft, name: randomName(draft.gender) })}
+            >
+              ⟳ случайное
+            </button>
+          </div>
+        </section>
+
+        <section className="block">
+          <h3>Портрет</h3>
+          <div className="picker">
+            {Array.from({ length: PORTRAIT_COUNT }, (_, n) => (
+              <button
+                key={n}
+                className={`portrait-btn ${n === draft.portraitId ? 'on' : ''}`}
+                onClick={() => setDraft({ ...draft, portraitId: n })}
+                aria-label={`Портрет ${n + 1}`}
+              >
+                <Portrait classId={draft.classId} gender={draft.gender} portraitId={n} size={56} />
+              </button>
+            ))}
+          </div>
+          <p className="hint">Плейсхолдеры — заменим на пиксель-арт по мере генерации.</p>
         </section>
 
         <section className="block ready">

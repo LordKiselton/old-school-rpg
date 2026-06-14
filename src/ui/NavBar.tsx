@@ -7,6 +7,7 @@ const BUTTONS: { overlay: Exclude<Overlay, null>; icon: string; label: string }[
   { overlay: 'character', icon: '☻', label: 'Герой' },
   { overlay: 'spells', icon: '✦', label: 'Заклинания' },
   { overlay: 'quests', icon: '❖', label: 'Журнал' },
+  { overlay: 'map', icon: '▦', label: 'Карта' },
   { overlay: 'settings', icon: '⚙', label: 'Настройки' },
 ];
 

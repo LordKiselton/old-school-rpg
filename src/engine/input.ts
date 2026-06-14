@@ -18,6 +18,7 @@ type Action =
   | 'character'
   | 'spellbook'
   | 'journal'
+  | 'map'
   | 'cancel';
 
 const FORWARD_DELTA: Array<readonly [number, number]> = [
@@ -65,6 +66,10 @@ export function initInput(): () => void {
     }
     if (action === 'journal') {
       state.setOverlay(state.overlay === 'quests' ? null : 'quests');
+      return;
+    }
+    if (action === 'map') {
+      state.setOverlay(state.overlay === 'map' ? null : 'map');
       return;
     }
     if (action === 'cancel') {
@@ -120,6 +125,8 @@ function mapKey(e: KeyboardEvent): Action | null {
       return 'spellbook';
     case 'KeyJ':
       return 'journal';
+    case 'KeyM':
+      return 'map';
     case 'Escape':
       return 'cancel';
   }

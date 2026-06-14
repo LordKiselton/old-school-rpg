@@ -1,5 +1,7 @@
 import { loadSave } from '../engine/save';
 import { useGame } from '../engine/state';
+import { buildMap } from '../world/maps';
+import { MenuBackdrop } from './MenuBackdrop';
 
 function formatSavedAt(ts: number): string {
   const d = new Date(ts);
@@ -9,11 +11,10 @@ function formatSavedAt(ts: number): string {
 
 export function StartMenu() {
   const save = loadSave();
-  const map = useGame((s) => s.map);
 
   const onContinue = () => {
-    if (!map) return;
-    const ok = useGame.getState().loadFromSave(map);
+    // Rebuild the map fresh so the latest layout is always used.
+    const ok = useGame.getState().loadFromSave(buildMap('m1-dungeon'));
     if (ok) useGame.getState().setScene('dungeon');
   };
 
@@ -22,12 +23,13 @@ export function StartMenu() {
   };
 
   const onTestRoom = () => {
-    if (!map) return;
-    useGame.getState().initTestRoom(map);
+    useGame.getState().initTestRoom(buildMap('m1-dungeon'));
   };
 
   return (
     <div className="start-menu">
+      <MenuBackdrop />
+      <div className="start-inner">
       <h1 className="start-title">vk-rpg</h1>
       <p className="start-sub">M&M-style first-person grid CRPG · демо</p>
       <div className="start-buttons">
@@ -44,6 +46,7 @@ export function StartMenu() {
           Тестовая комната
           <span className="start-meta">все 4 класса · все заклинания</span>
         </button>
+      </div>
       </div>
     </div>
   );

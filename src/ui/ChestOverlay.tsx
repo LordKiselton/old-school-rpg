@@ -3,6 +3,7 @@
  * an invisible hit area over its sprite: hovering highlights it (silhouette,
  * drawn by the raycaster), clicking opens it (or the lock/trap prompt).
  */
+import { useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { projectToView } from '../engine/projection';
 
@@ -12,13 +13,13 @@ export function ChestOverlay() {
   const visual = useGame((s) => s.visual);
   const logical = useGame((s) => s.logical);
   const setHoveredProp = useGame((s) => s.setHoveredProp);
+  const hoveredPropId = useGame((s) => s.hoveredPropId);
   const openChest = useGame((s) => s.openChest);
   const promptChest = useGame((s) => s.promptChest);
   const promptCampfire = useGame((s) => s.promptCampfire);
   const chestPromptId = useGame((s) => s.chestPromptId);
   const campfirePromptId = useGame((s) => s.campfirePromptId);
 
-  if (scene !== 'dungeon') return null;
   // Chests and campfires within reach (Chebyshev radius 1) are interactive.
   const reachable = props.filter(
     (p) =>
@@ -26,6 +27,24 @@ export function ChestOverlay() {
       Math.abs(p.x - logical.x) <= 1 &&
       Math.abs(p.y - logical.y) <= 1,
   );
+
+  // The hit-areas unmount when the player walks off / turns away, and
+  // `onMouseLeave` never fires on unmount — so a highlighted prop would
+  // stay highlighted. Clear the hover whenever the hovered prop is no
+  // longer one of the reachable, on-screen interactive props.
+  const projectedIds = reachable
+    .filter((p) => projectToView(p.x, p.y, visual.x, visual.y, visual.angle))
+    .map((p) => p.id);
+  useEffect(() => {
+    if (hoveredPropId != null && !projectedIds.includes(hoveredPropId)) {
+      setHoveredProp(null);
+    }
+  }, [hoveredPropId, projectedIds.join(','), setHoveredProp]);
+  // Drop any lingering highlight when this overlay goes away entirely
+  // (scene change, combat start).
+  useEffect(() => () => setHoveredProp(null), [setHoveredProp]);
+
+  if (scene !== 'dungeon') return null;
   if (reachable.length === 0) return null;
 
   const interact = (p: (typeof reachable)[number]) => {

@@ -49,7 +49,7 @@ import {
 import { clearSave, loadSave, writeSave } from './save';
 
 export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
-export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings';
+export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings' | 'map';
 export type Facing = 0 | 1 | 2 | 3;
 
 /** Migrate legacy equipment (weapon/shield slots) to the hand-slot model. */

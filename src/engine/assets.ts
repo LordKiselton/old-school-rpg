@@ -1,0 +1,107 @@
+/**
+ * Asset manifest + progress-tracked preloader.
+ *
+ * Collects every image URL the game can draw (biome tiles, enemy sprites,
+ * props, item icons, spell VFX, party portraits) so the loading screen can
+ * warm the browser cache before the player ever sees a frame — no flash of
+ * missing textures in the first seconds.
+ */
+import { BIOMES } from '../world/maps';
+import { ENEMIES } from '../data/enemies';
+import { PROPS } from '../data/props';
+import { ITEMS } from '../data/items';
+import { SPELLS } from '../data/spells';
+import { CLASSES } from '../data/classes';
+import { getImage, imageReady } from './sprites';
+
+/** Every static image URL referenced by game data. Deduplicated. */
+export function collectAssetUrls(): string[] {
+  const urls = new Set<string>();
+
+  for (const biome of Object.values(BIOMES)) {
+    urls.add(biome.wall);
+    urls.add(biome.floor);
+    urls.add(biome.door);
+    if (biome.sky) urls.add(biome.sky);
+    if (biome.wallTopper) urls.add(biome.wallTopper.url);
+  }
+  for (const def of Object.values(ENEMIES)) {
+    for (const path of Object.values(def.spritePaths)) urls.add(path);
+  }
+  for (const def of Object.values(PROPS)) {
+    urls.add(def.spritePath);
+    if (def.spritePathOpen) urls.add(def.spritePathOpen);
+  }
+  for (const def of Object.values(ITEMS)) {
+    if (def.spritePath) urls.add(def.spritePath);
+  }
+  for (const def of Object.values(SPELLS)) {
+    if (def.vfxPath) urls.add(def.vfxPath);
+  }
+  // Portraits: every class × gender × first portrait variant.
+  for (const cls of Object.values(CLASSES)) {
+    for (const gender of ['m', 'f'] as const) {
+      urls.add(`/sprites/portraits/${cls.id}-${gender}-0.png`);
+    }
+  }
+
+  return [...urls];
+}
+
+/**
+ * Warm the cache for every asset, reporting fractional progress (0..1).
+ * Resolves once all assets have either loaded or failed — a single missing
+ * file must never hang the loading screen forever. Always settles after
+ * `maxWaitMs` as a final backstop.
+ */
+export function loadAllAssets(
+  onProgress: (fraction: number) => void,
+  maxWaitMs = 8000,
+): Promise<void> {
+  const urls = collectAssetUrls();
+  const total = urls.length;
+  if (total === 0) {
+    onProgress(1);
+    return Promise.resolve();
+  }
+
+  let done = 0;
+  const bump = () => {
+    done += 1;
+    onProgress(Math.min(1, done / total));
+  };
+
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      onProgress(1);
+      resolve();
+    };
+
+    const timer = setTimeout(finish, maxWaitMs);
+
+    let pending = total;
+    const tick = () => {
+      pending -= 1;
+      bump();
+      if (pending <= 0) {
+        clearTimeout(timer);
+        finish();
+      }
+    };
+
+    for (const url of urls) {
+      const img = getImage(url); // routes through the shared sprite cache
+      if (imageReady(img)) {
+        // Already cached — count it next microtask so progress animates.
+        queueMicrotask(tick);
+        continue;
+      }
+      const onSettle = () => tick();
+      img.addEventListener('load', onSettle, { once: true });
+      img.addEventListener('error', onSettle, { once: true });
+    }
+  });
+}

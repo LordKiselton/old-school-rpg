@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Viewport } from './ui/Viewport';
+import { LoadingScreen } from './ui/LoadingScreen';
+import { loadAllAssets } from './engine/assets';
 import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
 import { CombatHud } from './ui/CombatHud';
@@ -11,6 +13,7 @@ import { SpellsSheet } from './ui/SpellsSheet';
 import { Journal } from './ui/Journal';
 import { QuestTracker } from './ui/QuestTracker';
 import { ToastHost } from './ui/ToastHost';
+import { FullMap } from './ui/FullMap';
 import { NavBar } from './ui/NavBar';
 import { Settings } from './ui/Settings';
 import { DoorPrompt } from './ui/DoorPrompt';
@@ -27,11 +30,29 @@ import { useGame } from './engine/state';
 export function App() {
   const scene = useGame((s) => s.scene);
   const overlay = useGame((s) => s.overlay);
+  const [loadProgress, setLoadProgress] = useState(0);
+  const [assetsReady, setAssetsReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadAllAssets((f) => {
+      if (alive) setLoadProgress(f);
+    }).then(() => {
+      if (alive) setAssetsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (scene !== 'dungeon' && scene !== 'combat') return;
     return initInput();
   }, [scene]);
+
+  if (!assetsReady) {
+    return <LoadingScreen progress={loadProgress} />;
+  }
 
   if (scene === 'start') {
     return <StartMenu />;
@@ -59,6 +80,7 @@ export function App() {
       {overlay === 'spells' && <SpellsSheet />}
       {overlay === 'quests' && <Journal />}
       {overlay === 'settings' && <Settings />}
+      {overlay === 'map' && <FullMap />}
       {scene === 'dungeon' && <NavBar />}
       <DoorPrompt />
       <ChestPrompt />

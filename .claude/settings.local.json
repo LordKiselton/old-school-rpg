@@ -16,7 +16,10 @@
       "PowerShell($env:Path = \"C:\\\\Program Files\\\\nodejs;$env:Path\"; & \"C:\\\\Program Files\\\\nodejs\\\\node.exe\" .\\\\node_modules\\\\typescript\\\\bin\\\\tsc --noEmit 2>&1 | Select-Object -First 40)",
       "Bash(grep -niA3 \"скилл\\\\|skill\\\\|умени\\\\|атлетик\\\\|замк\\\\|ловушк\\\\|знание\\\\|лечени\\\\|locked\\\\|trap\\\\|секрет\\\\|secret\" C:/old-school-rpg/GDD.md C:/old-school-rpg/BACKLOG.md)",
       "Bash(perl -0pi -e 's/^        defending: new Set\\\\\\(\\\\\\),/        defending: new Set\\(\\),\\\\n        guarding: {},/mg; s/^    defending: new Set\\\\\\(\\\\\\),/    defending: new Set\\(\\),\\\\n    guarding: {},/mg' src/engine/state.ts)",
-      "Bash(grep -cE \"guarding: \\\\{\\\\},\" src/engine/state.ts)"
+      "Bash(grep -cE \"guarding: \\\\{\\\\},\" src/engine/state.ts)",
+      "Bash(awk '{ print NR\": \"length\\($0\\) }' src/world/maps/m1-test.txt)",
+      "PowerShell(Copy-Item \"$env:TEMP\\\\map.out\" \"C:\\\\old-school-rpg\\\\src\\\\world\\\\maps\\\\m1-test.txt\" -Force; $lines = Get-Content \"C:\\\\old-school-rpg\\\\src\\\\world\\\\maps\\\\m1-test.txt\"; \"lines=$\\($lines.Count\\)\"; $lines | ForEach-Object { $_.Length } | Group-Object | ForEach-Object { \"len $\\($_.Name\\): x$\\($_.Count\\)\" })",
+      "Bash(cat >> *)"
     ]
   }
 }
