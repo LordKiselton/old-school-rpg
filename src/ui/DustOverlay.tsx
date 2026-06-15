@@ -2,11 +2,16 @@ import { useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
 import { useSettings } from '../engine/settings';
 
-const W = 320;
 const H = 200;
 const COUNT = 150;
 const SPAWN_RADIUS = 8;
 const FOV = (75 * Math.PI) / 180;
+const BASE_ASPECT = 320 / 200;
+/** Match Viewport: render width tracks the window aspect (widescreen). */
+function computeW(): number {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  return Math.max(280, Math.min(560, Math.round(H * aspect)));
+}
 
 interface Dust {
   worldX: number;
@@ -58,7 +63,14 @@ export function DustOverlay() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = false;
+
+    const applySize = () => {
+      canvas.width = computeW();
+      canvas.height = H;
+      ctx.imageSmoothingEnabled = false;
+    };
+    applySize();
+    window.addEventListener('resize', applySize);
 
     let raf = 0;
     let prev = performance.now();
@@ -73,15 +85,17 @@ export function DustOverlay() {
       const py = visual.y;
       const angle = visual.angle;
 
+      const w = canvas.width; // tracks window aspect
       const dirX = Math.cos(angle);
       const dirY = Math.sin(angle);
-      const planeScale = Math.tan(FOV / 2);
+      // Widescreen FOV — must match the raycaster so dust lines up with the world.
+      const planeScale = Math.tan(FOV / 2) * ((w / H) / BASE_ASPECT);
       const planeX = -dirY * planeScale;
       const planeY = dirX * planeScale;
       const det = planeX * dirY - dirX * planeY;
       const invDet = Math.abs(det) < 1e-9 ? 0 : 1 / det;
 
-      ctx.clearRect(0, 0, W, H);
+      ctx.clearRect(0, 0, w, H);
 
       if (invDet === 0) {
         raf = requestAnimationFrame(loop);
@@ -120,13 +134,13 @@ export function DustOverlay() {
         const camRatio = transformX / transformY;
         if (Math.abs(camRatio) > 1.3) continue;
 
-        const screenX = (W / 2) * (1 + camRatio);
+        const screenX = (w / 2) * (1 + camRatio);
         // worldZ: 0.5 = eye level. positive offset = lower on screen
         const screenY = halfH + (0.5 - p.worldZ) * H / transformY;
 
         const screenSize = (p.size / transformY) * 7;
         if (screenSize < 0.4) continue;
-        if (screenX < -screenSize || screenX > W + screenSize) continue;
+        if (screenX < -screenSize || screenX > w + screenSize) continue;
         if (screenY < -screenSize || screenY > H + screenSize) continue;
 
         // Depth fog matching raycaster FADE_DIST=12
@@ -146,7 +160,10 @@ export function DustOverlay() {
     };
 
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', applySize);
+    };
   }, [dustOn]);
 
   if (!dustOn) return null;
@@ -154,7 +171,7 @@ export function DustOverlay() {
   return (
     <canvas
       ref={canvasRef}
-      width={W}
+      width={320}
       height={H}
       className="dust-overlay"
       style={{
