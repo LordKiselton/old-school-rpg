@@ -23,6 +23,12 @@ export interface Enemy {
   moveTick: number;
   /** Active slide tween between tiles (origin + start time), for rendering. */
   move: { fromX: number; fromY: number; t0: number; duration: number } | null;
+  /** Rounds the enemy is stunned for (skips that many turns). 0 = none.
+   *  Combat-transient — mage frost/holy spells set it. */
+  stunned: number;
+  /** Active poison: ticks `power` damage at the start of its turn for `turns`
+   *  more rounds. Null = not poisoned. */
+  poison: { turns: number; power: number } | null;
 }
 
 export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
@@ -45,5 +51,7 @@ export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
     aggroAt: null,
     moveTick: 0,
     move: null,
+    stunned: 0,
+    poison: null,
   };
 }

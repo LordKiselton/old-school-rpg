@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
 import { PROPS } from '../data/props';
-import { bestRogue, successChance, LOCK_DC, TRAP_DC } from '../data/skills';
+import { bestRogue, bestBruiser, successChance, LOCK_DC, TRAP_DC, FORCE_DC } from '../data/skills';
 
 export function ChestPrompt() {
   const chestPromptId = useGame((s) => s.chestPromptId);
@@ -16,6 +16,7 @@ export function ChestPrompt() {
   const pickLock = useGame((s) => s.pickLock);
   const disarmTrap = useGame((s) => s.disarmTrap);
   const openChest = useGame((s) => s.openChest);
+  const forceChest = useGame((s) => s.forceChest);
 
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -39,10 +40,13 @@ export function ChestPrompt() {
 
   const def = PROPS.chest;
   const rogue = bestRogue(party);
+  const bruiser = bestBruiser(party);
   const broken = !!prop.lockBroken;
   const trapActive = !!prop.trapped && !prop.disarmed;
   const locked = !!prop.locked;
-  const canOpen = !locked && !trapActive;
+  const canOpen = !locked && !broken && !trapActive;
+  // A sealed lid (locked or jammed) can always be smashed open by force.
+  const sealed = locked || broken;
 
   return (
     <div className="overlay-root" onClick={close}>
@@ -53,15 +57,13 @@ export function ChestPrompt() {
         <div className="door-prompt-body">
           <h2>Сундук</h2>
           <p className="door-prompt-text">
-            {broken ? (
-              'Замок заклинило намертво — сундук уже не открыть.'
-            ) : (
-              <>
-                {trapActive && '⚠ На крышке — скрытый механизм ловушки. '}
-                {locked ? 'Заперт на замок.' : 'Замок вскрыт.'}
-                {!trapActive && prop.trapped && ' Ловушка обезврежена.'}
-              </>
-            )}
+            {trapActive && '⚠ На крышке — скрытый механизм ловушки. '}
+            {broken
+              ? 'Замок заклинило намертво — отмычка больше не возьмёт.'
+              : locked
+                ? 'Заперт на замок.'
+                : 'Замок вскрыт.'}
+            {!trapActive && prop.trapped && ' Ловушка обезврежена.'}
           </p>
 
           {result && (
@@ -101,13 +103,32 @@ export function ChestPrompt() {
                 Открыть
               </button>
             )}
-            {!canOpen && !locked && trapActive && (
+            {!canOpen && !sealed && trapActive && (
               <button
                 className="door-btn risky"
                 onClick={() => { openChest(prop.id); close(); }}
                 title="Открыть, не обезвредив — ловушка сработает"
               >
-                Вскрыть силой (рискнуть)
+                Открыть, не обезвредив (рискнуть)
+              </button>
+            )}
+            {sealed && (
+              <button
+                className="door-btn risky"
+                disabled={!bruiser}
+                title={
+                  bruiser
+                    ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%${trapActive ? ' — ловушка сработает' : ''}`
+                    : 'Некому ломать'
+                }
+                onClick={() => {
+                  const r = forceChest(prop.id);
+                  setResult(r);
+                  if (r.ok) close(); // chest opened → drop the prompt so movement resumes
+                }}
+              >
+                Выломать силой
+                {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
               </button>
             )}
             <button className="door-btn" onClick={close}>
@@ -116,7 +137,7 @@ export function ChestPrompt() {
           </div>
 
           {!rogue && (locked || trapActive) && (
-            <div className="door-prompt-hint">Замки и ловушки — навык плута</div>
+            <div className="door-prompt-hint">Замки и ловушки — навык плута; выломать — сила</div>
           )}
         </div>
       </div>

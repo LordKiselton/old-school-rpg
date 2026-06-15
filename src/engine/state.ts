@@ -11,7 +11,7 @@ import { makeProp } from '../world/prop';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
-import { rollSkill, bestRogue, LOCK_DC, TRAP_DC, TRAP_DAMAGE } from '../data/skills';
+import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, TRAP_DAMAGE, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
 import { canEquip, placeEquip, effectiveStats, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
@@ -143,10 +143,10 @@ interface GameState {
   completeQuest: (id: string) => void;
   failQuest: (id: string) => void;
   setTrackedQuest: (id: string | null) => void;
-  /** Latest quest-event banner (started/completed/failed) for the toast. */
-  lastQuestAt: number | null;
-  lastQuestText: string | null;
-  lastQuestKind: 'started' | 'completed' | 'failed' | null;
+  /** Append-only queue of quest-event toasts (started/completed/failed). A
+   *  queue (not a single "last") so several quests firing in one tick — e.g.
+   *  the two quests at dungeon start — each get their own toast. */
+  questToasts: { id: number; text: string; kind: 'started' | 'completed' | 'failed' }[];
   /** Enemy currently hovered in combat — drives the silhouette highlight. */
   hoveredEnemyId: string | null;
   /** Prop (chest) currently hovered in the dungeon — silhouette highlight. */
@@ -172,6 +172,10 @@ interface GameState {
   setActiveHeroIdx: (idx: number) => void;
   openOverlayForHero: (overlay: Overlay, heroIdx: number) => void;
   openChest: (propId: string) => boolean;
+  /** Smash a locked/jammed chest open by force (strongest member, STR check).
+   *  Always available so a chest is never permanently lost; an armed trap
+   *  still springs. */
+  forceChest: (propId: string) => { ok: boolean; text: string };
   /** Chest-interaction modal (locked/trapped chests). */
   chestPromptId: string | null;
   promptChest: (propId: string) => void;
@@ -184,7 +188,15 @@ interface GameState {
   disarmTrap: (propId: string) => { ok: boolean; text: string };
   promptDoor: (propId: string) => void;
   closeDoorPrompt: () => void;
+  /** Open an unlocked, non-quest door (or traverse a map portal). */
   openDoor: (propId: string) => void;
+  /** Open with a key: silver key for normal locked doors, the unique key for
+   *  quest doors. Consumes the key. */
+  unlockDoor: (propId: string) => { ok: boolean; text: string };
+  /** Rogue picks a normal locked door (chance; jams on failure). */
+  pickDoorLock: (propId: string) => { ok: boolean; text: string };
+  /** Strongest member bashes a normal locked door open (chance, retryable). */
+  bashDoor: (propId: string) => { ok: boolean; text: string };
   equipItem: (heroId: string, itemId: ItemId, hand?: 'leftHand' | 'rightHand') => boolean;
   unequipSlot: (heroId: string, slot: EquipSlot) => boolean;
   markItemSeen: (itemId: ItemId) => void;
@@ -205,8 +217,13 @@ interface GameState {
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
   /** Use a consumable outside combat (heal HP/mana). Returns false if wasted. */
   useConsumable: (itemId: ItemId, heroId: string) => boolean;
+  /** Read a spell-scroll to teach its spell to an eligible caster (consumes it). */
+  learnSpell: (itemId: ItemId, heroId: string) => { ok: boolean; text: string };
   tickCombat: (now: number) => void;
 }
+
+/** Monotonic id for quest toasts so the ToastHost can tell new ones apart. */
+let questToastSeq = 0;
 
 /** Engagement radius² (squared euclid) shared with input.ts. ~5 tiles — pulls
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
@@ -303,6 +320,89 @@ export const useGame = create<GameState>((set, get) => {
     }
   }
 
+  /** Open a chest for real: spring an armed trap, roll loot, mark it opened.
+   *  Shared by the safe-open path and the brute-force path so the trap can
+   *  never be bypassed. Callers gate on locked/jammed/strength beforehand. */
+  function revealChest(prop: Prop) {
+    if (prop.trapped && !prop.disarmed) springTrap();
+    const loot = rollChestLoot(prop.lootTier);
+    const goldGain = loot.gold[0];
+    set((s) => ({
+      props: s.props.map((p) =>
+        p.id === prop.id ? { ...p, opened: true, disarmed: true } : p,
+      ),
+      gold: s.gold + goldGain,
+      lastGoldGainAt: goldGain > 0 ? performance.now() : s.lastGoldGainAt,
+      lastGoldGainAmount: goldGain > 0 ? goldGain : s.lastGoldGainAmount,
+      hoveredPropId: null,
+    }));
+    get().addItems(loot.items);
+    // Quest hook: the trapped chest is the side quest's hidden cache.
+    if (prop.trapped) get().completeQuest('hidden-cache');
+  }
+
+  /** Pass through an (already-unlocked) door. Every door is a portal to
+   *  another location — swap the world and reposition the party. Doors never
+   *  open "in place" (no carving a hole in the wall). A door with no configured
+   *  destination is a level-design error — we warn and do nothing. */
+  function traverseDoor(prop: Prop) {
+    const { currentMapId } = get();
+    const target = doorTargetFor(currentMapId, prop.x, prop.y);
+    if (!target) {
+      // eslint-disable-next-line no-console
+      console.warn('[door] no destination configured for', currentMapId, prop.x, prop.y);
+      set({ doorPropId: null });
+      return;
+    }
+    // Map portal: keep party HP/mana/inventory/gold/equipment/spells/xp — only
+    // the world (map, enemies, props, visited) gets swapped.
+    const newMap = buildMap(target.mapId);
+    const enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+    const newProps = newMap.propSpawns.map((s) =>
+      makeProp(s.type, s.x, s.y, {
+        locked: s.locked,
+        trapped: s.trapped,
+        doorLocked: s.doorLocked,
+        questDoor: s.questDoor,
+        keyId: s.keyId,
+      }),
+    );
+    const visited = new Set<number>();
+    markVisited(visited, newMap, target.exitX, target.exitY);
+    set({
+      currentMapId: target.mapId,
+      map: newMap,
+      enemies,
+      props: newProps,
+      logical: { x: target.exitX, y: target.exitY, facing: target.exitFacing },
+      visual: {
+        x: target.exitX + 0.5,
+        y: target.exitY + 0.5,
+        angle: angleForFacing(target.exitFacing),
+      },
+      anim: null,
+      visited,
+      combat: null,
+      pendingEngage: null,
+      defending: new Set(),
+      guarding: {},
+      doorPropId: null,
+    });
+  }
+
+  /** Remove one unit of an item from the inventory (for spent keys). */
+  function consumeOneItem(itemId: ItemId) {
+    set((s) => ({
+      inventory: s.inventory
+        .map((st) => (st.itemId === itemId ? { ...st, count: st.count - 1 } : st))
+        .filter((st) => st.count > 0),
+    }));
+  }
+
+  function inventoryCount(itemId: ItemId): number {
+    return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
+  }
+
   function setEnemyState(id: string, state: EnemyState) {
     set((s) => ({
       enemies: s.enemies.map((e) => (e.id === id ? { ...e, state } : e)),
@@ -320,19 +420,30 @@ export const useGame = create<GameState>((set, get) => {
     const idx = s.party.findIndex((c) => c.id === heroId);
     const hero = s.party[idx];
     if (!hero || hero.status === 'dead') return;
-    const hp = Math.max(0, hero.hp - dmg);
+    // A faith ward soaks damage first; the spillover hits real HP.
+    let shield = hero.shield;
+    let toHp = dmg;
+    if (shield > 0) {
+      const absorbed = Math.min(shield, toHp);
+      shield -= absorbed;
+      toHp -= absorbed;
+      if (absorbed > 0) {
+        appendLog({ kind: 'info', text: `Щит ${hero.name} поглощает ${absorbed}.` });
+      }
+    }
+    const hp = Math.max(0, hero.hp - toHp);
     const ko = hp <= 0 && hero.hp > 0;
     const party = s.party.map((c, i) =>
-      i === idx ? { ...c, hp, status: hp <= 0 ? ('unconscious' as const) : c.status } : c,
+      i === idx ? { ...c, hp, shield, status: hp <= 0 ? ('unconscious' as const) : c.status } : c,
     );
     const fx: DamageFx = {
       id: damageFxId(),
       partyIdx: idx,
       name: hero.name,
-      amount: dmg,
+      amount: toHp,
       dtype,
       crit,
-      severity: Math.max(0, Math.min(1, dmg / Math.max(1, hero.hpMax))),
+      severity: Math.max(0, Math.min(1, toHp / Math.max(1, hero.hpMax))),
       ko,
       t0: performance.now(),
     };
@@ -552,7 +663,18 @@ export const useGame = create<GameState>((set, get) => {
         advanceTurn();
         return;
       }
-      set({ combat: { ...s.combat, awaitingHero: true } });
+      // Tick down a timed attack buff (blessing) at the start of the hero's turn.
+      if (hero && hero.atkBuff && hero.atkBuff.turns > 0) {
+        const remaining = hero.atkBuff.turns - 1;
+        set({
+          party: s.party!.map((c) =>
+            c.id === hero.id
+              ? { ...c, atkBuff: remaining > 0 ? { amount: c.atkBuff!.amount, turns: remaining } : null }
+              : c,
+          ),
+        });
+      }
+      set({ combat: { ...get().combat!, awaitingHero: true } });
     } else {
       startEnemyTurn(performance.now());
     }
@@ -609,6 +731,31 @@ export const useGame = create<GameState>((set, get) => {
     // never takes hits from an enemy they can't see/target.
     const slotted = s.combat.frontSlots.some((sl) => sl.enemyId === enemy.id);
     if (!slotted) {
+      advanceTurn();
+      return;
+    }
+    // Poison ticks at the start of the enemy's turn (DoT from venom spells).
+    if (enemy.poison && enemy.poison.turns > 0) {
+      const dmg = enemy.poison.power;
+      const remaining = enemy.poison.turns - 1;
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemy.id ? { ...e, poison: remaining > 0 ? { turns: remaining, power: e.poison!.power } : null } : e,
+        ),
+      });
+      appendLog({ kind: 'damage', text: `${ENEMIES[enemy.type].name} страдает от яда: ${dmg}.` });
+      pushVfx({ kind: 'number', id: vfxId(), text: `−${dmg}`, tone: 'dmg', target: { kind: 'enemy', enemyId: enemy.id }, t0: now });
+      applyDamageToEnemy(enemy.id, dmg);
+      const after = get().enemies.find((e) => e.id === enemy.id);
+      if (!after || after.hp <= 0) {
+        advanceTurn();
+        return;
+      }
+    }
+    // Stunned enemies skip their turn (mage frost/holy control).
+    if (enemy.stunned > 0) {
+      appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} оглушён и пропускает ход.` });
+      set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? { ...e, stunned: e.stunned - 1 } : e)) });
       advanceTurn();
       return;
     }
@@ -689,8 +836,9 @@ export const useGame = create<GameState>((set, get) => {
       ? { x: heroPortraitPos(casterId).x, y: window.innerHeight - 18 }
       : undefined;
 
-    switch (spellId) {
-      case 'magic-arrow':
+    const def = SPELLS[spellId];
+    switch (def?.vfx) {
+      case 'arrow':
         for (const pos of enemyPositions) fireMagicArrowVfx(pos, origin);
         break;
       case 'fireball':
@@ -699,111 +847,111 @@ export const useGame = create<GameState>((set, get) => {
       case 'lightning':
         for (const pos of enemyPositions) fireLightningVfx(pos);
         break;
-      case 'cure-light-wounds':
+      case 'heal':
         for (const pos of heroPositions) fireHealVfx(pos);
         break;
     }
   }
 
-  /** Apply a spell cast — handles damage / heal, single / AOE, with VFX
-   *  numbers and combat log. Mana was already deducted in performHeroSpell. */
+  /** World-flash colour for a spell's impact light, keyed by VFX family. */
+  const SPELL_FLASH: Record<string, { r: number; g: number; b: number; radius: number }> = {
+    arrow:     { r: 180, g: 80,  b: 255, radius: 4.0 },
+    fireball:  { r: 255, g: 110, b: 20,  radius: 6.5 },
+    lightning: { r: 140, g: 210, b: 255, radius: 5.0 },
+    heal:      { r: 150, g: 230, b: 130, radius: 4.5 },
+  };
+
+  /** Apply a spell cast — damage (+ stun/poison riders), heal, AoE heal,
+   *  shield, attack buff, revive. Mana was already deducted in performHeroSpell. */
   function resolveSpellCast(caster: Character, p: PendingAction) {
     const s = get();
     if (!s.combat || !s.party || !p.spellId) return;
-    const spellDef = SPELLS[p.spellId as SpellId];
-    if (!spellDef) return;
+    const def = SPELLS[p.spellId as SpellId];
+    if (!def) return;
     const now = performance.now();
-
-    // Build the list of resolved targets. AOE → all live enemies in slots.
-    const targets: { kind: 'hero' | 'enemy'; id: string; name: string; partyIdx: number }[] = [];
     const refs: PendingAction['targets'] = p.targets ?? (p.target ? [p.target] : []);
-    for (const ref of refs) {
-      if (ref.kind === 'enemy') {
-        const e = s.enemies.find((x) => x.id === ref.id);
-        if (e && e.hp > 0) {
-          targets.push({ kind: 'enemy', id: e.id, name: ENEMIES[e.type].name, partyIdx: -1 });
-        }
-      } else {
-        const idx = s.party.findIndex((c) => c.id === ref.id);
-        const c = s.party[idx];
-        if (c && c.status !== 'dead') {
-          targets.push({ kind: 'hero', id: c.id, name: c.name, partyIdx: idx });
-        }
-      }
-    }
-
-    if (targets.length === 0) {
-      appendLog({ kind: 'info', text: `${caster.name}: ${spellDef.name} — нет цели.` });
-      return;
-    }
-
-    appendLog({
-      kind: 'spell',
-      text: `${caster.name} → ${spellDef.name}.`,
-    });
-
-    // VFX projectile was already fired at commit-time in performHeroSpell —
-    // its impact burst spawns ~now (projectileMs synced with applyAt).
 
     const castStat = CLASSES[caster.classId].castStat;
     const casterPower = caster.attributes[castStat] + effectiveStats(caster).spellPower;
-    for (const t of targets) {
-      const result = rollSpellEffect(spellDef, casterPower);
-      if (spellDef.effect === 'damage' && t.kind === 'enemy') {
-        const critTag = result.crit ? ' КРИТ!' : '';
-        appendLog({
-          kind: result.crit ? 'crit' : 'damage',
-          text: `  → ${t.name}: ${result.amount}.${critTag}`,
-        });
-        pushVfx({
-          kind: 'number',
-          id: vfxId(),
-          text: result.crit ? `−${result.amount} КРИТ!` : `−${result.amount}`,
-          tone: result.crit ? 'crit' : 'dmg',
-          target: { kind: 'enemy', enemyId: t.id },
-          t0: now,
-        });
-        pushVfx({
-          kind: 'shake',
-          id: vfxId(),
-          magnitude: result.crit ? 0.6 : 0.4,
-          t0: now,
-        });
-        // World-space light flash at the hit enemy's position
-        const hitEnemy = get().enemies.find((e) => e.id === t.id);
-        if (hitEnemy) {
-          const SPELL_COLORS: Record<string, { r: number; g: number; b: number; radius: number }> = {
-            'magic-arrow': { r: 180, g: 80,  b: 255, radius: 4.0 },
-            'fireball':    { r: 255, g: 110, b: 20,  radius: 6.5 },
-            'lightning':   { r: 140, g: 210, b: 255, radius: 5.0 },
-          };
-          const col = p.spellId ? (SPELL_COLORS[p.spellId] ?? { r: 200, g: 200, b: 255, radius: 3.5 }) : { r: 200, g: 200, b: 255, radius: 3.5 };
-          pushVfx({
-            kind: 'world-flash',
-            id: vfxId(),
-            x: hitEnemy.x + 0.5,
-            y: hitEnemy.y + 0.5,
-            r: col.r, g: col.g, b: col.b,
-            radius: col.radius,
-            strength: 1.3,
-            t0: now,
-          });
+
+    appendLog({ kind: 'spell', text: `${caster.name} → ${def.name}.` });
+
+    const enemyTargets = () =>
+      refs
+        .filter((r) => r.kind === 'enemy')
+        .map((r) => s.enemies.find((e) => e.id === r.id))
+        .filter((e): e is Enemy => !!e && e.hp > 0);
+    const heroTargets = (includeDowned: boolean) =>
+      refs
+        .filter((r) => r.kind === 'hero')
+        .map((r) => s.party!.find((c) => c.id === r.id))
+        .filter((c): c is Character => !!c && (includeDowned || c.status === 'ok'));
+    const heroIdx = (id: string) => s.party!.findIndex((c) => c.id === id);
+    const flash = SPELL_FLASH[def.vfx] ?? SPELL_FLASH.arrow;
+
+    switch (def.effect) {
+      case 'damage': {
+        for (const e of enemyTargets()) {
+          const result = rollSpellEffect(def, casterPower);
+          const critTag = result.crit ? ' КРИТ!' : '';
+          appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${result.amount}.${critTag}` });
+          pushVfx({ kind: 'number', id: vfxId(), text: result.crit ? `−${result.amount} КРИТ!` : `−${result.amount}`, tone: result.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: e.id }, t0: now });
+          pushVfx({ kind: 'shake', id: vfxId(), magnitude: result.crit ? 0.6 : 0.4, t0: now });
+          pushVfx({ kind: 'world-flash', id: vfxId(), x: e.x + 0.5, y: e.y + 0.5, r: flash.r, g: flash.g, b: flash.b, radius: flash.radius, strength: 1.3, t0: now });
+          applyDamageToEnemy(e.id, result.amount);
+          // Status rider (frost stun / venom) — only on a target still alive.
+          const after = get().enemies.find((x) => x.id === e.id);
+          if (def.rider && after && after.hp > 0 && Math.random() < def.rider.chance) {
+            if (def.rider.status === 'stun') {
+              set({ enemies: get().enemies.map((x) => (x.id === e.id ? { ...x, stunned: Math.max(x.stunned, def.rider!.turns) } : x)) });
+              appendLog({ kind: 'info', text: `  ${ENEMIES[e.type].name} оглушён.` });
+            } else {
+              set({ enemies: get().enemies.map((x) => (x.id === e.id ? { ...x, poison: { turns: def.rider!.turns, power: def.rider!.power ?? 2 } } : x)) });
+              appendLog({ kind: 'info', text: `  ${ENEMIES[e.type].name} отравлен.` });
+            }
+          }
         }
-        applyDamageToEnemy(t.id, result.amount);
-      } else if (spellDef.effect === 'heal' && t.kind === 'hero') {
-        appendLog({
-          kind: 'heal',
-          text: `  → ${t.name}: +${result.amount} HP.`,
-        });
-        pushVfx({
-          kind: 'number',
-          id: vfxId(),
-          text: `+${result.amount}`,
-          tone: 'dmg',
-          target: { kind: 'hero', partyIdx: t.partyIdx },
-          t0: now,
-        });
-        applyHealToHero(t.id, result.amount);
+        break;
+      }
+      case 'heal':
+      case 'heal-all': {
+        for (const c of heroTargets(false)) {
+          const result = rollSpellEffect(def, casterPower);
+          appendLog({ kind: 'heal', text: `  → ${c.name}: +${result.amount} HP.` });
+          pushVfx({ kind: 'number', id: vfxId(), text: `+${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+          applyHealToHero(c.id, result.amount);
+        }
+        break;
+      }
+      case 'shield': {
+        for (const c of heroTargets(false)) {
+          const result = rollSpellEffect(def, casterPower);
+          set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, shield: Math.max(x.shield, result.amount) } : x)) });
+          appendLog({ kind: 'info', text: `  → ${c.name}: щит ${result.amount}.` });
+          pushVfx({ kind: 'number', id: vfxId(), text: `⛨${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+        }
+        break;
+      }
+      case 'buff-attack': {
+        const amount = def.buffAttack ?? 0;
+        const turns = def.duration ?? 3;
+        for (const c of heroTargets(false)) {
+          set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, atkBuff: { amount, turns } } : x)) });
+          pushVfx({ kind: 'number', id: vfxId(), text: `+${amount} атк`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+        }
+        appendLog({ kind: 'info', text: `  Партия благословлена (+${amount} к атаке, ${turns} р.).` });
+        break;
+      }
+      case 'revive': {
+        for (const c of heroTargets(true)) {
+          if (c.status === 'ok') continue; // already up
+          const result = rollSpellEffect(def, casterPower);
+          const hp = Math.min(c.hpMax, Math.max(1, result.amount));
+          set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, status: 'ok' as const, hp, stunned: 0 } : x)) });
+          appendLog({ kind: 'heal', text: `  ${c.name} возвращается в строй (+${hp} HP).` });
+          pushVfx({ kind: 'number', id: vfxId(), text: `+${hp}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+        }
+        break;
       }
     }
   }
@@ -911,6 +1059,10 @@ export const useGame = create<GameState>((set, get) => {
 
     const targetDefending = p.target?.kind === 'hero' && s.defending.has(heroTargetId);
     const outcome = rollAttack(actor, target, !!targetDefending);
+    // A blessed hero hits harder — add the flat attack buff to a landed blow.
+    if (!outcome.miss && 'attributes' in actor && (actor as Character).atkBuff) {
+      outcome.damage += (actor as Character).atkBuff!.amount;
+    }
 
     const actorName = nameOf(actor);
     const targetName = nameOf(target);
@@ -1046,20 +1198,32 @@ export const useGame = create<GameState>((set, get) => {
     const rx = -fdy;
     const ry = fdx;
 
-    // V-formation: center one step ahead (engagement tile), flanks two
-    // steps ahead and one to each side. Center reads as "directly opposing"
-    // the party; flanks tuck behind via z-buffer occlusion when overlapping.
-    const vFormation = [
-      { x: px + fdx, y: py + fdy, lateral: 0 },                    // center, depth 1
-      { x: px + 2 * fdx + lx, y: py + 2 * fdy + ly, lateral: -1 }, // left flank, depth 2
-      { x: px + 2 * fdx + rx, y: py + 2 * fdy + ry, lateral: 1 },  // right flank, depth 2
-    ].filter((c) => tileAt(map, c.x, c.y) !== 'wall');
-    if (vFormation.length > 0) return vFormation;
+    // V-formation: center one step ahead (engagement tile), flanks two steps
+    // ahead, one to each side. The RENDER position is pushed `PUSH` tiles
+    // further out so the nearest enemy isn't right in the camera's face (too
+    // big) — its sprite, HP bar, numbers and VFX all follow because they
+    // project this position. Wall-checks use the INTEGER base tile.
+    // [baseDepth(int, wall-check), renderDepth(float), offX, offY, lateral].
+    // Centre sits a touch back from the engagement tile; flanks sit closer than
+    // before so they don't read as tiny. Sprite/HP/numbers/VFX follow.
+    const defs: [number, number, number, number, number][] = [
+      [1, 1.25, 0, 0, 0],   // center
+      [2, 2.0, lx, ly, -1], // left flank
+      [2, 2.0, rx, ry, 1],  // right flank
+    ];
+    const open = defs.filter(([d, , ox, oy]) => tileAt(map, px + d * fdx + ox, py + d * fdy + oy) !== 'wall');
+    const built = open.map(([, rd, ox, oy, lateral]) => ({
+      x: px + rd * fdx + ox,
+      y: py + rd * fdy + oy,
+      lateral,
+    }));
+    if (built.length > 0) return built;
 
-    // Fallback for tight corridor: just the engagement tile.
-    return [{ x: px + fdx, y: py + fdy, lateral: 0 }].filter(
-      (c) => tileAt(map, c.x, c.y) !== 'wall',
-    );
+    // Fallback for tight corridor: just the engagement tile (pushed).
+    if (tileAt(map, px + fdx, py + fdy) !== 'wall') {
+      return [{ x: px + 1.25 * fdx, y: py + 1.25 * fdy, lateral: 0 }];
+    }
+    return [];
   }
 
   /** Staging tiles BEHIND the front V — deeper ranks where reinforcements
@@ -1267,9 +1431,7 @@ export const useGame = create<GameState>((set, get) => {
     },
     quests: {},
     trackedQuestId: null,
-    lastQuestAt: null,
-    lastQuestText: null,
-    lastQuestKind: null,
+    questToasts: [],
     setTrackedQuest: (id) => set((s) => ({ trackedQuestId: s.trackedQuestId === id ? null : id })),
     startQuest: (id) => {
       const def = QUESTS[id];
@@ -1280,9 +1442,7 @@ export const useGame = create<GameState>((set, get) => {
         quests: { ...s.quests, [id]: { status: 'active', stageIdx: 0 } },
         // Auto-track the first quest taken while nothing else is tracked.
         trackedQuestId: s.trackedQuestId ?? id,
-        lastQuestAt: performance.now(),
-        lastQuestText: `Новый квест: ${def.title}`,
-        lastQuestKind: 'started',
+        questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Новый квест: ${def.title}`, kind: 'started' as const }].slice(-8),
       }));
     },
     advanceQuest: (id, toStageIdx) => {
@@ -1300,9 +1460,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!def || !cur || cur.status !== 'active') return;
       set((s) => ({
         quests: { ...s.quests, [id]: { ...cur, status: 'completed' } },
-        lastQuestAt: performance.now(),
-        lastQuestText: `Квест выполнен: ${def.title}`,
-        lastQuestKind: 'completed',
+        questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Квест выполнен: ${def.title}`, kind: 'completed' as const }].slice(-8),
       }));
       // Grant reward.
       const r = def.reward;
@@ -1325,9 +1483,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!def || !cur || cur.status !== 'active') return;
       set((s) => ({
         quests: { ...s.quests, [id]: { ...cur, status: 'failed' } },
-        lastQuestAt: performance.now(),
-        lastQuestText: `Квест провален: ${def.title}`,
-        lastQuestKind: 'failed',
+        questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Квест провален: ${def.title}`, kind: 'failed' as const }].slice(-8),
       }));
       retrackAfter(id);
     },
@@ -1445,73 +1601,105 @@ export const useGame = create<GameState>((set, get) => {
 
     promptDoor: (propId) => set({ doorPropId: propId }),
     closeDoorPrompt: () => set({ doorPropId: null }),
+
     openDoor: (propId) => {
-      const { props, currentMapId } = get();
-      const prop = props.find((p) => p.id === propId);
-      if (!prop || prop.type !== 'door') return;
-      const target = doorTargetFor(currentMapId, prop.x, prop.y);
-      if (!target) {
-        // No destination configured — close prompt, log for debug.
-        // eslint-disable-next-line no-console
-        console.warn('[door] no link for', currentMapId, prop.x, prop.y);
-        set({ doorPropId: null });
-        return;
+      const prop = get().props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'door' || prop.opened) return;
+      // Only an unlocked, non-quest door opens with a simple shove.
+      if (prop.questDoor || prop.doorLocked) return;
+      traverseDoor(prop);
+    },
+
+    unlockDoor: (propId) => {
+      const prop = get().props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'door' || prop.opened) {
+        return { ok: false, text: 'Дверь уже открыта.' };
       }
-      // Build the destination map and reposition the party. We keep the
-      // party's HP/mana/inventory/gold/equipment/spells/xp — only the
-      // world (map, enemies, props, visited) gets swapped.
-      const newMap = buildMap(target.mapId);
-      const enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-      const newProps = newMap.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped }));
-      const visited = new Set<number>();
-      markVisited(visited, newMap, target.exitX, target.exitY);
-      set({
-        currentMapId: target.mapId,
-        map: newMap,
-        enemies,
-        props: newProps,
-        logical: { x: target.exitX, y: target.exitY, facing: target.exitFacing },
-        visual: {
-          x: target.exitX + 0.5,
-          y: target.exitY + 0.5,
-          angle: angleForFacing(target.exitFacing),
-        },
-        anim: null,
-        visited,
-        combat: null,
-        pendingEngage: null,
-        defending: new Set(),
-        guarding: {},
-        doorPropId: null,
-      });
+      // Quest door: only its unique key works — nothing else.
+      if (prop.questDoor) {
+        const keyId = prop.keyId;
+        if (!keyId || inventoryCount(keyId) < 1) {
+          return { ok: false, text: 'Нужен особый ключ от этой двери.' };
+        }
+        consumeOneItem(keyId);
+        const name = ITEMS[keyId]?.name ?? 'ключ';
+        traverseDoor(prop);
+        return { ok: true, text: `${name} подходит. Дверь отворяется.` };
+      }
+      // Normal locked door: a silver key.
+      if (!prop.doorLocked) {
+        traverseDoor(prop);
+        return { ok: true, text: 'Открыто.' };
+      }
+      if (inventoryCount('silver-key') < 1) {
+        return { ok: false, text: 'Нет серебряного ключа.' };
+      }
+      consumeOneItem('silver-key');
+      traverseDoor(prop);
+      return { ok: true, text: 'Серебряный ключ поворачивается в замке.' };
+    },
+
+    pickDoorLock: (propId) => {
+      const { props, party } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'door' || prop.opened || !prop.doorLocked || prop.questDoor) {
+        return { ok: false, text: 'Здесь нечего взламывать.' };
+      }
+      if (prop.doorJammed) return { ok: false, text: 'Замок заклинило — только силой.' };
+      const rogue = party ? bestRogue(party) : null;
+      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы вскрыть замок.' };
+      const r = rollSkill(rogue.attributes.dex, DOOR_LOCK_DC);
+      if (r.success) {
+        traverseDoor(prop);
+        return { ok: true, text: r.crit ? 'Щелчок — и дверь открыта.' : 'Замок поддался.' };
+      }
+      // Failure jams the door lock — picking is no longer possible, force only.
+      set({ props: get().props.map((p) => (p.id === propId ? { ...p, doorJammed: true } : p)) });
+      return { ok: false, text: 'Отмычка сломалась — замок заклинило. Остаётся только сила.' };
+    },
+
+    bashDoor: (propId) => {
+      const { props, party } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'door' || prop.opened || prop.questDoor) {
+        return { ok: false, text: 'Эту дверь силой не взять.' };
+      }
+      const bruiser = party ? bestBruiser(party) : null;
+      if (!bruiser) return { ok: false, text: 'Некому выламывать дверь.' };
+      const r = rollSkill(bruiser.attributes.str, FORCE_DC);
+      if (!r.success) return { ok: false, text: 'Дверь выдержала удар — попробуйте ещё.' };
+      traverseDoor(prop);
+      return { ok: true, text: r.crit ? 'Дверь слетает с петель!' : 'Дверь выломана.' };
     },
 
     openChest: (propId) => {
       const { props } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'chest' || prop.opened) return false;
-      // Still locked — can't just open it (needs lockpicking).
-      if (prop.locked) return false;
-      // Armed trap not yet disarmed — opening springs it.
-      if (prop.trapped && !prop.disarmed) {
-        springTrap();
-      }
-      const loot = rollChestLoot(prop.lootTier);
-      const goldGain = loot.gold[0];
-      const nextProps = props.map((p) =>
-        p.id === propId ? { ...p, opened: true, disarmed: true } : p,
-      );
-      set((s) => ({
-        props: nextProps,
-        gold: s.gold + goldGain,
-        lastGoldGainAt: goldGain > 0 ? performance.now() : s.lastGoldGainAt,
-        lastGoldGainAmount: goldGain > 0 ? goldGain : s.lastGoldGainAmount,
-        hoveredPropId: null,
-      }));
-      get().addItems(loot.items);
-      // Quest hook: the trapped chest is the side quest's hidden cache.
-      if (prop.trapped) get().completeQuest('hidden-cache');
+      // A locked or jammed lid won't just lift — needs lockpicking or force.
+      if (prop.locked || prop.lockBroken) return false;
+      revealChest(prop);
       return true;
+    },
+
+    forceChest: (propId) => {
+      const { props, party } = get();
+      const prop = props.find((p) => p.id === propId);
+      if (!prop || prop.type !== 'chest' || prop.opened) {
+        return { ok: false, text: 'Сундук уже открыт.' };
+      }
+      const bruiser = party ? bestBruiser(party) : null;
+      if (!bruiser) return { ok: false, text: 'Некому ломать сундук.' };
+      const r = rollSkill(bruiser.attributes.str, FORCE_DC);
+      if (!r.success) {
+        return { ok: false, text: 'Крышка не поддалась — попробуйте ещё раз.' };
+      }
+      // Smashed open: an armed trap still bites (revealChest springs it).
+      revealChest(prop);
+      return {
+        ok: true,
+        text: r.crit ? 'Крышка разлетелась в щепки!' : 'Сундук вскрыт силой.',
+      };
     },
 
     promptChest: (propId) => set({ chestPromptId: propId, hoveredPropId: null }),
@@ -1575,7 +1763,7 @@ export const useGame = create<GameState>((set, get) => {
       const visited = new Set<number>();
       markVisited(visited, map, map.startX, map.startY);
       const enemies = map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier }));
+      const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId }));
       clearSave();
       set({
         map,
@@ -1605,9 +1793,7 @@ export const useGame = create<GameState>((set, get) => {
         doorPropId: null,
         quests: {},
         trackedQuestId: null,
-        lastQuestAt: null,
-        lastQuestText: null,
-        lastQuestKind: null,
+        questToasts: [],
       });
       get().startQuest('iron-heart');
       get().startQuest('hidden-cache');
@@ -1764,6 +1950,9 @@ export const useGame = create<GameState>((set, get) => {
         { itemId: 'potion-health',    count: 3 },
         { itemId: 'potion-mana',      count: 2 },
         { itemId: 'rations',          count: 5 },
+        // Keys — to exercise locked / quest doors in the sandbox
+        { itemId: 'silver-key',       count: 2 },
+        { itemId: 'monster-door-key', count: 1 },
       ];
       set({
         party: testParty,
@@ -1778,7 +1967,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!save) return false;
       const restoredProps = map.propSpawns.map((s) => {
         const fromSave = save.props.find((p) => p.x === s.x && p.y === s.y && p.type === s.type);
-        return fromSave ?? makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped });
+        return fromSave ?? makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId });
       });
       const restoredParty = save.party.map((c) => recomputeMaxes({
         ...c,
@@ -1786,6 +1975,8 @@ export const useGame = create<GameState>((set, get) => {
         spells: c.spells ?? [],
         row: c.row ?? defaultRow(c.classId),
         stunned: 0,
+        shield: 0,
+        atkBuff: null,
       }));
       set({
         map,
@@ -1993,10 +2184,10 @@ export const useGame = create<GameState>((set, get) => {
       set({
         scene: 'combat',
         pendingEngage: null,
-        // Clear any leftover stun from a previous fight.
-        party: party.map((c) => (c.stunned ? { ...c, stunned: 0 } : c)),
+        // Clear any leftover combat statuses from a previous fight.
+        party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null })),
         logical: { ...logical, facing },
-        enemies: nextEnemies,
+        enemies: nextEnemies.map((e) => ({ ...e, stunned: 0, poison: null })),
         anim: {
           from: { ...visual },
           to: { x: targetVisualX, y: targetVisualY, angle: to },
@@ -2032,6 +2223,9 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     endCombat: () => {
+      // Clear combat-transient statuses so wards/buffs don't leak into the
+      // dungeon. (Poison/stun on enemies dies with them, but be tidy anyway.)
+      const party = get().party;
       set({
         scene: 'dungeon',
         combat: null,
@@ -2039,6 +2233,8 @@ export const useGame = create<GameState>((set, get) => {
         defending: new Set(),
         guarding: {},
         hoveredEnemyId: null,
+        party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, stunned: 0 })) : party,
+        enemies: get().enemies.map((e) => ({ ...e, stunned: 0, poison: null })),
       });
     },
 
@@ -2167,6 +2363,18 @@ export const useGame = create<GameState>((set, get) => {
         const ally = s.party.find((c) => c.id === heroId);
         if (!ally || ally.status === 'dead') return;
         target = { kind: 'hero', id: ally.id };
+      } else if (def.target === 'all-allies') {
+        const allyRefs = s.party
+          .filter((c) => c.status !== 'dead')
+          .map((c) => ({ kind: 'hero' as const, id: c.id }));
+        if (allyRefs.length === 0) return;
+        targets = allyRefs;
+      } else if (def.target === 'dead-ally') {
+        // Revive — must pick a downed (unconscious/dead) ally.
+        if (!targetHeroId) return;
+        const ally = s.party.find((c) => c.id === targetHeroId);
+        if (!ally || ally.status === 'ok') return;
+        target = { kind: 'hero', id: ally.id };
       } else if (def.target === 'self') {
         target = { kind: 'hero', id: hero.id };
       }
@@ -2232,6 +2440,32 @@ export const useGame = create<GameState>((set, get) => {
         }),
       }));
       return true;
+    },
+
+    learnSpell: (itemId, heroId) => {
+      const s = get();
+      if (!s.party || s.combat) return { ok: false, text: 'Не во время боя.' };
+      const stack = s.inventory.find((st) => st.itemId === itemId);
+      if (!stack || stack.count < 1) return { ok: false, text: 'Свитка нет.' };
+      const def = ITEMS[itemId];
+      const spellId = def.teachesSpell;
+      if (!spellId) return { ok: false, text: 'Это не свиток заклинания.' };
+      const spell = SPELLS[spellId];
+      const hero = s.party.find((c) => c.id === heroId);
+      if (!hero || hero.status === 'dead') return { ok: false, text: 'Недоступный герой.' };
+      if (!spell.classes.includes(hero.classId)) {
+        return { ok: false, text: `${hero.name} не из тех, кто читает такие свитки.` };
+      }
+      if (hero.spells.includes(spellId)) {
+        return { ok: false, text: `${hero.name} уже знает «${spell.name}».` };
+      }
+      consumeOneItem(itemId);
+      set({
+        party: get().party!.map((c) =>
+          c.id === heroId ? { ...c, spells: [...c.spells, spellId] } : c,
+        ),
+      });
+      return { ok: true, text: `${hero.name} изучает «${spell.name}»!` };
     },
 
     performHeroItem: (itemId, targetHeroId) => {

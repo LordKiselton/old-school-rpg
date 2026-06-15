@@ -11,9 +11,25 @@ const COLOR_BY_SCHOOL: Record<SpellSchool, string> = {
 
 const GLYPH_BY_ID: Partial<Record<SpellId, string>> = {
   'magic-arrow':       '➷',
+  'frost-shard':       '❅',
   fireball:            '☼',
   lightning:           '⚡',
+  'venom-bolt':        '☣',
+  'ice-nova':          '❆',
+  'arcane-blast':      '✸',
+  'chain-lightning':   '⚡',
+  meteor:              '☄',
+  disintegrate:        '✺',
   'cure-light-wounds': '✚',
+  bless:               '✦',
+  smite:               '†',
+  'cure-wounds':       '✚',
+  'shield-of-faith':   '⛨',
+  'holy-bolt':         '☀',
+  'prayer-of-healing': '❀',
+  sanctuary:           '⛨',
+  'greater-heal':      '✚',
+  resurrection:        '☥',
 };
 
 export function SpellIcon({

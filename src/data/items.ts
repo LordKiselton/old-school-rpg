@@ -1,6 +1,10 @@
 import type { Attribute, ClassId } from './classes';
+import { SPELLS, type SpellId } from './spells';
 
 export type ItemType = 'weapon' | 'armor' | 'shield' | 'accessory' | 'consumable' | 'misc';
+
+/** Spell-scroll item ids — one per spell, generated as `scroll-<spellId>`. */
+export type ScrollId = `scroll-${SpellId}`;
 export type ItemId =
   | 'sword'
   | 'dagger'
@@ -27,7 +31,10 @@ export type ItemId =
   | 'pendant-of-faith'
   | 'potion-health'
   | 'potion-mana'
-  | 'rations';
+  | 'rations'
+  | 'silver-key'
+  | 'monster-door-key'
+  | ScrollId;
 
 /** Concrete equipment slots on a character. */
 export type EquipSlot = 'leftHand' | 'rightHand' | 'armor' | 'accessory';
@@ -73,6 +80,9 @@ export interface ItemDef {
   classes?: ClassId[];
   stackable?: boolean;
   consumeEffect?: { kind: 'heal-hp' | 'heal-mana'; amount: number };
+  /** Reading this scroll teaches the spell to an eligible caster (then it's
+   *  consumed). Only a class listed on the spell can learn it. */
+  teachesSpell?: SpellId;
 }
 
 /** Default scaling attribute for a weapon category. */
@@ -89,7 +99,7 @@ export function categoryScaling(cat: WeaponCategory): Attribute {
   }
 }
 
-export const ITEMS: Record<ItemId, ItemDef> = {
+const BASE_ITEMS = {
   sword: {
     id: 'sword',
     name: 'Меч',
@@ -407,7 +417,49 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     stackable: true,
     weight: 1,
   },
-};
+  // --- Keys (misc) ---
+  // TODO: dedicated key art. Reusing item sprites as placeholders for now.
+  'silver-key': {
+    id: 'silver-key',
+    name: 'Серебряный ключ',
+    type: 'misc',
+    spritePath: '/sprites/items/potion-mana.png',
+    description: 'Универсальный ключ от запертых дверей подземелья. Расходуется при использовании.',
+    stackable: true,
+    weight: 0,
+  },
+  'monster-door-key': {
+    id: 'monster-door-key',
+    name: 'Клык-ключ',
+    type: 'misc',
+    spritePath: '/sprites/items/axe.png',
+    description: 'Костяной клык на цепи. Подходит лишь к одной двери — той, что скалится в глубине.',
+    stackable: false,
+    weight: 0,
+  },
+} satisfies Record<string, ItemDef>;
+
+/** One spell scroll per spell — reading it teaches the spell to an eligible
+ *  caster. Generated so the catalogue stays in sync with SPELLS. */
+const SCROLL_ITEMS: Record<ScrollId, ItemDef> = Object.fromEntries(
+  (Object.keys(SPELLS) as SpellId[]).map((spellId) => {
+    const sp = SPELLS[spellId];
+    const id = `scroll-${spellId}` as ScrollId;
+    return [id, {
+      id,
+      name: `Свиток: ${sp.name}`,
+      type: 'misc',
+      spritePath: '/sprites/items/scroll.png',
+      description: `Изучить «${sp.name}» (${sp.school === 'mage' ? 'маг' : 'жрец'}). ${sp.description}`,
+      stackable: false,
+      weight: 0,
+      teachesSpell: spellId,
+      classes: sp.classes,
+    } satisfies ItemDef];
+  }),
+) as Record<ScrollId, ItemDef>;
+
+export const ITEMS: Record<ItemId, ItemDef> = { ...BASE_ITEMS, ...SCROLL_ITEMS };
 
 export interface InventoryStack {
   itemId: ItemId;

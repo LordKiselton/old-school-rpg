@@ -54,6 +54,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'mace', count: 1, chance: 0.06 },
       { itemId: 'leather-armor', count: 1, chance: 0.05 },
       { itemId: 'oak-wand', count: 1, chance: 0.04 },
+      { itemId: 'silver-key', count: 1, chance: 0.06 },
+      { itemId: 'scroll-smite', count: 1, chance: 0.03 },
     ],
     spritePaths: {
       idle: '/sprites/skeleton-idle.png',
@@ -80,6 +82,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'chainmail', count: 1, chance: 0.15 },
       { itemId: 'amulet-of-vigor', count: 1, chance: 0.12 },
       { itemId: 'archmage-staff', count: 1, chance: 0.08 },
+      { itemId: 'scroll-disintegrate', count: 1, chance: 0.1 },
+      { itemId: 'scroll-resurrection', count: 1, chance: 0.1 },
     ],
     spritePaths: {
       idle: '/sprites/golem-idle.png',

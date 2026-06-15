@@ -247,7 +247,8 @@ export function CombatHud() {
                   className={`cast-spell-row${noMana ? ' no-mana' : ''}`}
                   disabled={noMana}
                   onClick={() => {
-                    if (sp.target === 'aoe-enemies' || sp.target === 'self') {
+                    if (sp.target === 'aoe-enemies' || sp.target === 'self' || sp.target === 'all-allies') {
+                      // No target pick needed — hits everyone / the caster.
                       performSpell(sp.id);
                       setCastFlow(null);
                     } else if (sp.target === 'enemy') {
@@ -258,7 +259,7 @@ export function CombatHud() {
                         setCastFlow(null);
                       }
                     } else {
-                      // ally-target → pick an ally
+                      // ally / dead-ally → pick a target
                       setCastFlow({ phase: 'pick-target', spellId: sp.id });
                     }
                   }}
@@ -335,6 +336,8 @@ export function CombatHud() {
         const sp = SPELLS[castFlow.spellId];
         const enemyTarget = sp.target === 'enemy';
         const allyTarget = sp.target === 'ally';
+        const deadAllyTarget = sp.target === 'dead-ally';
+        const downedAllies = party.filter((c) => c.status !== 'ok');
         return (
           <div className="action-menu cast-menu">
             <div className="action-active">
@@ -367,6 +370,22 @@ export function CombatHud() {
                   <span className="target-hp">{c.hp}/{c.hpMax}</span>
                 </button>
               ))}
+              {deadAllyTarget && downedAllies.map((c) => (
+                <button
+                  key={c.id}
+                  className="cast-target-row ally"
+                  onClick={() => {
+                    performSpell(sp.id, c.id);
+                    setCastFlow(null);
+                  }}
+                >
+                  <span>{c.name}</span>
+                  <span className="target-hp">{c.status === 'dead' ? 'мёртв' : 'без сознания'}</span>
+                </button>
+              ))}
+              {deadAllyTarget && downedAllies.length === 0 && (
+                <div className="cast-target-empty">Некого воскрешать.</div>
+              )}
             </div>
             <button className="cast-back-btn" onClick={() => setCastFlow({ phase: 'spell-list' })}>
               ← Назад

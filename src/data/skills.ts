@@ -30,10 +30,28 @@ export function bestRogue(party: Character[]): Character | null {
   return best;
 }
 
+/** The living character with the highest STR — brute force (smashing a chest
+ *  or barging a door) is a feat of muscle, so knights excel but anyone strong
+ *  may try. We pick the strongest living member regardless of class. */
+export function bestBruiser(party: Character[]): Character | null {
+  let best: Character | null = null;
+  for (const c of party) {
+    if (c.status === 'dead') continue;
+    if (!best || c.attributes.str > best.attributes.str) best = c;
+  }
+  return best;
+}
+
 // Difficulty of dungeon locks/traps (tuned against raw DEX ~10-16).
 export const LOCK_DC = 16;
 export const TRAP_DC = 19;
 export const TRAP_DAMAGE = 10;
+// Brute-force a chest open / bash a door (STR check). Forgiving DC — it's a
+// fallback so a chest/door is never permanently lost, just costly (the trap
+// still bites if you smash a chest without disarming).
+export const FORCE_DC = 13;
+// Picking a door lock is a touch easier than a treasure chest's.
+export const DOOR_LOCK_DC = 15;
 
 /** Rough success odds (%) of `statValue` against `dc`, for UI hints. */
 export function successChance(statValue: number, dc: number): number {

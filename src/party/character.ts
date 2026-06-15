@@ -44,6 +44,11 @@ export interface Character {
   row: Row;
   /** Turns the hero is stunned for (skips that many turns). 0 = not stunned. */
   stunned: number;
+  /** Temporary HP barrier (cleric ward) — absorbs damage before real HP.
+   *  Combat-transient; reset when a fight starts/ends. */
+  shield: number;
+  /** Flat attack bonus for `turns` rounds (cleric blessing). Null = none. */
+  atkBuff: { amount: number; turns: number } | null;
 }
 
 export interface EffectiveStats {
@@ -395,6 +400,8 @@ export function makeCharacter(draft: CharacterDraft): Character {
     spells: [...STARTER_SPELLS[draft.classId]],
     row: defaultRow(draft.classId),
     stunned: 0,
+    shield: 0,
+    atkBuff: null,
   };
 }
 

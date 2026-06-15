@@ -19,9 +19,7 @@ export function ToastHost() {
   const lvlAt = useGame((s) => s.lastLevelUpAt);
   const lvlName = useGame((s) => s.lastLevelUpName);
   const lvlLevel = useGame((s) => s.lastLevelUpLevel);
-  const questAt = useGame((s) => s.lastQuestAt);
-  const questText = useGame((s) => s.lastQuestText);
-  const questKind = useGame((s) => s.lastQuestKind);
+  const questToasts = useGame((s) => s.questToasts);
 
   const [queue, setQueue] = useState<QItem[]>([]);
   const seen = useRef({ loot: 0, rest: 0, lvl: 0, quest: 0 });
@@ -55,15 +53,14 @@ export function ToastHost() {
   }, [lvlAt]);
 
   useEffect(() => {
-    if (questAt && questAt !== seen.current.quest) {
-      seen.current.quest = questAt;
-      if (questText) {
-        const variant: ToastVariant = questKind === 'failed' ? 'quest-fail' : 'quest';
-        const icon = questKind === 'completed' ? '✓' : questKind === 'failed' ? '✗' : '❖';
-        enqueue(variant, icon, questText);
-      }
+    for (const qt of questToasts) {
+      if (qt.id <= seen.current.quest) continue;
+      seen.current.quest = qt.id;
+      const variant: ToastVariant = qt.kind === 'failed' ? 'quest-fail' : 'quest';
+      const icon = qt.kind === 'completed' ? '✓' : qt.kind === 'failed' ? '✗' : '❖';
+      enqueue(variant, icon, qt.text);
     }
-  }, [questAt]);
+  }, [questToasts]);
 
   if (queue.length === 0) return null;
   return (

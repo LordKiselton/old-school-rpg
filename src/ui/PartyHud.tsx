@@ -15,11 +15,20 @@ function pluralRounds(n: number): string {
 }
 
 /** Human-readable status list for the hover tip. Extend as new effects land. */
-function statusEffects(c: { status: string; stunned: number }): { text: string; bad: boolean }[] {
+function statusEffects(c: {
+  status: string;
+  stunned: number;
+  shield: number;
+  atkBuff: { amount: number; turns: number } | null;
+}): { text: string; bad: boolean }[] {
   if (c.status === 'dead') return [{ text: 'Мёртв', bad: true }];
   if (c.status === 'unconscious') return [{ text: 'Без сознания', bad: true }];
   const fx: { text: string; bad: boolean }[] = [];
   if (c.stunned > 0) fx.push({ text: `Оглушён: ${c.stunned} ${pluralRounds(c.stunned)}`, bad: true });
+  if (c.shield > 0) fx.push({ text: `Щит: ${c.shield}`, bad: false });
+  if (c.atkBuff && c.atkBuff.turns > 0) {
+    fx.push({ text: `Благословение: +${c.atkBuff.amount} атк (${c.atkBuff.turns} ${pluralRounds(c.atkBuff.turns)})`, bad: false });
+  }
   return fx.length ? fx : [{ text: 'В порядке', bad: false }];
 }
 
@@ -127,6 +136,14 @@ export function PartyHud() {
                 portraitId={c.portraitId}
                 size={PORTRAIT_SIZE}
               />
+              <div className="member-badges">
+                {c.status === 'unconscious' && <span className="member-badge ko">✖</span>}
+                {c.status === 'dead' && <span className="member-badge ko">☠</span>}
+                {c.stunned > 0 && <span className="member-badge stun">⚡{c.stunned}</span>}
+                {c.shield > 0 && <span className="member-badge shield" title={`Щит: ${c.shield}`}>⛨{c.shield}</span>}
+                {c.atkBuff && c.atkBuff.turns > 0 && <span className="member-badge buff" title={`+${c.atkBuff.amount} к атаке`}>⤊{c.atkBuff.amount}</span>}
+                {isDefending && <span className="member-badge defend">⛨</span>}
+              </div>
               {lastHit && (
                 <span
                   key={lastHit.id}

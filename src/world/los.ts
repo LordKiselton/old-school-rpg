@@ -1,6 +1,13 @@
 import type { GameMap } from './map';
 import { tileAt } from './map';
 
+/** A tile that blocks sight: walls and CLOSED doors. (An opened in-map door is
+ *  carved to floor, so it no longer blocks.) */
+function blocksSight(map: GameMap, x: number, y: number): boolean {
+  const t = tileAt(map, x, y);
+  return t === 'wall' || t === 'door';
+}
+
 export function hasLineOfSight(
   map: GameMap,
   x1: number,
@@ -32,12 +39,12 @@ export function hasLineOfSight(
     // a wall edge. If EITHER cell flanking the diagonal is a wall, sight is
     // blocked (prevents engaging an enemy "just behind the wall" you walk by).
     if (nx !== x && ny !== y) {
-      if (tileAt(map, nx, y) === 'wall' || tileAt(map, x, ny) === 'wall') return false;
+      if (blocksSight(map, nx, y) || blocksSight(map, x, ny)) return false;
     }
     x = nx;
     y = ny;
     if (x === x2 && y === y2) return true;
-    if (tileAt(map, x, y) === 'wall') return false;
+    if (blocksSight(map, x, y)) return false;
   }
   return false;
 }

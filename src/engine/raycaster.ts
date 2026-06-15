@@ -58,6 +58,7 @@ export interface RaycastInput {
     wall?: string;
     floor?: string;
     door?: string;
+    doorQuest?: string;
     wallTorch?: string;
     sky?: string;
     wallTopper?: { url: string; heightRatio: number };
@@ -187,6 +188,8 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const torchReady = !!torchImg && imageReady(torchImg);
   const doorImg = tileset?.door ? getImage(tileset.door) : null;
   const doorReady = !!doorImg && imageReady(doorImg);
+  const questDoorImg = tileset?.doorQuest ? getImage(tileset.doorQuest) : null;
+  const questDoorReady = !!questDoorImg && imageReady(questDoorImg);
 
   // Wall-topper silhouette (treetops / roofs / ridges) — drawn above each
   // wall column to break up the otherwise flat horizon line.
@@ -319,14 +322,21 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     // Door overlay — runs regardless of wallReady so doors stay visible
     // even before the biome's wall texture lands. The door PNG has
     // transparent margins so the wall (or fallback fill) shows through.
-    if (hitTile === 'door' && doorReady && dstH > 0) {
-      const dW = imageWidth(doorImg!);
-      const dH = imageHeight(doorImg!);
-      const dTexX = Math.max(0, Math.min(dW - 1, Math.floor(wallHit * dW)));
-      const dSrcY = fracTop * dH;
-      const dSrcH = (fracBot - fracTop) * dH;
-      if (dSrcH > 0) {
-        ctx.drawImage(doorImg!, dTexX, dSrcY, 1, dSrcH, x, dstY, 1, dstH);
+    if (hitTile === 'door' && dstH > 0) {
+      // Quest doors wear the monster-door texture; everything else the plain
+      // door. Each falls back to the other if its image hasn't loaded yet.
+      const isQuestDoor = map.questDoors?.has(mapY * map.width + mapX);
+      const useQuest = isQuestDoor && questDoorReady;
+      const img = useQuest ? questDoorImg! : doorReady ? doorImg! : questDoorReady ? questDoorImg! : null;
+      if (img) {
+        const dW = imageWidth(img);
+        const dH = imageHeight(img);
+        const dTexX = Math.max(0, Math.min(dW - 1, Math.floor(wallHit * dW)));
+        const dSrcY = fracTop * dH;
+        const dSrcH = (fracBot - fracTop) * dH;
+        if (dSrcH > 0) {
+          ctx.drawImage(img, dTexX, dSrcY, 1, dSrcH, x, dstY, 1, dstH);
+        }
       }
     }
 

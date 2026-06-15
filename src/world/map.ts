@@ -1,5 +1,6 @@
 import type { EnemyType } from '../data/enemies';
 import type { PropType, ChestTier } from '../data/props';
+import type { ItemId } from '../data/items';
 
 export type Tile = 'wall' | 'floor' | 'door';
 
@@ -16,6 +17,9 @@ export interface PropSpawn {
   locked?: boolean;
   trapped?: boolean;
   lootTier?: ChestTier;
+  doorLocked?: boolean;
+  questDoor?: boolean;
+  keyId?: ItemId;
 }
 
 export interface GameMap {
@@ -29,6 +33,9 @@ export interface GameMap {
   /** Wall-tile indices (y*width+x) that carry a lit torch — rendered with the
    *  biome's torch wall texture and emitting light. */
   torchWalls: Set<number>;
+  /** Door-tile indices that are quest doors — rendered with the biome's
+   *  `doorQuest` texture instead of the plain door. */
+  questDoors: Set<number>;
 }
 
 const ENEMY_GLYPHS: Record<string, EnemyType> = {
@@ -39,6 +46,17 @@ const ENEMY_GLYPHS: Record<string, EnemyType> = {
 const PROP_GLYPHS: Record<string, PropType> = {
   F: 'campfire',
   D: 'door',
+};
+
+/** Door glyph variants. `D` = plain door (open on contact / map portal),
+ *  `=` = locked door (silver key / pick / bash), `Q` = quest door (opens only
+ *  with its unique key — here the monster-door fang-key). */
+const DOOR_VARIANTS: Record<
+  string,
+  { doorLocked?: boolean; questDoor?: boolean; keyId?: ItemId }
+> = {
+  '=': { doorLocked: true },
+  Q: { questDoor: true, keyId: 'monster-door-key' },
 };
 
 /** Chest glyphs and their variant/tier. Effort maps to reward:
@@ -62,6 +80,7 @@ export function loadMap(text: string): GameMap {
   const enemySpawns: EnemySpawn[] = [];
   const propSpawns: PropSpawn[] = [];
   const torchWalls = new Set<number>();
+  const questDoors = new Set<number>();
   let startX = 1;
   let startY = 1;
   for (let y = 0; y < height; y++) {
@@ -89,6 +108,13 @@ export function loadMap(text: string): GameMap {
         propSpawns.push({ type: 'chest', x, y, ...chestVariant });
         continue;
       }
+      const doorVariant = DOOR_VARIANTS[ch];
+      if (doorVariant) {
+        tiles[i] = 'door';
+        propSpawns.push({ type: 'door', x, y, ...doorVariant });
+        if (doorVariant.questDoor) questDoors.add(i);
+        continue;
+      }
       switch (ch) {
         case '#':
           tiles[i] = 'wall';
@@ -114,7 +140,7 @@ export function loadMap(text: string): GameMap {
       }
     }
   }
-  return { width, height, tiles, startX, startY, enemySpawns, propSpawns, torchWalls };
+  return { width, height, tiles, startX, startY, enemySpawns, propSpawns, torchWalls, questDoors };
 }
 
 export function tileAt(map: GameMap, x: number, y: number): Tile {

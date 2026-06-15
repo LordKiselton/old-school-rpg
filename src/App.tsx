@@ -65,6 +65,7 @@ export function App() {
     <div className="app">
       <Viewport />
       <Hud />
+      <div className="hud-bottom-bar" />
       {scene === 'dungeon' && <ChestOverlay />}
       {scene === 'dungeon' && <QuestTracker />}
       {scene === 'combat' && <CombatHud />}

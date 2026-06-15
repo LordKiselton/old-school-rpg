@@ -1,21 +1,31 @@
 /**
- * Modal that fires when the party steps onto a door tile. Shows the door
- * art, name, and an interaction prompt: open or step back.
- *
- * Future: integrates lockpicking (rogue skill), keys (item check),
- * destination map id, traversal animation, etc.
+ * Modal that fires when the party steps onto a door tile. Branches on the
+ * door's nature:
+ *   - plain door  → just open;
+ *   - locked door → silver key / lockpick (rogue, jams on fail) / force (STR);
+ *   - quest door  → opens ONLY with its unique key, no other way in.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
 import { PROPS } from '../data/props';
+import { ITEMS } from '../data/items';
+import { bestRogue, bestBruiser, successChance, DOOR_LOCK_DC, FORCE_DC } from '../data/skills';
 
 export function DoorPrompt() {
   const doorPropId = useGame((s) => s.doorPropId);
   const props = useGame((s) => s.props);
+  const party = useGame((s) => s.party);
+  const inventory = useGame((s) => s.inventory);
   const closeDoorPrompt = useGame((s) => s.closeDoorPrompt);
   const openDoor = useGame((s) => s.openDoor);
+  const unlockDoor = useGame((s) => s.unlockDoor);
+  const pickDoorLock = useGame((s) => s.pickDoorLock);
+  const bashDoor = useGame((s) => s.bashDoor);
 
-  // Esc dismisses the prompt — same affordance as overlays
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => setResult(null), [doorPropId]);
+
   useEffect(() => {
     if (!doorPropId) return;
     const onKey = (e: KeyboardEvent) => {
@@ -25,35 +35,104 @@ export function DoorPrompt() {
     return () => window.removeEventListener('keydown', onKey);
   }, [doorPropId, closeDoorPrompt]);
 
-  if (!doorPropId) return null;
+  if (!doorPropId || !party) return null;
   const prop = props.find((p) => p.id === doorPropId);
-  if (!prop) return null;
-  const def = PROPS[prop.type];
+  if (!prop || prop.type !== 'door') return null;
+
+  const def = PROPS.door;
+  const rogue = bestRogue(party);
+  const bruiser = bestBruiser(party);
+  const jammed = !!prop.doorJammed;
+  const locked = !!prop.doorLocked;
+  const isQuest = !!prop.questDoor;
+
+  const silverKeys = inventory.find((s) => s.itemId === 'silver-key')?.count ?? 0;
+  const questKeyId = prop.keyId;
+  const hasQuestKey = !!questKeyId && (inventory.find((s) => s.itemId === questKeyId)?.count ?? 0) > 0;
+  const questKeyName = questKeyId ? ITEMS[questKeyId]?.name ?? 'особый ключ' : 'особый ключ';
+
+  // The quest-door art is the monster door; everything else the wooden door.
+  const artSrc = isQuest ? '/sprites/props/door-monster-closed.png' : def.spritePath;
+  const title = isQuest ? 'Дверь-чудовище' : locked ? 'Запертая дверь' : def.name;
+  const blurb = isQuest
+    ? 'Створка скалится костяной пастью. Обычной отмычке здесь не место — она ждёт свой ключ.'
+    : locked
+      ? jammed
+        ? 'Тяжёлая дверь, окованная железом. Замок заклинило — теперь только силой.'
+        : 'Тяжёлая дверь, окованная железом. Заперта на замок.'
+      : 'Тяжёлая дубовая дверь. Не заперта.';
 
   return (
     <div className="overlay-root" onClick={closeDoorPrompt}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
-          <img src={def.spritePath} alt="" />
+          <img src={artSrc} alt="" />
         </div>
         <div className="door-prompt-body">
-          <h2>{def.name}</h2>
-          <p className="door-prompt-text">
-            Тяжёлая дубовая дверь, окованная железом. На замке.
-          </p>
+          <h2>{title}</h2>
+          <p className="door-prompt-text">{blurb}</p>
+
+          {result && (
+            <p className={`chest-result ${result.ok ? 'ok' : 'fail'}`}>{result.text}</p>
+          )}
+
           <div className="door-prompt-buttons">
-            <button
-              className="door-btn primary"
-              onClick={() => openDoor(doorPropId)}
-            >
-              Открыть
-            </button>
+            {/* Plain unlocked door */}
+            {!isQuest && !locked && (
+              <button className="door-btn primary" onClick={() => openDoor(doorPropId)}>
+                Открыть
+              </button>
+            )}
+
+            {/* Quest door — unique key only */}
+            {isQuest && (
+              <button
+                className="door-btn primary"
+                disabled={!hasQuestKey}
+                title={hasQuestKey ? '' : `Нужен предмет: ${questKeyName}`}
+                onClick={() => setResult(unlockDoor(doorPropId))}
+              >
+                {hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`}
+              </button>
+            )}
+
+            {/* Locked normal door — key / pick / bash */}
+            {!isQuest && locked && (
+              <>
+                <button
+                  className="door-btn primary"
+                  disabled={silverKeys < 1}
+                  title={silverKeys < 1 ? 'Нет серебряного ключа' : ''}
+                  onClick={() => setResult(unlockDoor(doorPropId))}
+                >
+                  Серебряный ключ{silverKeys > 0 ? ` (${silverKeys})` : ''}
+                </button>
+                {!jammed && (
+                  <button
+                    className="door-btn"
+                    disabled={!rogue}
+                    title={rogue ? `Шанс ${successChance(rogue.attributes.dex, DOOR_LOCK_DC)}% — при провале замок заклинит` : 'Нужен плут'}
+                    onClick={() => setResult(pickDoorLock(doorPropId))}
+                  >
+                    Взломать
+                    {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%</span>}
+                  </button>
+                )}
+                <button
+                  className="door-btn risky"
+                  disabled={!bruiser}
+                  title={bruiser ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%` : 'Некому ломать'}
+                  onClick={() => setResult(bashDoor(doorPropId))}
+                >
+                  Выломать
+                  {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
+                </button>
+              </>
+            )}
+
             <button className="door-btn" onClick={closeDoorPrompt}>
               Отойти
             </button>
-          </div>
-          <div className="door-prompt-hint">
-            ключи и взлом · Phase D.12
           </div>
         </div>
       </div>

@@ -31,7 +31,13 @@
       "Bash(\"/c/Program Files/nodejs/node.exe\" node_modules/esbuild/bin/esbuild sim/balance.ts --bundle --platform=node --format=esm --outfile=sim/.out/balance.mjs)",
       "Bash(\"/c/Program Files/nodejs/node.exe\" node_modules/typescript/bin/tsc --noEmit)",
       "Bash(\"/c/Program Files/nodejs/node.exe\" -e \"const fs=require\\('fs'\\);const p='src/engine/state.ts';let s=fs.readFileSync\\(p,'utf8'\\);const before=\\(s.match\\(/        combat: null,\\\\n/g\\)||[]\\).length;s=s.replace\\(/        combat: null,\\\\n/g,'        combat: null,\\\\n        pendingEngage: null,\\\\n'\\);fs.writeFileSync\\(p,s\\);console.log\\('replaced 8-space combat:null blocks:',before\\);\")",
-      "Bash(grep -n \"const dx = faceX\\\\|const turnOrder = buildTurnOrder\\\\|log: \\\\[{ kind: 'round', text: '— Бой\\\\|let facing: Facing\" src/engine/state.ts)"
+      "Bash(grep -n \"const dx = faceX\\\\|const turnOrder = buildTurnOrder\\\\|log: \\\\[{ kind: 'round', text: '— Бой\\\\|let facing: Facing\" src/engine/state.ts)",
+      "Bash(sort -t: -k2)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" -e \"const fs=require\\('fs'\\);const p='src/styles.css';let s=fs.readFileSync\\(p,'utf8'\\);const n=\\(s.match\\(/font-size: 13px/g\\)||[]\\).length;s=s.replace\\(/font-size: 13px/g,'font-size: 14px'\\);fs.writeFileSync\\(p,s\\);console.log\\('13px→14px:',n\\);\")",
+      "Bash(awk '/\\\\.nav-icon|\\\\.nav-label/{p=1} p{print} p&&/}/{c++; if\\(c>=2\\)exit}' src/styles.css)",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" -e \"const fs=require\\('fs'\\);const p='src/engine/state.ts';let s=fs.readFileSync\\(p,'utf8'\\);s=s.replace\\(/kind: 'started' }\\\\]/g,\\\\\"kind: 'started' as const }]\\\\\"\\).replace\\(/kind: 'completed' }\\\\]/g,\\\\\"kind: 'completed' as const }]\\\\\"\\).replace\\(/kind: 'failed' }\\\\]/g,\\\\\"kind: 'failed' as const }]\\\\\"\\);fs.writeFileSync\\(p,s\\);console.log\\('done'\\);\")",
+      "Bash(\"/c/Program Files/nodejs/node.exe\" ./node_modules/typescript/bin/tsc --noEmit)",
+      "Bash(echo \"EXIT: $?\")"
     ]
   }
 }

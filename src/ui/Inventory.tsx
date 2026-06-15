@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
 import { ITEMS, type ItemId, type EquipSlot } from '../data/items';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
+import { SPELLS } from '../data/spells';
 import {
   canEquip,
   effectiveStats,
@@ -114,6 +115,7 @@ export function Inventory() {
   const equipItem = useGame((s) => s.equipItem);
   const unequipSlot = useGame((s) => s.unequipSlot);
   const useConsumable = useGame((s) => s.useConsumable);
+  const learnSpell = useGame((s) => s.learnSpell);
   const seenItems = useGame((s) => s.seenItems);
   const markItemSeen = useGame((s) => s.markItemSeen);
   const scene = useGame((s) => s.scene);
@@ -174,7 +176,7 @@ export function Inventory() {
         setHoverId(null);
         if (slot) spawnFx(`.equip-slot[data-slot="${slot}"]`, EQUIP_COLORS);
       }
-    } else if (def.consumeEffect) {
+    } else if (def.consumeEffect || def.teachesSpell) {
       setConfirmItemId(itemId);
     }
   };
@@ -182,7 +184,10 @@ export function Inventory() {
   const onConfirmUse = (heroId: string) => {
     if (!confirmItemId) return;
     const def = ITEMS[confirmItemId];
-    if (useConsumable(confirmItemId, heroId) && def.consumeEffect) {
+    if (def.teachesSpell) {
+      const r = learnSpell(confirmItemId, heroId);
+      if (r.ok) spawnFx(`.hero-strip [data-hero-id="${heroId}"]`, HEAL_MANA_COLORS);
+    } else if (useConsumable(confirmItemId, heroId) && def.consumeEffect) {
       const colors = def.consumeEffect.kind === 'heal-mana' ? HEAL_MANA_COLORS : HEAL_HP_COLORS;
       spawnFx(`.hero-strip [data-hero-id="${heroId}"]`, colors);
     }
@@ -487,9 +492,21 @@ export function Inventory() {
       {confirmItemId && (() => {
         const def = ITEMS[confirmItemId];
         const eff = def.consumeEffect;
-        const effText = eff?.kind === 'heal-mana'
-          ? `+${eff.amount} маны`
-          : eff ? `+${eff.amount} HP` : '';
+        const scroll = def.teachesSpell;
+        const effText = scroll
+          ? 'изучить · кому?'
+          : eff?.kind === 'heal-mana'
+            ? `+${eff.amount} маны · кому?`
+            : eff ? `+${eff.amount} HP · кому?` : 'кому?';
+        // Scrolls: only eligible casters who don't already know the spell.
+        const candidates = party.filter((c) => {
+          if (c.status === 'dead') return false;
+          if (scroll) {
+            const sp = SPELLS[scroll];
+            return sp.classes.includes(c.classId) && !c.spells.includes(scroll);
+          }
+          return true;
+        });
         return (
           <div className="overlay-root inv-confirm-root" onClick={() => setConfirmItemId(null)}>
             <div className="inv-confirm" onClick={(e) => e.stopPropagation()}>
@@ -497,18 +514,23 @@ export function Inventory() {
                 <ItemIcon item={def} size={34} />
                 <div>
                   <div className="tt-name">{def.name}</div>
-                  <div className="tt-type">{effText} · кому?</div>
+                  <div className="tt-type">{effText}</div>
                 </div>
               </div>
               <div className="cast-target-list">
-                {party.filter((c) => c.status !== 'dead').map((c) => (
+                {candidates.map((c) => (
                   <button key={c.id} className="cast-target-row ally" onClick={() => onConfirmUse(c.id)}>
                     <span>{c.name}</span>
                     <span className="target-hp">
-                      {eff?.kind === 'heal-mana' ? `${c.mana}/${c.manaMax}` : `${c.hp}/${c.hpMax}`}
+                      {scroll ? CLASSES[c.classId].name : eff?.kind === 'heal-mana' ? `${c.mana}/${c.manaMax}` : `${c.hp}/${c.hpMax}`}
                     </span>
                   </button>
                 ))}
+                {candidates.length === 0 && (
+                  <div className="cast-target-empty">
+                    {scroll ? 'Некому изучать этот свиток.' : 'Некого выбрать.'}
+                  </div>
+                )}
               </div>
               <button className="cast-back-btn" onClick={() => setConfirmItemId(null)}>← Отмена</button>
             </div>

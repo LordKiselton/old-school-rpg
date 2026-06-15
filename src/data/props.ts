@@ -59,6 +59,13 @@ const COMMON_LOOT: ChestLoot[] = [
     ],
     gold: [5, 12],
   },
+  {
+    items: [
+      { itemId: 'silver-key', count: 1 },
+      { itemId: 'potion-health', count: 1 },
+    ],
+    gold: [6, 14],
+  },
 ];
 
 /** Guarded / locked / trapped prizes — solid mid-tier gear, more gold. */
@@ -70,6 +77,11 @@ const FINE_LOOT: ChestLoot[] = [
   { items: [{ itemId: 'ring-of-might', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [25, 45] },
   { items: [{ itemId: 'amulet-of-focus', count: 1 }, { itemId: 'potion-mana', count: 1 }], gold: [25, 45] },
   { items: [{ itemId: 'cloak-of-evasion', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [25, 45] },
+  // Spell scrolls — let casters grow their repertoire mid-dungeon.
+  { items: [{ itemId: 'scroll-lightning', count: 1 }, { itemId: 'silver-key', count: 1 }], gold: [20, 36] },
+  { items: [{ itemId: 'scroll-frost-shard', count: 1 }, { itemId: 'potion-mana', count: 1 }], gold: [18, 34] },
+  { items: [{ itemId: 'scroll-cure-wounds', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [18, 34] },
+  { items: [{ itemId: 'scroll-shield-of-faith', count: 1 }, { itemId: 'silver-key', count: 1 }], gold: [20, 38] },
 ];
 
 /** Boss-tier hoard — a guaranteed top item plus a heap of gold and supplies. */
@@ -95,6 +107,14 @@ const GREAT_LOOT: ChestLoot[] = [
       { itemId: 'warhammer', count: 1 },
       { itemId: 'amulet-of-vigor', count: 1 },
       { itemId: 'potion-health', count: 2 },
+    ],
+    gold: [60, 100],
+  },
+  {
+    items: [
+      { itemId: 'scroll-meteor', count: 1 },
+      { itemId: 'scroll-greater-heal', count: 1 },
+      { itemId: 'potion-mana', count: 2 },
     ],
     gold: [60, 100],
   },

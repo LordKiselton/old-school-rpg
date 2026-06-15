@@ -1,15 +1,17 @@
 import m1Text from './maps/m1-test.txt?raw';
 import m2Text from './maps/m2-overworld.txt?raw';
 import mTestRoomText from './maps/m-test-room.txt?raw';
+import mDoorTestText from './maps/m-door-test.txt?raw';
 import { loadMap, type GameMap } from './map';
 import type { Facing } from '../engine/state';
 
-export type MapId = 'm1-dungeon' | 'm2-overworld' | 'test-room';
+export type MapId = 'm1-dungeon' | 'm2-overworld' | 'test-room' | 'door-test';
 
 const MAP_TEXTS: Record<MapId, string> = {
   'm1-dungeon': m1Text,
   'm2-overworld': m2Text,
   'test-room': mTestRoomText,
+  'door-test': mDoorTestText,
 };
 
 /**
@@ -26,6 +28,8 @@ export interface BiomeTileset {
   wall: string;
   floor: string;
   door: string;
+  /** Texture for quest-door tiles (glyph `Q`). Falls back to `door` if unset. */
+  doorQuest?: string;
   /** Optional "twin" of the wall texture with a lit torch on it. Tiles marked
    *  as torch walls (glyph `*`) render with this and emit light. */
   wallTorch?: string;
@@ -74,6 +78,7 @@ export const BIOMES: Record<string, BiomeTileset> = {
     wall: '/sprites/tiles/wall-stone.png',
     floor: '/sprites/tiles/floor-stone.png',
     door: '/sprites/props/door-wood-closed.png',
+    doorQuest: '/sprites/props/door-monster-closed.png',
     wallTorch: '/sprites/tiles/wall-stone-torch.png',
   },
   grass: {
@@ -95,6 +100,7 @@ export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
   'm1-dungeon': 'stone',
   'm2-overworld': 'grass',
   'test-room': 'stone',
+  'door-test': 'stone',
 };
 
 /**
@@ -116,6 +122,14 @@ export const DOOR_LINKS: Record<string, DoorTarget> = {
   // Overworld door at (7,5) → dungeon; party spawns west of the
   // dungeon door, facing west into the room.
   'm2-overworld|7,5': { mapId: 'm1-dungeon', exitX: 4, exitY: 4, exitFacing: 3 /* west */ },
+
+  // --- Sandbox door demo (Тестовая комната) ---
+  // Locked door (silver key / pick / bash) → small chamber beyond.
+  'test-room|4,7': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
+  // Quest door (fang-key only) → the same chamber, entered from the far side.
+  'test-room|24,12': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
+  // Chamber door → back to the sandbox hall.
+  'door-test|4,2': { mapId: 'test-room', exitX: 14, exitY: 10, exitFacing: 2 /* south */ },
 };
 
 export function buildMap(id: MapId): GameMap {

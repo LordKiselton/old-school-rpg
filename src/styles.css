@@ -410,7 +410,7 @@ body {
 
 .hero-tab-slots {
   color: #888;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 1px;
 }
 
@@ -488,14 +488,14 @@ body {
 }
 .equip-slot-tag {
   color: #aa9966;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: normal;
   letter-spacing: 1px;
 }
 
 .equip-slot-label {
   color: #aa9966;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 2px;
   text-transform: uppercase;
 }
@@ -691,7 +691,7 @@ body {
 .quest-card.quest-failed { border-left-color: #c8443a; opacity: 0.7; }
 .quest-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .quest-title { font-family: var(--font-display); font-size: 18px; color: var(--accent-gold-bright); }
-.quest-type { font-size: 13px; color: #6a6346; text-transform: uppercase; letter-spacing: 1px; }
+.quest-type { font-size: 14px; color: #6a6346; text-transform: uppercase; letter-spacing: 1px; }
 .quest-summary { color: #8a826a; font-size: 15px; font-style: italic; margin: 6px 0; line-height: 1.45; }
 .quest-objective { color: #e8e0c8; font-size: 16px; margin-top: 4px; }
 .quest-obj-mark { color: var(--accent-gold); margin-right: 6px; }
@@ -750,7 +750,7 @@ body {
 /* ─── Adventure-screen nav bar ───────────────────────────────────────────── */
 .nav-bar {
   position: absolute;
-  bottom: 12px;
+  bottom: 10px;
   right: 12px;
   z-index: 10;
   display: flex;
@@ -762,18 +762,18 @@ body {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  width: 88px;
+  width: 86px;
   background: rgba(8, 7, 4, 0.82);
   border: 1px solid #2a2618;
   color: #998a66;
   font-family: inherit;
-  padding: 6px 8px;
+  padding: 6px 6px;
   cursor: pointer;
 }
 .nav-btn:hover { border-color: #4a4636; color: #c8b88a; }
 .nav-btn.on { border-color: var(--accent-gold); color: var(--accent-gold-bright); background: #1a1810; }
 .nav-icon { font-size: 20px; line-height: 1; }
-.nav-label { font-size: 13px; letter-spacing: 0.3px; white-space: nowrap; }
+.nav-label { font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; }
 
 /* ─── Settings ───────────────────────────────────────────────────────────── */
 .settings-panel {
@@ -901,7 +901,7 @@ body {
 }
 .bag-new-tag {
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 1px;
   color: #1a1408;
   background: var(--accent-gold);
@@ -1552,7 +1552,7 @@ body {
 
 .attr-name { color: #999; }
 .attr-name.primary { color: #ffd76b; font-weight: bold; }
-.primary-tag { color: #ffd76b; font-size: 13px; }
+.primary-tag { color: #ffd76b; font-size: 14px; }
 
 .attr-val {
   color: #ddd;
@@ -1612,7 +1612,7 @@ body {
 
 .class-skill-todo {
   color: #555;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 2px;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1761,7 +1761,7 @@ body {
 
 .skill-todo {
   color: #555;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 2px;
   text-transform: uppercase;
 }
@@ -1836,7 +1836,7 @@ body {
   background: #14130d;
   padding: 6px 14px;
   border-top: 1px solid #2a2618;
-  font-size: 13px;
+  font-size: 14px;
   color: #555;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -1939,7 +1939,7 @@ body {
 .door-prompt-hint {
   margin-top: 6px;
   color: #555;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 2px;
   text-transform: uppercase;
   text-align: right;
@@ -2317,8 +2317,12 @@ body {
 .start-buttons {
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 10px;
-  min-width: 280px;
+  min-width: 300px;
+  /* Fixed height across panels (main / start / settings) so the title above
+     doesn't jump when switching between them. Fits the tallest (5 rows). */
+  min-height: 320px;
 }
 
 .start-buttons .confirm {
@@ -2449,7 +2453,7 @@ body {
   position: absolute;
   bottom: 1px;
   right: 3px;
-  font-size: 13px;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.7);
   pointer-events: none;
 }
@@ -2538,7 +2542,7 @@ body {
 }
 .member-mini .cls {
   color: #aa9966;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .confirm {
@@ -2599,11 +2603,9 @@ body {
 
 .member-card.status-unconscious {
   border-color: #884444;
-  opacity: 0.65;
 }
 .member-card.status-dead {
   border-color: #444;
-  opacity: 0.35;
 }
 .member-card.defending {
   border-color: #5a8db5;
@@ -3149,10 +3151,12 @@ body {
   100% { transform: translate(0, 0); }
 }
 
-/* KO heroes: drained, desaturated portrait. */
-.member-card.status-unconscious .portrait,
+/* KO / dead heroes: colourless portrait (desaturated, NOT transparent). */
+.member-card.status-unconscious .portrait {
+  filter: grayscale(0.9) brightness(0.75);
+}
 .member-card.status-dead .portrait {
-  filter: grayscale(0.85) brightness(0.7);
+  filter: grayscale(1) brightness(0.6);
 }
 
 .combat-banner.ambush {
@@ -3252,7 +3256,7 @@ body {
   border: 1px solid #ffd76b;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.8);
   padding: 5px 9px;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 0.5px;
   z-index: 70;
   pointer-events: none;
@@ -3283,3 +3287,46 @@ body {
   border-color: #6a5a9a;
   background: #1d1730;
 }
+
+/* === HUD direction D: unified bottom band + portrait status badges === */
+.hud-bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 168px;
+  pointer-events: none;
+  z-index: 8;
+  background: linear-gradient(
+    to top,
+    rgba(6, 5, 10, 0.62) 0%,
+    rgba(6, 5, 10, 0.34) 45%,
+    rgba(6, 5, 10, 0) 100%
+  );
+}
+
+/* Status badges shown directly on a hero portrait (always visible). */
+.member-badges {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 2;
+  pointer-events: none;
+}
+.member-badge {
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+  background: #0d0d0d;
+  border: 1px solid #2a2618;
+  font-weight: bold;
+}
+.member-badge.stun { color: #e8b04a; border-color: #6a5320; }
+.member-badge.defend { color: #6db0ff; border-color: #284a6a; }
+.member-badge.shield { color: #7fd0a0; border-color: #2a5a40; }
+.member-badge.buff { color: #c9a64a; border-color: #6a5320; }
+.member-badge.ko { color: #c8443a; border-color: #5a2420; }
+.cast-target-empty { padding: 8px 10px; color: var(--ink-dim, #9a8f7a); font-size: 13px; }
