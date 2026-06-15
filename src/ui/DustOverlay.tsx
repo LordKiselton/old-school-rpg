@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
+import { useSettings } from '../engine/settings';
 
 const W = 320;
 const H = 200;
-const COUNT = 70;
-const SPAWN_RADIUS = 7;
+const COUNT = 150;
+const SPAWN_RADIUS = 8;
 const FOV = (75 * Math.PI) / 180;
 
 interface Dust {
@@ -47,6 +48,7 @@ function spawn(cx: number, cy: number): Dust {
 export function DustOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particles = useRef<Dust[]>([]);
+  const dustOn = useSettings((s) => s.dust);
 
   useEffect(() => {
     const { visual } = useGame.getState();
@@ -145,7 +147,9 @@ export function DustOverlay() {
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [dustOn]);
+
+  if (!dustOn) return null;
 
   return (
     <canvas

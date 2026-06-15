@@ -9,9 +9,15 @@ export interface LightSource {
   flicker: boolean;  // animated flicker
 }
 
-/** Campfire warm glow */
+/** Campfire warm glow — wide radius + linear falloff (see raycaster) for a
+ *  soft, gradual pool rather than a hard-edged ring. */
 export function campfireLight(x: number, y: number): LightSource {
-  return { x: x + 0.5, y: y + 0.5, radius: 3.5, r: 255, g: 130, b: 40, intensity: 0.35, flicker: true };
+  return { x: x + 0.5, y: y + 0.5, radius: 5, r: 255, g: 130, b: 40, intensity: 0.36, flicker: true };
+}
+
+/** Wall-torch glow — a bright warm pool that fades out smoothly. */
+export function torchLight(x: number, y: number): LightSource {
+  return { x: x + 0.5, y: y + 0.5, radius: 4.6, r: 255, g: 140, b: 55, intensity: 0.46, flicker: true };
 }
 
 /** Brief white flash when a spell fires, placed at a screen fraction offset */

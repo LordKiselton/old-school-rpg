@@ -2,7 +2,7 @@ import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 
-const ENGAGE_RADIUS_SQ = 16; // ~4 tiles (kept in sync with state.ts)
+const ENGAGE_RADIUS_SQ = 25; // ~5 tiles (kept in sync with state.ts)
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;
@@ -166,6 +166,9 @@ function apply(action: Action) {
       const newFacing = (((logical.facing + delta) % 4) + 4) % 4 as Facing;
       game.setLogical({ ...logical, facing: newFacing });
       game.startAnim(game.visual.x, game.visual.y, angleForFacing(newFacing), TURN_DURATION_MS);
+      // A turn is also a world tick, but a lighter one — hunters creep closer
+      // at half a step's pace while you look around (turn ≠ full stride).
+      useGame.getState().enemyAggroStep(0.5);
       return;
     }
   }

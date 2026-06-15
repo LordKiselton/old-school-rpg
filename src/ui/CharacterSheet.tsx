@@ -3,9 +3,11 @@ import { useGame } from '../engine/state';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import {
   effectiveStats,
+  effectiveAttr,
   xpProgressInLevel,
   XP_FOR_LEVEL,
 } from '../party/character';
+import { getCritChance, HIT_BASE } from '../combat/engine';
 import { Portrait } from '../party/portraits';
 import { OverlayTabs } from './OverlayTabs';
 
@@ -73,7 +75,15 @@ const DERIVED_HINT: Record<string, Hint> = {
   },
   init: {
     title: 'Инициатива',
-    body: 'Очерёдность хода в бою. Проворные бойцы действуют первыми и могут ударить, пока враг ещё медлит.',
+    body: 'Очерёдность хода в бою (d20 + Ловкость). Проворные бойцы действуют первыми и могут ударить, пока враг ещё медлит.',
+  },
+  crit: {
+    title: 'Шанс крита',
+    body: 'Вероятность критического удара (двойной урон). Растёт от Ловкости.',
+  },
+  dodge: {
+    title: 'Уклонение',
+    body: 'Шанс увернуться от удара обычного врага. Растёт от Ловкости — задний ряд и проворные бойцы избегают части атак.',
   },
   row: {
     title: 'Боевой ряд',
@@ -94,6 +104,11 @@ export function CharacterSheet() {
   const hero = party[activeHeroIdx] ?? party[0];
   const cls = CLASSES[hero.classId];
   const stats = effectiveStats(hero);
+  const effDex = effectiveAttr(hero, 'dex');
+  const critPct = getCritChance(hero);
+  // Dodge vs a typical skeleton (DEX 8, accuracy 4): it hits on d20 > effDex−5,
+  // so dodge% = the share of d20 faces that miss.
+  const dodgePct = Math.round(Math.max(0, Math.min(20, effDex - (HIT_BASE - 2))) / 20 * 100);
   const xpProg = xpProgressInLevel(hero);
   const atMaxLevel = hero.level >= XP_FOR_LEVEL.length - 1;
   const xpPct = atMaxLevel ? 100 : Math.min(100, (xpProg.current / xpProg.needed) * 100);
@@ -211,6 +226,14 @@ export function CharacterSheet() {
                 <span>Физ. сопротивление</span>
                 <span className="val">{stats.physResist}</span>
               </li>
+              <li className="hint-row" {...hov(DERIVED_HINT.crit)}>
+                <span>Шанс крита</span>
+                <span className="val">{critPct}%</span>
+              </li>
+              <li className="hint-row" {...hov(DERIVED_HINT.dodge)}>
+                <span>Уклонение</span>
+                <span className="val">{dodgePct}%</span>
+              </li>
               {stats.dualWield && (
                 <li className="hint-row" {...hov(DERIVED_HINT.dualWield)}>
                   <span>Парные атаки</span>
@@ -219,7 +242,7 @@ export function CharacterSheet() {
               )}
               <li className="hint-row" {...hov(DERIVED_HINT.init)}>
                 <span>Инициатива</span>
-                <span className="val">{hero.attributes.dex}</span>
+                <span className="val">+{effDex}</span>
               </li>
               <li className="hint-row" {...hov(DERIVED_HINT.row)}>
                 <span>Боевой ряд</span>

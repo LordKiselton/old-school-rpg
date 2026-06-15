@@ -1,13 +1,15 @@
 import m1Text from './maps/m1-test.txt?raw';
 import m2Text from './maps/m2-overworld.txt?raw';
+import mTestRoomText from './maps/m-test-room.txt?raw';
 import { loadMap, type GameMap } from './map';
 import type { Facing } from '../engine/state';
 
-export type MapId = 'm1-dungeon' | 'm2-overworld';
+export type MapId = 'm1-dungeon' | 'm2-overworld' | 'test-room';
 
 const MAP_TEXTS: Record<MapId, string> = {
   'm1-dungeon': m1Text,
   'm2-overworld': m2Text,
+  'test-room': mTestRoomText,
 };
 
 /**
@@ -24,6 +26,9 @@ export interface BiomeTileset {
   wall: string;
   floor: string;
   door: string;
+  /** Optional "twin" of the wall texture with a lit torch on it. Tiles marked
+   *  as torch walls (glyph `*`) render with this and emit light. */
+  wallTorch?: string;
   /**
    * Optional panoramic skybox PNG. Used for outdoor biomes — the raycaster
    * paints it across the top half of the screen and scrolls it horizontally
@@ -69,6 +74,7 @@ export const BIOMES: Record<string, BiomeTileset> = {
     wall: '/sprites/tiles/wall-stone.png',
     floor: '/sprites/tiles/floor-stone.png',
     door: '/sprites/props/door-wood-closed.png',
+    wallTorch: '/sprites/tiles/wall-stone-torch.png',
   },
   grass: {
     wall: '/sprites/tiles/wall-grass-edge.png',
@@ -88,6 +94,7 @@ export const BIOMES: Record<string, BiomeTileset> = {
 export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
   'm1-dungeon': 'stone',
   'm2-overworld': 'grass',
+  'test-room': 'stone',
 };
 
 /**

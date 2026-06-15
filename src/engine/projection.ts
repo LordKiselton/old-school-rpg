@@ -1,16 +1,20 @@
 const FOV = (75 * Math.PI) / 180;
+/** Reference aspect (320:200). At this aspect the FOV is exactly 75°; on wider
+ *  screens the horizontal FOV widens proportionally (true widescreen, no
+ *  stretch) — must match the raycaster's planeScale. */
+const BASE_ASPECT = 320 / 200;
 
 /** Project a world tile to LOGICAL fractions of the rendered view, matching
  *  the raycaster: `fracX` = horizontal position (0..1 across width),
- *  `sizeFrac` = sprite height as a fraction of the view height. Overlay
- *  layers are CSS-sized to the letterboxed canvas, so positioning children by
- *  these fractions (in %) is aspect-ratio / resize independent.
+ *  `sizeFrac` = sprite height as a fraction of the view height. The canvas
+ *  fills the window, so we use the window aspect to widen the plane.
  *  Returns null when the tile is behind the camera. */
 export function projectToView(
   ex: number, ey: number, vx: number, vy: number, angle: number,
 ): { fracX: number; sizeFrac: number } | null {
   const dirX = Math.cos(angle), dirY = Math.sin(angle);
-  const planeScale = Math.tan(FOV / 2);
+  const aspect = window.innerWidth / window.innerHeight;
+  const planeScale = Math.tan(FOV / 2) * (aspect / BASE_ASPECT);
   const planeX = -dirY * planeScale, planeY = dirX * planeScale;
   const sprX = ex + 0.5 - vx, sprY = ey + 0.5 - vy;
   const det = planeX * dirY - dirX * planeY;

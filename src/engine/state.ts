@@ -25,9 +25,11 @@ import {
   fireLightningVfx,
   fireHealVfx,
   enemySlotPos,
+  enemyVfxPos,
   heroPortraitPos,
   getSpellProjectileMs,
 } from '../data/spell-vfx';
+import { projectToView } from './projection';
 import { fireMeleeVfxForClass, meleeFlashColor } from '../data/melee-vfx';
 import type {
   CombatLogEntry,
@@ -159,9 +161,10 @@ interface GameState {
   setParty: (party: Character[]) => void;
   setMap: (map: GameMap) => void;
   init: (map: GameMap) => void;
-  /** One overworld enemy "turn": aggro on sight, hunters step toward the
-   *  party, and combat auto-triggers on interception. Called after each move. */
-  enemyAggroStep: () => void;
+  /** One overworld enemy "turn": aggro on sight, hunters step toward the party,
+   *  and combat auto-triggers on interception. `tickWeight` scales pursuit
+   *  speed for this action (1 = a full step, 0.5 = a quick turn-in-place). */
+  enemyAggroStep: (tickWeight?: number) => void;
   initTestRoom: (map: GameMap) => void;
   loadFromSave: (map: GameMap) => boolean;
   addItems: (stacks: InventoryStack[]) => void;
@@ -205,9 +208,10 @@ interface GameState {
   tickCombat: (now: number) => void;
 }
 
-/** Engagement radius² (squared euclid) shared with input.ts. ~4 tiles — wide
- *  enough to pull a spread-out pack into one fight (fewer idle bystanders). */
-const ENGAGE_RADIUS_SQ = 16;
+/** Engagement radius² (squared euclid) shared with input.ts. ~5 tiles — pulls
+ *  nearby standers into the fight (no enemies idling in the combat backdrop)
+ *  and raises the danger. */
+const ENGAGE_RADIUS_SQ = 25;
 
 /** BFS one step from (sx,sy) toward (tx,ty) over walkable floor tiles, avoiding
  *  `blocked` tiles (other enemies). Returns the next tile to move onto, or null
@@ -541,6 +545,13 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
     if (ref.kind === 'hero') {
+      const hero = s.party?.find((c) => c.id === ref.id);
+      if (hero && hero.stunned > 0) {
+        appendLog({ kind: 'info', text: `${hero.name} оглушён и пропускает ход.` });
+        set({ party: s.party!.map((c) => (c.id === hero.id ? { ...c, stunned: c.stunned - 1 } : c)) });
+        advanceTurn();
+        return;
+      }
       set({ combat: { ...s.combat, awaitingHero: true } });
     } else {
       startEnemyTurn(performance.now());
@@ -606,11 +617,20 @@ export const useGame = create<GameState>((set, get) => {
       advanceTurn();
       return;
     }
+    // The golem mixes in two special attacks: a sweeping blow that hits the
+    // whole party, and a stunning strike that may skip a hero's turn.
+    let attackKind: 'normal' | 'swing' | 'stun' = 'normal';
+    if (enemy.type === 'golem') {
+      const r = Math.random();
+      if (r < 0.35) attackKind = 'swing';
+      else if (r < 0.5) attackKind = 'stun';
+    }
     setEnemyState(enemy.id, 'attack');
     const pending: PendingAction = {
       actor: { kind: 'enemy', id: enemy.id },
-      target: { kind: 'hero', id: target.id },
+      target: attackKind === 'swing' ? null : { kind: 'hero', id: target.id },
       action: 'attack',
+      attackKind,
       startedAt: now,
       applyAt: now + ACTION_APPLY_MS,
       endAt: now + ACTION_END_MS,
@@ -637,18 +657,28 @@ export const useGame = create<GameState>((set, get) => {
 
   /** Fire particle VFX for a spell. Resolves screen positions from combat
    *  slots (enemies) or hero portraits (allies). */
+  /** Screen position for combat VFX on an enemy, from its real projection so
+   *  effects land on the sprite even when slot indices shift (a wall-filtered
+   *  flank renumbers the slots). Falls back to the slot-index layout. */
+  function enemyVfxScreenPos(enemyId: string) {
+    const s = get();
+    const e = s.enemies.find((x) => x.id === enemyId);
+    if (e) {
+      const proj = projectToView(e.x, e.y, s.visual.x, s.visual.y, s.visual.angle);
+      if (proj) return enemyVfxPos(proj.fracX);
+    }
+    const idx = s.combat?.frontSlots.findIndex((sl) => sl.enemyId === enemyId) ?? -1;
+    return enemySlotPos(idx >= 0 ? idx : 0);
+  }
+
   function fireSpellParticles(
     spellId: SpellId,
     targets: { kind: 'hero' | 'enemy'; id: string }[],
-    frontSlots: { x: number; y: number; enemyId: string | null }[],
     casterId?: string,
   ) {
     const enemyPositions = targets
       .filter((t) => t.kind === 'enemy')
-      .map((t) => {
-        const slotIdx = frontSlots.findIndex((sl) => sl.enemyId === t.id);
-        return enemySlotPos(slotIdx >= 0 ? slotIdx : 0);
-      });
+      .map((t) => enemyVfxScreenPos(t.id));
     const heroPositions = targets
       .filter((t) => t.kind === 'hero')
       .map((t) => heroPortraitPos(t.id));
@@ -730,7 +760,7 @@ export const useGame = create<GameState>((set, get) => {
           id: vfxId(),
           text: result.crit ? `−${result.amount} КРИТ!` : `−${result.amount}`,
           tone: result.crit ? 'crit' : 'dmg',
-          target: { kind: 'enemy' },
+          target: { kind: 'enemy', enemyId: t.id },
           t0: now,
         });
         pushVfx({
@@ -778,6 +808,44 @@ export const useGame = create<GameState>((set, get) => {
     }
   }
 
+  /** Golem special attacks: a sweeping blow that hits the whole party, and a
+   *  stunning strike that can make a hero skip their next turn. */
+  function resolveEnemySpecial(enemy: Enemy, p: PendingAction) {
+    const s = get();
+    if (!s.party) return;
+    const now = performance.now();
+    pushVfx({ kind: 'shake', id: vfxId(), magnitude: 1.1, t0: now });
+
+    if (p.attackKind === 'swing') {
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: РАЗМАХ — удар по всей партии!` });
+      for (const hero of s.party.filter((c) => c.status === 'ok')) {
+        const o = rollAttack(enemy, hero, s.defending.has(hero.id), { damageMult: 0.5 });
+        if (!o.miss) damageHero(hero.id, o.damage, 'physical', o.crit);
+      }
+      return;
+    }
+
+    // Stun blow — heavy single-target hit with a chance to stun.
+    const target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+    if (!target) return;
+    appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ОГЛУШАЮЩИЙ УДАР!` });
+    const o = rollAttack(enemy, target, s.defending.has(target.id), { damageMult: 1.0 });
+    if (o.miss) {
+      appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} → ${target.name}: промах.` });
+      return;
+    }
+    damageHero(target.id, o.damage, 'physical', o.crit);
+    if (Math.random() < 0.3) {
+      const cur = get().party?.find((c) => c.id === target.id);
+      if (cur && cur.status === 'ok') {
+        set({ party: get().party!.map((c) => (c.id === target.id ? { ...c, stunned: 1 } : c)) });
+        appendLog({ kind: 'info', text: `${target.name} оглушён!` });
+        const idx = get().party!.findIndex((c) => c.id === target.id);
+        pushVfx({ kind: 'number', id: vfxId(), text: 'ОГЛУШЁН', tone: 'miss', target: { kind: 'hero', partyIdx: idx }, t0: performance.now() });
+      }
+    }
+  }
+
   function resolvePending() {
     const s = get();
     if (!s.combat || !s.combat.pending || !s.party) return;
@@ -802,6 +870,14 @@ export const useGame = create<GameState>((set, get) => {
     if (p.action === 'cast' && p.spellId && p.actor.kind === 'hero') {
       const heroActor = actor as Character;
       resolveSpellCast(heroActor, p);
+      set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    // Enemy special attacks (golem swing / stun) — multi-target / status, so
+    // they branch off the single-target path.
+    if (p.actor.kind === 'enemy' && (p.attackKind === 'swing' || p.attackKind === 'stun')) {
+      resolveEnemySpecial(actor as Enemy, p);
       set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
       return;
     }
@@ -854,7 +930,7 @@ export const useGame = create<GameState>((set, get) => {
         id: vfxId(),
         text: 'мимо',
         tone: 'miss',
-        target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy' },
+        target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy', enemyId: p.target!.id },
         t0: now,
       });
     } else {
@@ -871,7 +947,7 @@ export const useGame = create<GameState>((set, get) => {
           id: vfxId(),
           text: outcome.crit ? `−${outcome.damage} КРИТ!` : `−${outcome.damage}`,
           tone: outcome.crit ? 'crit' : 'dmg',
-          target: { kind: 'enemy' },
+          target: { kind: 'enemy', enemyId: p.target!.id },
           t0: now,
         });
       }
@@ -883,8 +959,7 @@ export const useGame = create<GameState>((set, get) => {
         applyDamageToEnemy(p.target!.id, outcome.damage);
         // Class-specific melee particle slash on a successful hero hit
         if (p.actor.kind === 'hero' && 'attributes' in actor) {
-          const slotIdx = s.combat.frontSlots.findIndex((sl) => sl.enemyId === p.target!.id);
-          fireMeleeVfxForClass(actor.classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
+          fireMeleeVfxForClass(actor.classId, enemyVfxScreenPos(p.target!.id));
           // Caster melees emit a faint light flash (echo of their spells).
           const flash = meleeFlashColor(actor.classId);
           const tEnemy = get().enemies.find((e) => e.id === p.target!.id);
@@ -927,7 +1002,7 @@ export const useGame = create<GameState>((set, get) => {
         const now2 = performance.now();
         if (off.miss) {
           appendLog({ kind: 'miss', text: `${actorName} (вторая рука) → ${targetName}: промах.` });
-          pushVfx({ kind: 'number', id: vfxId(), text: 'мимо', tone: 'miss', target: { kind: 'enemy' }, t0: now2 });
+          pushVfx({ kind: 'number', id: vfxId(), text: 'мимо', tone: 'miss', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2 });
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
           appendLog({
@@ -937,12 +1012,11 @@ export const useGame = create<GameState>((set, get) => {
           pushVfx({
             kind: 'number', id: vfxId(),
             text: off.crit ? `−${off.damage} КРИТ!` : `−${off.damage}`,
-            tone: off.crit ? 'crit' : 'dmg', target: { kind: 'enemy' }, t0: now2,
+            tone: off.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2,
           });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
           applyDamageToEnemy(p.target!.id, off.damage);
-          const slotIdx = get().combat!.frontSlots.findIndex((sl) => sl.enemyId === p.target!.id);
-          fireMeleeVfxForClass((actor as Character).classId, enemySlotPos(slotIdx >= 0 ? slotIdx : 0));
+          fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
         }
       }
     }
@@ -1093,30 +1167,38 @@ export const useGame = create<GameState>((set, get) => {
       changed = true;
     }
 
-    // Phase 2: refill slots in priority [center, left, right]. Take from
-    // waitingIds first; if none, pull a still-alive enemy from a higher-index
-    // slot (flank → center compaction).
+    // Phase 2: fill freed slots ONLY from the waiting queue (new arrivals step
+    // into the gap). Enemies already in a slot stay put — no shuffling a
+    // surviving flank enemy across to the centre, which looked like it ran
+    // sideways mid-fight.
     for (let i = 0; i < nextSlots.length; i++) {
       if (nextSlots[i].enemyId) continue;
+      if (nextWaiting.length === 0) continue;
       const target = nextSlots[i];
-      let pickId: string | null = null;
-      if (nextWaiting.length > 0) {
-        pickId = nextWaiting[0];
-        nextWaiting = nextWaiting.slice(1);
-      } else {
-        for (let j = i + 1; j < nextSlots.length; j++) {
-          const donor = nextSlots[j];
-          if (!donor.enemyId) continue;
-          const e = s.enemies.find((en) => en.id === donor.enemyId);
-          if (!e || e.hp <= 0) continue;
-          pickId = donor.enemyId;
-          nextSlots[j] = { ...donor, enemyId: null };
-          break;
-        }
-      }
-      if (pickId) {
-        nextSlots[i] = { ...target, enemyId: pickId };
-        moved.set(pickId, { x: target.x, y: target.y });
+      const pickId = nextWaiting[0];
+      nextWaiting = nextWaiting.slice(1);
+      nextSlots[i] = { ...target, enemyId: pickId };
+      moved.set(pickId, { x: target.x, y: target.y });
+      changed = true;
+    }
+
+    // Phase 3: a LONE survivor standing on a flank steps in to the centre
+    // (one enemy off to the side looks odd). Only when a single enemy remains
+    // and the centre is free — never a multi-enemy sideways shuffle. Gated to
+    // round ≥ 2 so an enemy that just approached on a diagonal first SETTLES on
+    // its near flank (round 1), then marches to the centre the NEXT round.
+    const live = nextSlots.filter((sl) => {
+      if (!sl.enemyId) return false;
+      const e = s.enemies.find((en) => en.id === sl.enemyId);
+      return e && e.hp > 0;
+    });
+    if (live.length === 1 && (s.combat?.round ?? 1) >= 2 && nextSlots[0] && !nextSlots[0].enemyId) {
+      const loneIdx = nextSlots.findIndex((sl) => sl.enemyId === live[0].enemyId);
+      if (loneIdx > 0) {
+        const id = live[0].enemyId!;
+        nextSlots[loneIdx] = { ...nextSlots[loneIdx], enemyId: null };
+        nextSlots[0] = { ...nextSlots[0], enemyId: id };
+        moved.set(id, { x: nextSlots[0].x, y: nextSlots[0].y });
         changed = true;
       }
     }
@@ -1531,7 +1613,7 @@ export const useGame = create<GameState>((set, get) => {
       get().startQuest('hidden-cache');
     },
 
-    enemyAggroStep: () => {
+    enemyAggroStep: (tickWeight = 1) => {
       const s = get();
       if (s.combat || s.pendingEngage || !s.map || !s.party) return;
       const map = s.map;
@@ -1578,14 +1660,21 @@ export const useGame = create<GameState>((set, get) => {
 
         let aggro = e.aggro;
         let aggroAt = e.aggroAt;
-        if (sees && !aggro) { aggro = true; aggroAt = now; }        // spotted!
+        const newlySpotted = sees && !aggro;
+        if (newlySpotted) { aggro = true; aggroAt = now; }
         // Lose interest only if it has wandered well out of sight range.
         if (!sees && aggro && d2 > (def.vision + 3) * (def.vision + 3)) { aggro = false; aggroAt = null; }
 
         if (!aggro) return e.aggro === aggro ? e : { ...e, aggro, aggroAt };
 
-        // Cadence: only move every `moveEvery` turns (slow golem lumbers).
-        const tick = e.moveTick + 1;
+        // The turn it FIRST spots the party it reacts in place (no lunge) —
+        // pursuit begins next tick.
+        if (newlySpotted) return { ...e, aggro, aggroAt, moveTick: 0 };
+
+        // Cadence: accumulate `tickWeight` (a turn-in-place adds only 0.5, so a
+        // turn advances a hunter half as far as a real step) and move once it
+        // reaches `moveEvery` (golem lumbers at 2).
+        const tick = e.moveTick + tickWeight;
         if (tick < def.moveEvery) return { ...e, aggro, aggroAt, moveTick: tick };
 
         occupied.delete(e.y * map.width + e.x);
@@ -1696,6 +1785,7 @@ export const useGame = create<GameState>((set, get) => {
         equipment: migrateEquipment(c.equipment),
         spells: c.spells ?? [],
         row: c.row ?? defaultRow(c.classId),
+        stunned: 0,
       }));
       set({
         map,
@@ -1889,9 +1979,9 @@ export const useGame = create<GameState>((set, get) => {
         };
       });
 
-      // Ambush tilts initiative toward the enemies (they likely, not always,
-      // act first); otherwise it's a straight d20 + DEX roll for everyone.
-      const turnOrder = buildTurnOrder(party, inFight, surprise ? { enemy: 6 } : {});
+      // Ambush → enemies are ordered ahead of the whole party (they reliably
+      // strike first); otherwise it's a straight d20 + DEX roll for everyone.
+      const turnOrder = buildTurnOrder(party, inFight, surprise ? { enemiesFirst: true } : {});
 
       // Visual must finish travelling to the (new) logical tile centre even
       // if a step animation was mid-flight when combat triggered. Without
@@ -1903,6 +1993,8 @@ export const useGame = create<GameState>((set, get) => {
       set({
         scene: 'combat',
         pendingEngage: null,
+        // Clear any leftover stun from a previous fight.
+        party: party.map((c) => (c.stunned ? { ...c, stunned: 0 } : c)),
         logical: { ...logical, facing },
         enemies: nextEnemies,
         anim: {
@@ -2097,7 +2189,7 @@ export const useGame = create<GameState>((set, get) => {
         : target
           ? [target]
           : [];
-      fireSpellParticles(spellId, refsForVfx, s.combat.frontSlots, hero.id);
+      fireSpellParticles(spellId, refsForVfx, hero.id);
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },

@@ -26,6 +26,9 @@ export interface GameMap {
   startY: number;
   enemySpawns: EnemySpawn[];
   propSpawns: PropSpawn[];
+  /** Wall-tile indices (y*width+x) that carry a lit torch — rendered with the
+   *  biome's torch wall texture and emitting light. */
+  torchWalls: Set<number>;
 }
 
 const ENEMY_GLYPHS: Record<string, EnemyType> = {
@@ -58,6 +61,7 @@ export function loadMap(text: string): GameMap {
   const tiles: Tile[] = new Array(width * height).fill('wall');
   const enemySpawns: EnemySpawn[] = [];
   const propSpawns: PropSpawn[] = [];
+  const torchWalls = new Set<number>();
   let startX = 1;
   let startY = 1;
   for (let y = 0; y < height; y++) {
@@ -89,6 +93,10 @@ export function loadMap(text: string): GameMap {
         case '#':
           tiles[i] = 'wall';
           break;
+        case '*': // wall with a lit torch
+          tiles[i] = 'wall';
+          torchWalls.add(i);
+          break;
         case '.':
         case '<':
         case '>':
@@ -106,7 +114,7 @@ export function loadMap(text: string): GameMap {
       }
     }
   }
-  return { width, height, tiles, startX, startY, enemySpawns, propSpawns };
+  return { width, height, tiles, startX, startY, enemySpawns, propSpawns, torchWalls };
 }
 
 export function tileAt(map: GameMap, x: number, y: number): Tile {

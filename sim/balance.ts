@@ -265,15 +265,34 @@ function heroAct(
   }
 }
 
+function hitHero(hero: Character, o: { miss: boolean; damage: number }) {
+  swings.enemyAtk++;
+  if (o.miss) { swings.enemyMiss++; return; }
+  hero.hp = Math.max(0, hero.hp - o.damage);
+  if (hero.hp <= 0) hero.status = 'unconscious';
+}
+
 function enemyAct(enemy: Enemy, party: Character[]) {
+  // Golem mirrors the live game: 25% sweep (AoE ×0.7), 25% stun blow (×1.1,
+  // 45% to stun), else a normal strike.
+  if (enemy.type === 'golem') {
+    const r = Math.random();
+    if (r < 0.35) {
+      for (const h of aliveHeroes(party)) hitHero(h, rollAttack(enemy, h, false, { damageMult: 0.5 }));
+      return;
+    }
+    if (r < 0.5) {
+      const t = pickEnemyTarget(party);
+      if (!t) return;
+      const o = rollAttack(enemy, t, false, { damageMult: 1.0 });
+      hitHero(t, o);
+      if (!o.miss && t.status === 'ok' && Math.random() < 0.3) t.stunned = 1;
+      return;
+    }
+  }
   const target = pickEnemyTarget(party);
   if (!target) return;
-  const o = rollAttack(enemy, target, false);
-  swings.enemyAtk++; if (o.miss) swings.enemyMiss++;
-  if (!o.miss) {
-    target.hp = Math.max(0, target.hp - o.damage);
-    if (target.hp <= 0) target.status = 'unconscious';
-  }
+  hitHero(target, rollAttack(enemy, target, false));
 }
 
 /** Max enemies the party can SEE/TARGET at once (V-formation front slots). */
@@ -310,7 +329,10 @@ function simulateFight(
     for (const ref of order) {
       if (ref.kind === 'hero') {
         const h = party.find((c) => c.id === ref.id);
-        if (h && h.status === 'ok') heroAct(h, party, active, track, opts.mistake); // heroes hit only the front
+        if (h && h.status === 'ok') {
+          if (h.stunned > 0) h.stunned -= 1; // stunned → skip this turn
+          else heroAct(h, party, active, track, opts.mistake); // heroes hit only the front
+        }
       } else {
         const e = all.find((x) => x.id === ref.id);
         // Real code: every engaged enemy attacks. Optional design variant:

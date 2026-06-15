@@ -21,6 +21,9 @@ export interface PendingAction {
   action: HeroAction;
   /** Spell id when action === 'cast'. */
   spellId?: string;
+  /** Enemy attack variant: 'swing' = hits all heroes, 'stun' = may stun the
+   *  target. Undefined / 'normal' = ordinary single-target strike. */
+  attackKind?: 'normal' | 'swing' | 'stun';
   startedAt: number;
   applyAt: number;
   endAt: number;

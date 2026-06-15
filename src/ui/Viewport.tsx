@@ -6,11 +6,18 @@ import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
 import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
 import { BIOMES, MAP_BIOMES } from '../world/maps';
-import { campfireLight, type LightSource } from '../engine/lighting';
+import { campfireLight, torchLight, type LightSource } from '../engine/lighting';
+import { useSettings } from '../engine/settings';
 import { DustOverlay } from './DustOverlay';
 
-const LOGICAL_W = 320;
 const LOGICAL_H = 200;
+/** Internal render width tracks the window aspect (true widescreen — fills the
+ *  screen with no pillarbox / no stretch), clamped so the raycaster cost stays
+ *  bounded on ultra-wide displays. */
+function computeLogicalW(): number {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  return Math.max(280, Math.min(560, Math.round(LOGICAL_H * aspect)));
+}
 const SHAKE_PIXELS = 14;
 const PROMOTE_FADE_MS = 350;
 const DEATH_FADE_MS = 500;
@@ -24,6 +31,7 @@ export function Viewport() {
     const urls: string[] = [];
     for (const biome of Object.values(BIOMES)) {
       urls.push(biome.wall, biome.floor, biome.door);
+      if (biome.wallTorch) urls.push(biome.wallTorch);
       if (biome.sky) urls.push(biome.sky);
       if (biome.wallTopper) urls.push(biome.wallTopper.url);
     }
@@ -42,7 +50,16 @@ export function Viewport() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = false;
+
+    // Size the canvas to the window aspect (setting .width resets the 2D
+    // context, so imageSmoothingEnabled is reapplied here on every resize).
+    const applySize = () => {
+      canvas.width = computeLogicalW();
+      canvas.height = LOGICAL_H;
+      ctx.imageSmoothingEnabled = false;
+    };
+    applySize();
+    window.addEventListener('resize', applySize);
 
     let raf = 0;
     let lastShakeWasZero = true;
@@ -68,7 +85,7 @@ export function Viewport() {
       let shakeX = 0;
       let shakeY = 0;
       const vfx = fullState.combat?.vfx;
-      if (vfx && vfx.length > 0) {
+      if (vfx && vfx.length > 0 && useSettings.getState().shake) {
         for (const v of vfx) {
           if (v.kind !== 'shake') continue;
           const elapsed = now - v.t0;
@@ -160,10 +177,19 @@ export function Viewport() {
             highlight: !combat && p.id === hoveredPropId,
           });
         }
-        // Collect light sources: campfires + active spell VFX flashes
+        // Collect light sources: campfires + wall torches + active spell flashes
         const lights: LightSource[] = [];
         for (const p of props) {
           if (p.type === 'campfire') lights.push(campfireLight(p.x, p.y));
+        }
+        // Wall torches near the player (cull distant ones — they're off-screen
+        // / faded to black anyway and each light costs per-column work).
+        const TORCH_CULL_SQ = 14 * 14;
+        for (const idx of map.torchWalls) {
+          const tx = idx % map.width;
+          const ty = Math.floor(idx / map.width);
+          if ((tx + 0.5 - visual.x) ** 2 + (ty + 0.5 - visual.y) ** 2 > TORCH_CULL_SQ) continue;
+          lights.push(torchLight(tx, ty));
         }
         // Spell world-flash lights
         if (vfx) {
@@ -188,8 +214,8 @@ export function Viewport() {
           px: visual.x,
           py: visual.y,
           angle: visual.angle,
-          width: LOGICAL_W,
-          height: LOGICAL_H,
+          width: canvas.width,
+          height: canvas.height,
           sprites,
           tileset,
           lights,
@@ -211,12 +237,13 @@ export function Viewport() {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(tick);
+      window.removeEventListener('resize', applySize);
     };
   }, []);
 
   return (
     <div className="viewport" style={{ position: 'relative' }}>
-      <canvas ref={canvasRef} width={LOGICAL_W} height={LOGICAL_H} />
+      <canvas ref={canvasRef} width={320} height={LOGICAL_H} />
       <DustOverlay />
     </div>
   );

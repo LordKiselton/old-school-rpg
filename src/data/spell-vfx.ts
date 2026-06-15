@@ -11,7 +11,11 @@ import { particles, rand, lerp, pickColor, type ParticleSpawn } from '../engine/
 interface Vec2 { x: number; y: number }
 
 /** Bounding rect of the main (non-dust) viewport canvas. */
-function viewportRect(): { x: number; y: number; w: number; h: number } {
+/** On-screen rect of the rendered raycaster content. The canvas internal
+ *  resolution now tracks the window aspect (see Viewport.computeLogicalW), so
+ *  `object-fit: contain` fills the element exactly — the element rect IS the
+ *  content rect, and fracX maps straight across it. */
+export function viewportRect(): { x: number; y: number; w: number; h: number } {
   const canvas = document.querySelector('.viewport canvas:not(.dust-overlay)') as HTMLCanvasElement | null;
   if (canvas) {
     const r = canvas.getBoundingClientRect();
@@ -445,4 +449,12 @@ export function enemySlotPos(slotIdx: number): Vec2 {
   const offsetFractions = [0, -0.22, 0.22, -0.36, 0.36];
   const f = offsetFractions[slotIdx] ?? 0;
   return { x: cx + f * v.w, y: cy };
+}
+
+/** VFX position from an enemy's projected horizontal fraction (0..1) — matches
+ *  where the raycaster actually draws the sprite, so attack effects land on the
+ *  enemy regardless of slot index (indices shift when a flank tile is a wall). */
+export function enemyVfxPos(fracX: number): Vec2 {
+  const v = viewportRect();
+  return { x: v.x + fracX * v.w, y: v.y + v.h * 0.5 };
 }

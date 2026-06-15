@@ -7,7 +7,7 @@ export interface VfxNumber {
   id: string;
   text: string;
   tone: NumberTone;
-  target: { kind: 'enemy' } | { kind: 'hero'; partyIdx: number };
+  target: { kind: 'enemy'; enemyId: string } | { kind: 'hero'; partyIdx: number };
   t0: number;
 }
 

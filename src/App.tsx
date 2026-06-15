@@ -5,7 +5,6 @@ import { loadAllAssets } from './engine/assets';
 import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
 import { CombatHud } from './ui/CombatHud';
-import { LowHpHaze } from './ui/LowHpHaze';
 import { GoldHud } from './ui/GoldHud';
 import { Inventory } from './ui/Inventory';
 import { CharacterSheet } from './ui/CharacterSheet';
@@ -66,7 +65,6 @@ export function App() {
     <div className="app">
       <Viewport />
       <Hud />
-      <LowHpHaze />
       {scene === 'dungeon' && <ChestOverlay />}
       {scene === 'dungeon' && <QuestTracker />}
       {scene === 'combat' && <CombatHud />}

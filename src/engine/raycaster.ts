@@ -4,7 +4,37 @@ import type { LightSource } from './lighting';
 
 const FOV = (75 * Math.PI) / 180;
 const MAX_STEPS = 96;
-const FADE_DIST = 12;
+/** Darkness "fog" brightness, 1 (near) → FOG_MIN (far), via a smoothstep over
+ *  [FOG_NEAR, FOG_FAR]. Decouples "how CLOSE the dark starts" (FOG_NEAR) from
+ *  "how SOFT the reveal is" (the width FOG_FAR − FOG_NEAR): small near + wide
+ *  band = dark closes in early but unveils gently, with no hard edge. FOG_MIN
+ *  keeps far surfaces a faint haze, not an absolute black void. */
+const FOG_NEAR = 1.5;
+const FOG_FAR = 9;
+const FOG_MIN = 0.1;
+function fog(dist: number): number {
+  if (dist <= FOG_NEAR) return 1;
+  if (dist >= FOG_FAR) return FOG_MIN;
+  const t = (dist - FOG_NEAR) / (FOG_FAR - FOG_NEAR);
+  const s = t * t * (3 - 2 * t); // smoothstep
+  return 1 - (1 - FOG_MIN) * s;
+}
+
+/** Lively flame flicker (torch / campfire) — layered HIGH-frequency sines give
+ *  a fast, irregular dance instead of a slow pulse. Per-flame phase from (x,y)
+ *  desyncs neighbouring lights. Returns ~0.6..1.05. */
+function flickerFlame(now: number, x: number, y: number): number {
+  const p = x * 12.9898 + y * 78.233;
+  // Mostly a slow "breath" with a subtle faster shimmer — alive, not strobing.
+  const f =
+    Math.sin(now * 0.011 + p) * 0.07 +
+    Math.sin(now * 0.023 + p * 1.7) * 0.04 +
+    Math.sin(now * 0.043 + p * 2.3) * 0.02;
+  return Math.max(0.7, 0.9 + f);
+}
+/** Base light level of an unlit dungeon (0..1). < 1 keeps even near surfaces
+ *  a bit dim, so torch/campfire light reads as bright pools in the dark. */
+const AMBIENT = 0.78;
 
 export interface SpriteRender {
   x: number;
@@ -28,6 +58,7 @@ export interface RaycastInput {
     wall?: string;
     floor?: string;
     door?: string;
+    wallTorch?: string;
     sky?: string;
     wallTopper?: { url: string; heightRatio: number };
   };
@@ -75,7 +106,9 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
 
   const dirX = Math.cos(angle);
   const dirY = Math.sin(angle);
-  const planeScale = Math.tan(FOV / 2);
+  // FOV widens with aspect (true widescreen — no horizontal stretch, more world
+  // visible on wide screens). Must match projection.ts (BASE_ASPECT 320:200).
+  const planeScale = Math.tan(FOV / 2) * ((width / height) / (320 / 200));
   const planeX = -dirY * planeScale;
   const planeY = dirX * planeScale;
 
@@ -129,7 +162,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       remainSrc -= slice;
     }
   } else {
-    ctx.fillStyle = '#10101a';
+    ctx.fillStyle = '#090910';
     ctx.fillRect(0, 0, width, halfH);
   }
 
@@ -150,6 +183,8 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   // Wall + door textures
   const wallImg = tileset?.wall ? getImage(tileset.wall) : null;
   const wallReady = !!wallImg && imageReady(wallImg);
+  const torchImg = tileset?.wallTorch ? getImage(tileset.wallTorch) : null;
+  const torchReady = !!torchImg && imageReady(torchImg);
   const doorImg = tileset?.door ? getImage(tileset.door) : null;
   const doorReady = !!doorImg && imageReady(doorImg);
 
@@ -229,8 +264,14 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     if (drawEnd <= drawStart) continue;
 
     const sideShade = side === 1 ? 0.65 : 1.0;
-    const fade = Math.max(0, 1 - perpDist / FADE_DIST);
-    const darkness = 1 - fade * sideShade;
+    const fade = fog(perpDist);
+    const darkness = 1 - fade * sideShade * AMBIENT;
+
+    // Torch walls render with the biome's lit-torch texture twin.
+    const isTorchWall =
+      hitTile === 'wall' && torchReady && map.torchWalls.has(mapY * map.width + mapX);
+    const faceImg = isTorchWall ? torchImg! : wallImg;
+    const faceReady = isTorchWall ? true : wallReady;
 
     // wallHit (texture U-coord) and the visible-vertical fraction of the
     // projected wall column — computed once so both the wall draw and the
@@ -249,9 +290,9 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const dstEnd = drawEnd > height ? height : drawEnd;
     const dstH = dstEnd - dstY;
 
-    if (wallReady) {
-      const wallW = imageWidth(wallImg!);
-      const wallH = imageHeight(wallImg!);
+    if (faceReady) {
+      const wallW = imageWidth(faceImg!);
+      const wallH = imageHeight(faceImg!);
 
       let texX = Math.floor(wallHit * wallW);
       if (side === 0 && rayDirX > 0) texX = wallW - texX - 1;
@@ -263,7 +304,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       const srcH = (fracBot - fracTop) * wallH;
 
       if (srcH > 0 && dstH > 0) {
-        ctx.drawImage(wallImg!, texX, srcY, 1, srcH, x, dstY, 1, dstH);
+        ctx.drawImage(faceImg!, texX, srcY, 1, srcH, x, dstY, 1, dstH);
       }
     } else if (dstH > 0) {
       // Fallback solid fill when biome wall texture isn't ready yet.
@@ -342,11 +383,14 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
           const distSq = dx * dx + dy * dy;
           const radSq = light.radius * light.radius;
           if (distSq >= radSq) continue;
-          const t = 1 - distSq / radSq;
+          // Linear (distance-based) falloff → light spreads gradually and
+          // tapers softly to the edge, instead of a t² ring that fills evenly
+          // then drops off within a tile.
+          const t = 1 - Math.sqrt(distSq) / light.radius;
           const flicker = light.flicker
-            ? 0.82 + Math.sin(now * 0.0031 + light.x * 2.3) * 0.12 + Math.sin(now * 0.0071 + light.y) * 0.06
+            ? flickerFlame(now, light.x, light.y)
             : 1;
-          const influence = t * t * light.intensity * flicker;
+          const influence = t * light.intensity * flicker;
           if (influence > lightBoost) {
             lightBoost = influence;
             tintR = light.r;
@@ -410,7 +454,7 @@ function renderLightOverlays(
     if (transformY <= 0.1) continue;
 
     const flicker = light.flicker
-      ? 0.82 + Math.sin(now * 0.0031 + light.x * 2.3) * 0.12 + Math.sin(now * 0.0071 + light.y) * 0.06
+      ? flickerFlame(now, light.x, light.y)
       : 1;
 
     const screenX = (w / 2) * (1 + transformX / transformY);
@@ -421,9 +465,12 @@ function renderLightOverlays(
     const alpha = (0.14 * light.intensity * flicker).toFixed(3);
     const { r, g, b } = light;
 
-    // Floor glow
+    // Floor glow — extra mid stops give a soft, gradual rolloff instead of a
+    // hard-edged disc.
+    const midA = (0.14 * light.intensity * flicker * 0.45).toFixed(3);
     const fg = ctx.createRadialGradient(screenX, floorScreenY, 0, screenX, floorScreenY, gradRadius);
     fg.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+    fg.addColorStop(0.5, `rgba(${r},${g},${b},${midA})`);
     fg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = fg;
     ctx.fillRect(Math.max(0, screenX - gradRadius), halfH, Math.min(w, gradRadius * 2), halfH);
@@ -432,6 +479,7 @@ function renderLightOverlays(
     const ceilAlpha = (0.05 * light.intensity * flicker).toFixed(3);
     const cg = ctx.createRadialGradient(screenX, Math.max(0, ceilScreenY), 0, screenX, Math.max(0, ceilScreenY), gradRadius * 0.6);
     cg.addColorStop(0, `rgba(${r},${g},${b},${ceilAlpha})`);
+    cg.addColorStop(0.55, `rgba(${r},${g},${b},${(Number(ceilAlpha) * 0.45).toFixed(3)})`);
     cg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = cg;
     ctx.fillRect(Math.max(0, screenX - gradRadius), 0, Math.min(w, gradRadius * 2), halfH);
@@ -477,7 +525,7 @@ function renderFloor(
     let floorX = px + rowDistance * rayDirX0;
     let floorY = py + rowDistance * rayDirY0;
 
-    const fade = Math.max(0.18, 1 - rowDistance / FADE_DIST);
+    const fade = fog(rowDistance) * AMBIENT;
     const fr = (fade * 256) | 0;
 
     let dstIdx = y * w * 4;
@@ -597,11 +645,13 @@ function drawSprite(
     }
   }
 
-  const distFade = Math.max(0.25, 1 - transformY / FADE_DIST);
+  // Distance fog DARKENS the sprite (black overlay below) rather than making
+  // it transparent — alpha is reserved for genuine transparency (combat prop
+  // fade, death fade) via `spriteAlpha`. This keeps chests/enemies opaque.
+  const fogB = fog(transformY);
   const spriteAlpha = s.alpha ?? 1;
-  const fade = distFade * spriteAlpha;
-  const useFade = fade < 0.99;
-  if (useFade) ctx.globalAlpha = fade;
+  const useAlpha = spriteAlpha < 0.99;
+  if (useAlpha) ctx.globalAlpha = spriteAlpha;
 
   for (let stripe = visStartX; stripe < visEndX; stripe++) {
     if (transformY >= zbuffer[stripe]) continue;
@@ -621,7 +671,34 @@ function drawSprite(
     );
   }
 
-  if (useFade) ctx.globalAlpha = 1;
+  if (useAlpha) ctx.globalAlpha = 1;
+
+  // Distance darkening — black, clipped to the sprite's shape (source-atop),
+  // composited over the sprite so it tints toward black with distance.
+  const darkA = 1 - fogB;
+  if (darkA > 0.02) {
+    const offW = visEndX - visStartX;
+    const offH = Math.max(1, drawEndY - drawStartY);
+    const tctx = getTintCanvas(offW, offH);
+    if (tctx) {
+      tctx.clearRect(0, 0, offW, offH);
+      for (let stripe = visStartX; stripe < visEndX; stripe++) {
+        if (transformY >= zbuffer[stripe]) continue;
+        const u = (stripe - drawStartX) / spriteWidth;
+        if (u < 0 || u >= 1) continue;
+        const texX = Math.floor(u * imgW);
+        tctx.drawImage(s.image, texX, 0, 1, imgH, stripe - visStartX, 0, 1, offH);
+      }
+      tctx.globalCompositeOperation = 'source-atop';
+      tctx.fillStyle = `rgba(0,0,0,${darkA.toFixed(3)})`;
+      tctx.fillRect(0, 0, offW, offH);
+      tctx.globalCompositeOperation = 'source-over';
+      const prevA = ctx.globalAlpha;
+      if (useAlpha) ctx.globalAlpha = spriteAlpha;
+      ctx.drawImage(_tintCanvas!, 0, 0, offW, offH, visStartX, drawStartY, offW, offH);
+      ctx.globalAlpha = prevA;
+    }
+  }
 
   // Light tint overlay on sprite
   if (lights && lights.length > 0) {

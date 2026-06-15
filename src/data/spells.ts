@@ -98,7 +98,8 @@ export function rollSpellEffect(
   casterPower: number,
 ): { amount: number; d4: number; crit: boolean } {
   const d4 = Math.floor(Math.random() * 4) + 1;
-  const crit = d4 === 4;
+  // Crit is its own DEX/stat-scaled roll (~8-10%), not a flat 25% on max die.
+  const crit = Math.floor(Math.random() * 100) < 4 + Math.floor(casterPower / 3);
   let amount = spell.basePower + d4 + castBonus(casterPower);
   if (crit) amount = Math.floor(amount * 1.5);
   return { amount, d4, crit };

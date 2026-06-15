@@ -4,6 +4,7 @@
  * combat (combat hits, traps, future hazards) — fed by state.damageFx.
  */
 import { useGame } from '../engine/state';
+import { useSettings } from '../engine/settings';
 import { DTYPE_COLOR, type DamageFx } from '../combat/damage';
 
 function portraitCenter(partyIdx: number): { x: number; y: number } {
@@ -32,6 +33,7 @@ function DamageNumber({ fx }: { fx: DamageFx }) {
 
 export function DamageOverlay() {
   const damageFx = useGame((s) => s.damageFx);
+  const showNumbers = useSettings((s) => s.damageNumbers);
   if (damageFx.length === 0) return null;
 
   const latest = damageFx[damageFx.length - 1];
@@ -46,7 +48,7 @@ export function DamageOverlay() {
         className="dmg-vignette"
         style={{ ['--dmg-mag' as string]: anyKo ? 1 : Math.max(0.35, maxSev) }}
       />
-      {damageFx.map((d) => (
+      {showNumbers && damageFx.map((d) => (
         <DamageNumber key={d.id} fx={d} />
       ))}
       {ko && <div key={`ko-${ko.id}`} className="dmg-ko-banner">{ko.name} без сознания</div>}

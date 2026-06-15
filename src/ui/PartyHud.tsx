@@ -7,6 +7,22 @@ import { DTYPE_COLOR } from '../combat/damage';
 const PORTRAIT_SIZE = 108;
 const REST_FLASH_MS = 900;
 
+function pluralRounds(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'раунд';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'раунда';
+  return 'раундов';
+}
+
+/** Human-readable status list for the hover tip. Extend as new effects land. */
+function statusEffects(c: { status: string; stunned: number }): { text: string; bad: boolean }[] {
+  if (c.status === 'dead') return [{ text: 'Мёртв', bad: true }];
+  if (c.status === 'unconscious') return [{ text: 'Без сознания', bad: true }];
+  const fx: { text: string; bad: boolean }[] = [];
+  if (c.stunned > 0) fx.push({ text: `Оглушён: ${c.stunned} ${pluralRounds(c.stunned)}`, bad: true });
+  return fx.length ? fx : [{ text: 'В порядке', bad: false }];
+}
+
 export function PartyHud() {
   const party = useGame((s) => s.party);
   const combat = useGame((s) => s.combat);
@@ -18,6 +34,7 @@ export function PartyHud() {
   const openOverlayForHero = useGame((s) => s.openOverlayForHero);
   const [restFlashKey, setRestFlashKey] = useState<number | null>(null);
   const [popupHeroId, setPopupHeroId] = useState<string | null>(null);
+  const [hoverHeroId, setHoverHeroId] = useState<string | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -84,7 +101,20 @@ export function PartyHud() {
         };
 
         return (
-          <div key={c.id} className={cls} data-hero-id={c.id}>
+          <div
+            key={c.id}
+            className={cls}
+            data-hero-id={c.id}
+            onMouseEnter={() => setHoverHeroId(c.id)}
+            onMouseLeave={() => setHoverHeroId((h) => (h === c.id ? null : h))}
+          >
+            {hoverHeroId === c.id && !isPopupOpen && (
+              <div className="status-tip">
+                {statusEffects(c).map((e, i) => (
+                  <span key={i} className={e.bad ? 'bad' : 'ok'}>{e.text}</span>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               className="member-frame"

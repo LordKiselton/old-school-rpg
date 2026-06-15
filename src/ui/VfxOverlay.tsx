@@ -1,5 +1,7 @@
 import { useGame } from '../engine/state';
 import type { VfxNumber, VfxVignette } from '../combat/vfx';
+import { projectToView } from '../engine/projection';
+import { viewportRect } from '../data/spell-vfx';
 
 export function VfxOverlay() {
   const vfx = useGame((s) => s.combat?.vfx ?? []);
@@ -41,6 +43,17 @@ function VignetteFlash({ vfx }: { vfx: VfxVignette }) {
 
 function computePos(target: VfxNumber['target']): { x: number; y: number } {
   if (target.kind === 'enemy') {
+    // Position over the enemy's ACTUAL sprite via projection (matches HP bars),
+    // not a fixed screen-centre — so side enemies get their numbers in place.
+    const s = useGame.getState();
+    const e = s.enemies.find((x) => x.id === target.enemyId);
+    if (e) {
+      const proj = projectToView(e.x, e.y, s.visual.x, s.visual.y, s.visual.angle);
+      if (proj) {
+        const v = viewportRect();
+        return { x: v.x + proj.fracX * v.w, y: v.y + v.h * 0.34 };
+      }
+    }
     return { x: window.innerWidth / 2, y: window.innerHeight * 0.3 };
   }
   // Anchor over the actual party card so it stays correct at any card size.

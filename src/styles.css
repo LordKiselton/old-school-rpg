@@ -2292,19 +2292,20 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 28px;
-  padding: 40px 56px;
-  background: rgba(10, 8, 18, 0.42);
-  border: 1px solid #2a2440;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
+  gap: 34px;
+  /* No frame — buttons float over the arcane backdrop. */
 }
 
 .start-title {
-  font-size: 64px;
-  letter-spacing: 8px;
-  color: #ffd76b;
+  font-size: 92px;
+  letter-spacing: 12px;
+  color: #d9b6ff;
   font-weight: bold;
-  text-shadow: 3px 3px 0 #2a1d05;
+  /* Hard pixel shadow (no soft glow), violet-tinted to match the backdrop. */
+  text-shadow:
+    0 0 1px #d9b6ff,
+    4px 4px 0 #1a0e2e,
+    8px 8px 0 rgba(0, 0, 0, 0.55);
 }
 
 .start-sub {
@@ -2788,12 +2789,10 @@ body {
 /* Layer matches the letterboxed canvas exactly (object-fit: contain of a
    320×200 view → aspect 1.6), in pure CSS so it tracks any aspect/resize. */
 .combat-overlay-layer {
+  /* Full-window now that the raycaster fills the screen at the window aspect
+     (widescreen). fracX maps straight across it — matches viewportRect. */
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(100vw, 160vh);
-  height: min(100vh, 62.5vw);
+  inset: 0;
   pointer-events: none;
   /* Below the party HUD (10) and action menu (11) so their clicks win over a
      large near-enemy hit box. */
@@ -3156,20 +3155,6 @@ body {
   filter: grayscale(0.85) brightness(0.7);
 }
 
-.low-hp-haze {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 35;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(0, 0, 0, 0) 22%,
-    rgba(140, 18, 18, 0.55) 100%
-  );
-  transition: opacity 0.4s;
-  animation: hp-haze-pulse 2.4s ease-in-out infinite;
-}
-
 .combat-banner.ambush {
   color: #ff3b30;
 }
@@ -3205,10 +3190,6 @@ body {
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.0); }
 }
 
-@keyframes hp-haze-pulse {
-  0%, 100% { filter: brightness(0.9); }
-  50%      { filter: brightness(1.25); }
-}
 
 /* === Loading screen === */
 .loading-screen {
@@ -3253,4 +3234,52 @@ body {
   font-size: 15px;
   letter-spacing: 1px;
   color: #998a66;
+}
+
+/* Status hover tip над карточкой героя */
+.member-card { position: relative; }
+.status-tip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+  background: #0d0d0d;
+  border: 1px solid #ffd76b;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.8);
+  padding: 5px 9px;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  z-index: 70;
+  pointer-events: none;
+}
+.status-tip .ok { color: #82c882; }
+.status-tip .bad { color: #e8b04a; }
+
+/* Main-menu buttons: disabled, settings rows, back */
+.start-buttons .confirm:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.start-buttons.settings-list { min-width: 320px; }
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.setting-row .toggle.on  { color: #82c882; }
+.setting-row .toggle.off { color: #8a7f6a; }
+.start-buttons .back-btn {
+  border-color: #3a3450;
+  color: #998ab8;
+  background: #14101f;
+}
+.start-buttons .back-btn:hover {
+  border-color: #6a5a9a;
+  background: #1d1730;
 }

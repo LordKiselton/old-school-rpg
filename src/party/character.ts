@@ -42,6 +42,8 @@ export interface Character {
   equipment: Equipment;
   spells: SpellId[];
   row: Row;
+  /** Turns the hero is stunned for (skips that many turns). 0 = not stunned. */
+  stunned: number;
 }
 
 export interface EffectiveStats {
@@ -392,6 +394,7 @@ export function makeCharacter(draft: CharacterDraft): Character {
     equipment: {},
     spells: [...STARTER_SPELLS[draft.classId]],
     row: defaultRow(draft.classId),
+    stunned: 0,
   };
 }
 
