@@ -619,6 +619,18 @@ var BASE_ITEMS = {
     consumeEffect: { kind: "heal-mana", amount: 10 },
     weight: 1
   },
+  "elixir-revive": {
+    id: "elixir-revive",
+    name: "\u042D\u043B\u0438\u043A\u0441\u0438\u0440 \u0432\u043E\u0441\u043A\u0440\u0435\u0448\u0435\u043D\u0438\u044F",
+    type: "consumable",
+    spritePath: "/sprites/items/potion-health.png",
+    // TODO: dedicated art
+    description: "\u0412\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u0432 \u0441\u0442\u0440\u043E\u0439 \u0433\u0435\u0440\u043E\u044F \u0431\u0435\u0437 \u0441\u043E\u0437\u043D\u0430\u043D\u0438\u044F \u0441 20 HP. \u041D\u0435 \u043B\u0435\u0447\u0438\u0442 \u0437\u0434\u043E\u0440\u043E\u0432\u044B\u0445 \u2014 \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u043E\u0441\u043A\u0440\u0435\u0448\u0430\u0435\u0442.",
+    stackable: true,
+    rarity: "rare",
+    consumeEffect: { kind: "revive", amount: 20 },
+    weight: 1
+  },
   rations: {
     id: "rations",
     name: "\u041F\u043E\u0445\u043E\u0434\u043D\u044B\u0439 \u043F\u0430\u0451\u043A",

@@ -373,7 +373,6 @@ export function Inventory() {
                       onContextMenu={(e) => { e.preventDefault(); onBagClick(stack.itemId); }}
                       onMouseEnter={() => { setHoverId(stack.itemId); markItemSeen(stack.itemId); }}
                     >
-                      {isNew && <span className="bag-new-dot" title="Новый предмет" />}
                       <ItemIcon item={def} size={36} />
                       <span className="bag-item-name">{def.name}</span>
                       <span className="bag-item-meta">

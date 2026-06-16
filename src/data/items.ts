@@ -61,6 +61,7 @@ export type ItemId =
   | 'pendant-of-faith'
   | 'potion-health'
   | 'potion-mana'
+  | 'elixir-revive'
   | 'rations'
   | 'silver-key'
   | 'monster-door-key'
@@ -110,7 +111,7 @@ export interface ItemDef {
   attrBonus?: Partial<Record<Attribute, number>>;
   classes?: ClassId[];
   stackable?: boolean;
-  consumeEffect?: { kind: 'heal-hp' | 'heal-mana'; amount: number };
+  consumeEffect?: { kind: 'heal-hp' | 'heal-mana' | 'revive'; amount: number };
   /** Physical damage sub-type this weapon deals (slashing/piercing/bludgeoning). */
   damageType?: DamageType;
   /** Resistances granted while equipped (armour / accessories). */
@@ -492,6 +493,17 @@ const BASE_ITEMS = {
     description: 'Восстанавливает 10 маны одному герою.',
     stackable: true,
     consumeEffect: { kind: 'heal-mana', amount: 10 },
+    weight: 1,
+  },
+  'elixir-revive': {
+    id: 'elixir-revive',
+    name: 'Эликсир воскрешения',
+    type: 'consumable',
+    spritePath: '/sprites/items/potion-health.png', // TODO: dedicated art
+    description: 'Возвращает в строй героя без сознания с 20 HP. Не лечит здоровых — только воскрешает.',
+    stackable: true,
+    rarity: 'rare',
+    consumeEffect: { kind: 'revive', amount: 20 },
     weight: 1,
   },
   rations: {

@@ -41,7 +41,9 @@
       "Bash(\"/c/Program Files/nodejs/node.exe\" tmp/gen-maps.cjs)",
       "Bash(npm run *)",
       "Bash(git check-ignore *)",
-      "Bash(echo \"exit: $?\")"
+      "Bash(echo \"exit: $?\")",
+      "Bash(grep -n \"create<\\\\|export const useGame\\\\|^  function \\\\|return {$\\\\|^    set\\(\\\\|^  }\\);$\\\\|^}\\);$\" src/engine/state.ts)",
+      "Bash(node tmp/gen-maps.cjs)"
     ]
   }
 }

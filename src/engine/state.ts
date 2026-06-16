@@ -51,6 +51,7 @@ import type { VfxEffect } from '../combat/vfx';
 import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
 import type { Floater } from '../combat/floaters';
 import { floaterId, floaterLifetime } from '../combat/floaters';
+import { createUiSlice, type UiSlice } from './slices/ui';
 import type { DamageFx, DamageType } from '../combat/damage';
 import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
 import { tileAt } from '../world/map';
@@ -114,8 +115,7 @@ interface Anim {
 const ACTION_APPLY_MS = 350;
 const ACTION_END_MS = 750;
 
-interface GameState {
-  scene: Scene;
+export interface GameState extends UiSlice {
   party: Character[] | null;
   map: GameMap | null;
   enemies: Enemy[];
@@ -139,11 +139,6 @@ interface GameState {
   seenItems: Set<ItemId>;
   lastLootAt: number | null;
   lastLootSummary: string | null;
-  overlay: Overlay;
-  activeHeroIdx: number;
-  lastLevelUpAt: number | null;
-  lastLevelUpName: string | null;
-  lastLevelUpLevel: number;
   /** Always-on hero-damage feedback events (combat hits, traps, hazards). */
   damageFx: DamageFx[];
   pruneDamageFx: (now: number) => void;
@@ -216,7 +211,6 @@ interface GameState {
   chooseDialogueOption: (idx: number) => void;
   closeDialogue: () => void;
 
-  setScene: (scene: Scene) => void;
   setParty: (party: Character[]) => void;
   setMap: (map: GameMap) => void;
   init: (map: GameMap) => void;
@@ -227,9 +221,6 @@ interface GameState {
   initTestRoom: (map: GameMap) => void;
   loadFromSave: () => boolean;
   addItems: (stacks: InventoryStack[]) => void;
-  setOverlay: (overlay: Overlay) => void;
-  setActiveHeroIdx: (idx: number) => void;
-  openOverlayForHero: (overlay: Overlay, heroIdx: number) => void;
   openChest: (propId: string) => boolean;
   /** Smash a locked/jammed chest open by force (strongest member, STR check).
    *  Always available so a chest is never permanently lost; an armed trap
@@ -1024,17 +1015,16 @@ export const useGame = create<GameState>((set, get) => {
     set({ combat: { ...s.combat, pending, awaitingHero: false } });
   }
 
-  /** Heal a hero by N HP (capped at hpMax). Wakes 'unconscious' to 'ok'
-   *  if the heal is enough to bring them back above 0. */
+  /** Heal a hero by N HP (capped at hpMax). Healing does NOT revive — a downed
+   *  (unconscious/dead) hero is untouched; bringing them back requires a revive
+   *  spell or a revival consumable. */
   function applyHealToHero(heroId: string, amount: number) {
     set((s) => {
       if (!s.party) return s;
       const party = s.party.map((c) => {
         if (c.id !== heroId) return c;
-        if (c.status === 'dead') return c; // dead requires temple
-        const newHp = Math.min(c.hpMax, c.hp + amount);
-        const newStatus = newHp > 0 && c.status === 'unconscious' ? 'ok' as const : c.status;
-        return { ...c, hp: newHp, status: newStatus };
+        if (c.status !== 'ok') return c; // downed heroes need revival, not healing
+        return { ...c, hp: Math.min(c.hpMax, c.hp + amount) };
       });
       return { party };
     });
@@ -1710,7 +1700,7 @@ export const useGame = create<GameState>((set, get) => {
   }
 
   return {
-    scene: 'start',
+    ...createUiSlice(set, get),
     party: null,
     map: null,
     enemies: [],
@@ -1731,11 +1721,6 @@ export const useGame = create<GameState>((set, get) => {
     seenItems: new Set(),
     lastLootAt: null,
     lastLootSummary: null,
-    overlay: null,
-    activeHeroIdx: 0,
-    lastLevelUpAt: null,
-    lastLevelUpName: null,
-    lastLevelUpLevel: 0,
     damageFx: [],
     pruneDamageFx: (now) => {
       const fx = get().damageFx;
@@ -1823,10 +1808,8 @@ export const useGame = create<GameState>((set, get) => {
     worldFlags: new Set<string>(),
     dialogue: null,
 
-    setScene: (scene) => set({ scene }),
     setParty: (party) => set({ party }),
     setMap: (map) => set({ map }),
-    setOverlay: (overlay) => set({ overlay }),
     setWorldFlag: (flag) => {
       if (get().worldFlags.has(flag)) return;
       set({ worldFlags: new Set(get().worldFlags).add(flag) });
@@ -1835,8 +1818,6 @@ export const useGame = create<GameState>((set, get) => {
     hasWorldFlag: (flag) => get().worldFlags.has(flag),
     pendingCutscene: null,
     dismissCutscene: () => set({ pendingCutscene: null }),
-    setActiveHeroIdx: (idx) => set({ activeHeroIdx: idx }),
-    openOverlayForHero: (overlay, heroIdx) => set({ overlay, activeHeroIdx: heroIdx }),
 
     addItems: (stacks) => {
       if (stacks.length === 0) return;
@@ -2377,6 +2358,7 @@ export const useGame = create<GameState>((set, get) => {
         // Consumables
         { itemId: 'potion-health',    count: 3 },
         { itemId: 'potion-mana',      count: 2 },
+        { itemId: 'elixir-revive',    count: 2 },
         { itemId: 'rations',          count: 5 },
         // Keys — to exercise locked / quest doors in the sandbox
         { itemId: 'silver-key',       count: 2 },
@@ -2990,6 +2972,16 @@ export const useGame = create<GameState>((set, get) => {
         }));
         appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} маны.` });
         pushFloater({ kind: 'mana', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+      } else if (kind === 'revive') {
+        if (target.status === 'unconscious') {
+          set((cur) => ({
+            party: cur.party!.map((c) =>
+              c.id === targetHeroId ? { ...c, status: 'ok' as const, hp: Math.min(c.hpMax, amount), stunned: 0 } : c,
+            ),
+          }));
+          appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name}: ${target.name} возвращается в строй (+${amount} HP).` });
+          pushFloater({ kind: 'heal', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+        }
       }
 
       // Item use costs the turn (instant, no animation)

@@ -564,10 +564,14 @@ body {
 .stat-strip {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 6px;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid #2a2618;
+  /* Reserve two rows so the panel below never jumps as the chip count
+     changes between heroes (caster has +Сила закл., rogue has ⚔⚔, etc). */
+  min-height: 84px;
 }
 .stat-chip {
   display: flex;
@@ -892,12 +896,6 @@ body {
 .bag-item.is-new {
   border-color: var(--accent-gold);
   background: #221b0e;
-}
-.bag-new-dot {
-  width: 7px;
-  height: 7px;
-  background: var(--accent-gold-bright);
-  flex: 0 0 auto;
 }
 .bag-new-tag {
   font-family: var(--font-display);

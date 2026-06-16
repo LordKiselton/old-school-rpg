@@ -311,19 +311,27 @@ export function CombatHud() {
             {ITEMS[castFlow.itemId]?.name ?? castFlow.itemId}: <b>цель?</b>
           </div>
           <div className="cast-target-list">
-            {aliveAllies.map((c) => (
-              <button
-                key={c.id}
-                className="cast-target-row ally"
-                onClick={() => {
-                  performItem(castFlow.itemId, c.id);
-                  setCastFlow(null);
-                }}
-              >
-                <span>{c.name}</span>
-                <span className="target-hp">{c.hp}/{c.hpMax}</span>
-              </button>
-            ))}
+            {aliveAllies.map((c) => {
+              // Show the resource the item actually affects: mana for mana
+              // potions, else HP.
+              const eff = ITEMS[castFlow.itemId]?.consumeEffect;
+              const stat = eff?.kind === 'heal-mana'
+                ? `${c.mana}/${c.manaMax}`
+                : `${c.hp}/${c.hpMax}`;
+              return (
+                <button
+                  key={c.id}
+                  className="cast-target-row ally"
+                  onClick={() => {
+                    performItem(castFlow.itemId, c.id);
+                    setCastFlow(null);
+                  }}
+                >
+                  <span>{c.name}</span>
+                  <span className="target-hp">{stat}</span>
+                </button>
+              );
+            })}
           </div>
           <button className="cast-back-btn" onClick={() => setCastFlow({ phase: 'item-list' })}>
             ← Назад

@@ -116,8 +116,8 @@ function necroLair() {
 // Compact hub: 4 content rooms + 3 doors (normal/locked/quest → door-test).
 function testRoom() {
   const W = 24, H = 15, g = mk(W, H);
-  // Central hub
-  rect(g, 10, 6, 13, 8); put(g, 11, 7, 'S'); put(g, 12, 7, 'F');
+  // Central hub (start + campfire + Bayun the cat for NPC/dialogue testing)
+  rect(g, 10, 6, 13, 8); put(g, 11, 7, 'S'); put(g, 12, 7, 'F'); put(g, 10, 8, 'B');
   // NW room: all chest tiers — L-corridor up-left to the hub.
   rect(g, 1, 1, 7, 4); put(g, 2, 2, 'C'); put(g, 4, 2, 'L'); put(g, 6, 2, 'T'); put(g, 4, 3, 'X');
   vcorr(g, 10, 4, 6); hcorr(g, 4, 4, 10);
