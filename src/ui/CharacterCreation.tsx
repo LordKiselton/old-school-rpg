@@ -4,7 +4,6 @@ import {
   makeCharacter,
   withStarterGear,
   STARTER_PARTY_ITEMS,
-  rollAttributes,
   type Attributes,
   type Character,
   type Gender,
@@ -26,6 +25,13 @@ interface Draft {
   attributes: Attributes;
 }
 
+// Point-buy: every characteristic starts at 10; spend POINT_BUY_POINTS to
+// raise (cap 16) — or drop below 10 (floor 8) to free points up.
+const PB_BASE = 10;
+const PB_POINTS = 6;
+const PB_MIN = 8;
+const PB_MAX = 16;
+
 function freshDraft(): Draft {
   const gender: Gender = Math.random() < 0.5 ? 'm' : 'f';
   return {
@@ -33,7 +39,7 @@ function freshDraft(): Draft {
     gender,
     portraitId: 0,
     name: randomName(gender),
-    attributes: rollAttributes(),
+    attributes: { str: PB_BASE, int: PB_BASE, dex: PB_BASE, con: PB_BASE, faith: PB_BASE },
   };
 }
 
@@ -44,6 +50,15 @@ export function CharacterCreation() {
   const cls = CLASSES[draft.classId];
   const hpMax = Math.max(1, Math.floor(cls.baseHp + cls.hpPerCon * draft.attributes.con));
   const manaMax = Math.max(0, Math.floor(cls.baseMana + cls.manaPerCast * draft.attributes[cls.castStat]));
+
+  const remainingPoints =
+    PB_POINTS - ATTR_LIST.reduce((s, a) => s + (draft.attributes[a] - PB_BASE), 0);
+  const bumpAttr = (a: Attribute, delta: number) => {
+    const v = draft.attributes[a] + delta;
+    if (v < PB_MIN || v > PB_MAX) return;
+    if (delta > 0 && remainingPoints <= 0) return;
+    setDraft({ ...draft, attributes: { ...draft.attributes, [a]: v } });
+  };
 
   const confirm = () => {
     const c = makeCharacter(draft);
@@ -99,23 +114,20 @@ export function CharacterCreation() {
         </section>
 
         <section className="block stats">
-          <h3>Статы (3d6)</h3>
+          <h3>Характеристики · осталось очков: {remainingPoints}</h3>
           <ul>
-            {ATTR_LIST.map((a) => (
-              <li key={a}>
-                <span className="stat-name">{ATTRIBUTE_LABEL[a]}</span>
-                <span className={`stat-val ${a === cls.primaryAttr ? 'primary' : ''}`}>
-                  {draft.attributes[a]}
-                </span>
-              </li>
-            ))}
+            {ATTR_LIST.map((a) => {
+              const v = draft.attributes[a];
+              return (
+                <li key={a}>
+                  <span className="stat-name">{ATTRIBUTE_LABEL[a]}</span>
+                  <button className="pb-btn" disabled={v <= PB_MIN} onClick={() => bumpAttr(a, -1)}>−</button>
+                  <span className={`stat-val ${a === cls.primaryAttr ? 'primary' : ''}`}>{v}</span>
+                  <button className="pb-btn" disabled={remainingPoints <= 0 || v >= PB_MAX} onClick={() => bumpAttr(a, +1)}>+</button>
+                </li>
+              );
+            })}
           </ul>
-          <button
-            className="btn small"
-            onClick={() => setDraft({ ...draft, attributes: rollAttributes() })}
-          >
-            ⟳ перебросить
-          </button>
           <p className="derived">
             HP: <b>{hpMax}</b>
             {manaMax > 0 ? <> · Мана: <b>{manaMax}</b></> : null}

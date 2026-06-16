@@ -20,6 +20,7 @@ import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
 import { ChestOverlay } from './ui/ChestOverlay';
 import { NpcOverlay } from './ui/NpcOverlay';
+import { LevelUpModal } from './ui/LevelUpModal';
 import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
@@ -87,6 +88,7 @@ export function App() {
       <DoorPrompt />
       <ChestPrompt />
       <DialogueOverlay />
+      {scene === 'dungeon' && <LevelUpModal />}
       <CampfirePrompt />
       {scene === 'dungeon' && (
         <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>

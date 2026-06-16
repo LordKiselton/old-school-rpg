@@ -1,5 +1,7 @@
 import type { Attribute, ClassId } from './classes';
 import { SPELLS, type SpellId } from './spells';
+import type { DamageType, Resists } from '../combat/damage';
+import type { Dice } from '../combat/dice';
 
 export type ItemType = 'weapon' | 'armor' | 'shield' | 'accessory' | 'consumable' | 'misc';
 
@@ -64,7 +66,8 @@ export interface ItemDef {
   spritePath: string;
   description: string;
   weight?: number;
-  weaponAttack?: number;
+  /** Weapon damage dice (XdY). Presence marks the item as a damage weapon. */
+  damage?: Dice;
   weaponSpeed?: 'fast' | 'medium' | 'slow';
   /** Hand-item geometry & class gating. */
   grip?: Grip;
@@ -80,6 +83,10 @@ export interface ItemDef {
   classes?: ClassId[];
   stackable?: boolean;
   consumeEffect?: { kind: 'heal-hp' | 'heal-mana'; amount: number };
+  /** Physical damage sub-type this weapon deals (slashing/piercing/bludgeoning). */
+  damageType?: DamageType;
+  /** Resistances granted while equipped (armour / accessories). */
+  resists?: Resists;
   /** Reading this scroll teaches the spell to an eligible caster (then it's
    *  consumed). Only a class listed on the spell can learn it. */
   teachesSpell?: SpellId;
@@ -99,6 +106,20 @@ export function categoryScaling(cat: WeaponCategory): Attribute {
   }
 }
 
+/** Default physical damage sub-type for a weapon category. Bladed = slashing,
+ *  daggers/rapiers = piercing, maces/staves = bludgeoning. Off-hand foci
+ *  (tome/shield) don't strike, so they have no type. */
+export function categoryDamageType(cat: WeaponCategory | undefined): DamageType | undefined {
+  switch (cat) {
+    case 'martial': return 'slashing';
+    case 'finesse': return 'piercing';
+    case 'blunt':
+    case 'staff':
+    case 'wand': return 'bludgeoning';
+    default: return undefined;
+  }
+}
+
 const BASE_ITEMS = {
   sword: {
     id: 'sword',
@@ -109,7 +130,7 @@ const BASE_ITEMS = {
     category: 'martial',
     spritePath: '/sprites/items/sword.png',
     description: 'Прямой клинок. Сбалансированный удар, средний урон. Масштабируется от Силы.',
-    weaponAttack: 3,
+    damage: { n: 1, d: 8 },
     weaponSpeed: 'medium',
     classes: ['knight', 'rogue'],
     weight: 3,
@@ -123,7 +144,7 @@ const BASE_ITEMS = {
     category: 'finesse',
     spritePath: '/sprites/items/sword.png',
     description: 'Лёгкий клинок. Масштабируется от Ловкости. Плут может носить два — две атаки за ход.',
-    weaponAttack: 2,
+    damage: { n: 1, d: 4 },
     weaponSpeed: 'fast',
     classes: ['rogue'],
     weight: 1,
@@ -137,7 +158,7 @@ const BASE_ITEMS = {
     category: 'martial',
     spritePath: '/sprites/items/axe.png',
     description: 'Тяжёлый двуручный топор. Высокий урон, занимает обе руки. Только воины.',
-    weaponAttack: 7,
+    damage: { n: 1, d: 12 },
     weaponSpeed: 'slow',
     classes: ['knight'],
     weight: 6,
@@ -151,7 +172,7 @@ const BASE_ITEMS = {
     category: 'blunt',
     spritePath: '/sprites/items/axe.png',
     description: 'Одноручное дробящее оружие. Масштабируется от Силы. Для рыцарей и жрецов.',
-    weaponAttack: 4,
+    damage: { n: 1, d: 8 },
     weaponSpeed: 'medium',
     classes: ['knight', 'cleric'],
     weight: 4,
@@ -165,7 +186,7 @@ const BASE_ITEMS = {
     category: 'blunt',
     spritePath: '/sprites/items/axe.png',
     description: 'Тяжёлый двуручный молот. Сокрушительный урон, занимает обе руки. Только рыцари.',
-    weaponAttack: 8,
+    damage: { n: 2, d: 6 },
     weaponSpeed: 'slow',
     classes: ['knight'],
     weight: 8,
@@ -179,7 +200,7 @@ const BASE_ITEMS = {
     category: 'martial',
     spritePath: '/sprites/items/sword.png',
     description: 'Массивный клинок в две руки. Высокий стабильный урон. Только рыцари.',
-    weaponAttack: 8,
+    damage: { n: 2, d: 6 },
     weaponSpeed: 'slow',
     classes: ['knight'],
     weight: 7,
@@ -193,7 +214,7 @@ const BASE_ITEMS = {
     category: 'finesse',
     spritePath: '/sprites/items/sword.png',
     description: 'Колющий клинок. Масштабируется от Ловкости. Сильнее кинжала, но не парный.',
-    weaponAttack: 5,
+    damage: { n: 1, d: 6 },
     weaponSpeed: 'fast',
     classes: ['rogue'],
     weight: 2,
@@ -207,7 +228,7 @@ const BASE_ITEMS = {
     category: 'finesse',
     spritePath: '/sprites/items/sword.png',
     description: 'Острый лёгкий клинок. Парный — отличная вторая рука для плута.',
-    weaponAttack: 3,
+    damage: { n: 1, d: 4 },
     weaponSpeed: 'fast',
     classes: ['rogue'],
     weight: 1,
@@ -222,7 +243,7 @@ const BASE_ITEMS = {
     spellPower: 2,
     spritePath: '/sprites/items/scroll.png',
     description: 'Двуручный посох. +2 к силе заклинаний. Для магов и жрецов.',
-    weaponAttack: 1,
+    damage: { n: 1, d: 6 },
     classes: ['mage', 'cleric'],
     weight: 3,
   },
@@ -236,7 +257,7 @@ const BASE_ITEMS = {
     spellPower: 1,
     spritePath: '/sprites/items/scroll.png',
     description: 'Одноручный жезл. +1 к силе заклинаний. Сочетается с книгой.',
-    weaponAttack: 1,
+    damage: { n: 1, d: 4 },
     classes: ['mage', 'cleric'],
     weight: 1,
   },
@@ -264,7 +285,7 @@ const BASE_ITEMS = {
     spellPower: 4,
     spritePath: '/sprites/items/scroll.png',
     description: 'Двуручный посох высшего круга. +4 к силе заклинаний. Только маги.',
-    weaponAttack: 2,
+    damage: { n: 1, d: 8 },
     classes: ['mage'],
     weight: 3,
   },

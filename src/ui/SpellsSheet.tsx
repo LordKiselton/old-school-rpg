@@ -8,8 +8,11 @@ import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { CLASSES } from '../data/classes';
 import { SPELLS, type SpellDef, type SpellId } from '../data/spells';
+import { DTYPE_LABEL } from '../combat/damage';
+import { formatDice } from '../combat/dice';
 import { OverlayTabs } from './OverlayTabs';
 import { SpellIcon } from './SpellIcon';
+import { HeroStrip } from './HeroStrip';
 
 const TARGET_LABEL: Record<string, string> = {
   enemy: 'Один враг',
@@ -41,24 +44,26 @@ function detailRows(sp: SpellDef): { label: string; value: string; good?: boolea
   rows.push({ label: 'Тир', value: String(sp.tier) });
   rows.push({ label: 'Цель', value: TARGET_LABEL[sp.target] ?? sp.target });
   rows.push({ label: 'Мана', value: `${sp.manaCost}` });
+  if (sp.element) rows.push({ label: 'Стихия', value: DTYPE_LABEL[sp.element] });
 
+  const dice = sp.damage ? `${formatDice(sp.damage)} + INT/FAITH` : '—';
   switch (sp.effect) {
     case 'damage':
-      rows.push({ label: 'Урон (база)', value: `${sp.basePower} + d4 + INT/FAITH`, good: true });
+      rows.push({ label: 'Урон', value: dice, good: true });
       break;
     case 'heal':
     case 'heal-all':
-      rows.push({ label: 'Лечение (база)', value: `${sp.basePower} + d4 + бонус`, good: true });
+      rows.push({ label: 'Лечение', value: dice, good: true });
       break;
     case 'shield':
-      rows.push({ label: 'Щит (база)', value: `${sp.basePower} + бонус`, good: true });
+      rows.push({ label: 'Щит', value: dice, good: true });
       break;
     case 'buff-attack':
       rows.push({ label: 'Бонус атаки', value: `+${sp.buffAttack ?? 0}`, good: true });
       rows.push({ label: 'Длительность', value: `${sp.duration ?? 0} р.` });
       break;
     case 'revive':
-      rows.push({ label: 'Возврат HP (база)', value: `${sp.basePower} + бонус`, good: true });
+      rows.push({ label: 'Возврат HP', value: dice, good: true });
       break;
   }
   if (sp.rider) {
@@ -72,7 +77,6 @@ function detailRows(sp: SpellDef): { label: string; value: string; good?: boolea
 export function SpellsSheet() {
   const party = useGame((s) => s.party);
   const activeHeroIdx = useGame((s) => s.activeHeroIdx);
-  const setActiveHeroIdx = useGame((s) => s.setActiveHeroIdx);
   const setOverlay = useGame((s) => s.setOverlay);
 
   const [hoverId, setHoverId] = useState<SpellId | null>(null);
@@ -97,22 +101,7 @@ export function SpellsSheet() {
       >
         <OverlayTabs active="spells" />
 
-        {/* Hero strip — text-only */}
-        <div className="hero-strip slim">
-          {party.map((c, i) => (
-            <button
-              key={c.id}
-              className={`hero-tab status-${c.status}${i === activeHeroIdx ? ' on' : ''}`}
-              onClick={() => setActiveHeroIdx(i)}
-            >
-              <span className="hero-tab-name">{c.name}</span>
-              <span className="hero-tab-class">
-                {CLASSES[c.classId].name}
-                {c.manaMax > 0 && ` · мана ${c.mana}/${c.manaMax}`}
-              </span>
-            </button>
-          ))}
-        </div>
+        <HeroStrip />
 
         <div className="spells-body">
           <div className="spells-header">

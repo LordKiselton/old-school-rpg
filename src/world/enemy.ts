@@ -8,7 +8,6 @@ export interface Enemy {
   y: number;
   hp: number;
   hpMax: number;
-  attack: number;
   defense: number;
   dex: number;
   accuracy: number;
@@ -44,7 +43,6 @@ export function makeEnemy(type: EnemyType, x: number, y: number, summoned = fals
     y,
     hp: def.hpMax,
     hpMax: def.hpMax,
-    attack: def.attack,
     defense: def.defense,
     dex: def.dex,
     accuracy: def.accuracy,

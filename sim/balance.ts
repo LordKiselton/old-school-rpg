@@ -17,6 +17,7 @@ import { makeEnemy, type Enemy } from '../src/world/enemy';
 import { CLASSES, type Attribute } from '../src/data/classes';
 import {
   effectiveStats,
+  effectiveAttr,
   applyLevelUp,
   recomputeMaxes,
   canEquip,
@@ -31,8 +32,16 @@ import {
   buildTurnOrder,
   rollAttack,
   pickEnemyTarget,
+  getResist,
 } from '../src/combat/engine';
+import { resistMultiplier, type DamageType } from '../src/combat/damage';
+import { avgDice } from '../src/combat/dice';
 import { SPELLS, rollSpellEffect, type SpellId } from '../src/data/spells';
+
+/** Resisted damage to an enemy (mirrors damageEnemyTyped). */
+function applyToEnemy(e: Enemy, raw: number, dtype: DamageType) {
+  e.hp = Math.max(0, e.hp - Math.round(raw * resistMultiplier(getResist(e, dtype))));
+}
 import { loadMap, tileAt, type GameMap } from '../src/world/map';
 
 // ----------------------------------------------------------------------------
@@ -158,6 +167,8 @@ interface FightResult {
   kos: number;
   manaSpent: number;
   xp: number;
+  heroActs: number;
+  enemyActs: number;
 }
 
 // Swing counters → reported miss rate (the player's subjective "too many
@@ -179,7 +190,7 @@ function highestHpEnemy(es: Enemy[]): Enemy | null {
 function knownDamageSpells(c: Character): SpellId[] {
   return c.spells
     .filter((id) => SPELLS[id]?.effect === 'damage')
-    .sort((a, b) => SPELLS[b].basePower - SPELLS[a].basePower);
+    .sort((a, b) => avgDice(SPELLS[b].damage ?? { n: 0, d: 0 }) - avgDice(SPELLS[a].damage ?? { n: 0, d: 0 }));
 }
 function knownHealSpell(c: Character): SpellId | null {
   return c.spells.find((id) => SPELLS[id]?.effect === 'heal') ?? null;
@@ -187,7 +198,10 @@ function knownHealSpell(c: Character): SpellId | null {
 
 function castStatVal(c: Character): number {
   const stat: Attribute = CLASSES[c.classId].castStat;
-  return c.attributes[stat] + effectiveStats(c).spellPower;
+  return effectiveAttr(c, stat);
+}
+function spellPowerOf(c: Character): number {
+  return effectiveStats(c).spellPower;
 }
 
 function heroAct(
@@ -208,7 +222,7 @@ function heroAct(
     const t = aliveE[Math.floor(Math.random() * aliveE.length)];
     const o = rollAttack(hero, t, false);
     swings.heroAtk++; if (o.miss) swings.heroMiss++;
-    if (!o.miss) t.hp = Math.max(0, t.hp - o.damage);
+    if (!o.miss) applyToEnemy(t, o.damage, o.dtype);
     return;
   }
 
@@ -221,7 +235,7 @@ function heroAct(
         .filter((a) => hpPct(a) < 0.55)
         .sort((a, b) => hpPct(a) - hpPct(b))[0];
       if (hurt) {
-        const r = rollSpellEffect(def, castStatVal(hero));
+        const r = rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero));
         hurt.hp = Math.min(hurt.hpMax, hurt.hp + r.amount);
         hero.mana -= def.manaCost;
         track.mana += def.manaCost;
@@ -235,14 +249,15 @@ function heroAct(
   for (const id of dmgSpells) {
     const def = SPELLS[id];
     if (hero.mana < def.manaCost) continue;
+    const el = def.element ?? 'dark';
     if (def.target === 'aoe-enemies') {
       if (aliveE.length < 2) continue; // save AoE for groups
-      for (const e of aliveE) e.hp = Math.max(0, e.hp - rollSpellEffect(def, castStatVal(hero)).amount);
+      for (const e of aliveE) applyToEnemy(e, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el);
     } else {
-      // single target: focus the biggest threat (boss) with high-power bolts
-      const tgt = def.basePower >= 6 ? highestHpEnemy(enemies) : lowestHpEnemy(enemies);
+      // single target: focus the biggest threat (boss) with the heavier bolts
+      const tgt = avgDice(def.damage ?? { n: 0, d: 0 }) >= 10 ? highestHpEnemy(enemies) : lowestHpEnemy(enemies);
       if (!tgt) continue;
-      tgt.hp = Math.max(0, tgt.hp - rollSpellEffect(def, castStatVal(hero)).amount);
+      applyToEnemy(tgt, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el);
     }
     hero.mana -= def.manaCost;
     track.mana += def.manaCost;
@@ -255,20 +270,21 @@ function heroAct(
   if (!t1) return;
   const o1 = rollAttack(hero, t1, false);
   swings.heroAtk++; if (o1.miss) swings.heroMiss++;
-  if (!o1.miss) t1.hp = Math.max(0, t1.hp - o1.damage);
+  if (!o1.miss) applyToEnemy(t1, o1.damage, o1.dtype);
 
-  if (es.dualWield && es.offhandAttack != null) {
+  if (es.dualWield && es.offhandDamage) {
     const t2 = lowestHpEnemy(enemies) ?? t1;
-    const o2 = rollAttack(hero, t2, false, { attackOverride: es.offhandAttack, damageMult: 0.6 });
+    const o2 = rollAttack(hero, t2, false, { damageOverride: es.offhandDamage });
     swings.heroAtk++; if (o2.miss) swings.heroMiss++;
-    if (!o2.miss) t2.hp = Math.max(0, t2.hp - o2.damage);
+    if (!o2.miss) applyToEnemy(t2, o2.damage, o2.dtype);
   }
 }
 
-function hitHero(hero: Character, o: { miss: boolean; damage: number }) {
+function hitHero(hero: Character, o: { miss: boolean; damage: number; dtype: DamageType }) {
   swings.enemyAtk++;
   if (o.miss) { swings.enemyMiss++; return; }
-  hero.hp = Math.max(0, hero.hp - o.damage);
+  const final = Math.round(o.damage * resistMultiplier(getResist(hero, o.dtype)));
+  hero.hp = Math.max(0, hero.hp - final);
   if (hero.hp <= 0) hero.status = 'unconscious';
 }
 
@@ -324,6 +340,7 @@ function simulateFight(
   const isActive = (id: string) => active.some((e) => e.id === id);
 
   let round = 0;
+  let heroActs = 0, enemyActs = 0;
   while (round < ROUND_CAP) {
     round++;
     for (const ref of order) {
@@ -331,14 +348,12 @@ function simulateFight(
         const h = party.find((c) => c.id === ref.id);
         if (h && h.status === 'ok') {
           if (h.stunned > 0) h.stunned -= 1; // stunned → skip this turn
-          else heroAct(h, party, active, track, opts.mistake); // heroes hit only the front
+          else { heroAct(h, party, active, track, opts.mistake); heroActs++; }
         }
       } else {
         const e = all.find((x) => x.id === ref.id);
-        // Real code: every engaged enemy attacks. Optional design variant:
-        // only the front (active) enemies attack.
         const mayAct = e && e.hp > 0 && (opts.waitingAttack || isActive(e.id));
-        if (mayAct) enemyAct(e!, party);
+        if (mayAct) { enemyAct(e!, party); enemyActs++; }
       }
       refill();
       if (allDead() || aliveHeroes(party).length === 0) break;
@@ -351,8 +366,24 @@ function simulateFight(
   for (const c of party) dmg += Math.max(0, (hpBefore.get(c.id) ?? c.hp) - c.hp);
   const kos = party.filter((c) => c.status !== 'ok').length - koBefore;
   const xp = win ? enemyTypes.reduce((s, t) => s + ENEMIES[t].xpReward, 0) : 0;
-  return { win, rounds: round, dmgToParty: dmg, kos: Math.max(0, kos), manaSpent: track.mana, xp };
+  return { win, rounds: round, dmgToParty: dmg, kos: Math.max(0, kos), manaSpent: track.mana, xp, heroActs, enemyActs };
 }
+
+// ----------------------------------------------------------------------------
+// Time model — assume each kind of player action costs some wall-clock seconds,
+// then estimate how long a full run takes. Tunable; reported as a breakdown.
+// ----------------------------------------------------------------------------
+const TIME = {
+  heroTurn: 3,    // read board, pick target/spell, watch animation
+  enemyTurn: 1,   // auto, animation only
+  step: 0.7,      // one grid move (incl. small think)
+  walkTilesPerEncounter: 12, // explore + reach the next pack/room
+  chest: 8,       // approach + open / pick / disarm decision
+  door: 4,        // open / key / bash a door
+  doorsTotal: 5,  // golem & necro portals there-and-back + entry
+  dialogue: 35,   // Bayun: intro + accept + reward (read lines + choices)
+  rest: 6,        // campfire rest/save
+};
 
 /** Split XP among alive heroes and apply level-ups (mirrors awardPartyXp). */
 function awardXp(party: Character[], amount: number) {
@@ -385,7 +416,8 @@ function rest(party: Character[]) {
 /** Single power score for greedy best-in-slot comparison. */
 function gearScore(c: Character): number {
   const e = effectiveStats(c);
-  return e.attack + e.defense * 1.2 + e.spellPower * 2.5 + e.physResist + (e.offhandAttack ?? 0) * 0.6;
+  return avgDice(e.meleeDamage) + e.defense * 1.2 + e.spellPower * 2.5
+    + (e.offhandDamage ? avgDice(e.offhandDamage) * 0.6 : 0);
 }
 
 /** Best equipment if `c` equips `itemId` (tries both hands), or null if it's
@@ -428,9 +460,22 @@ function lootChest(site: ChestSite): { items: ItemId[]; rations: number } {
   let rations = 0;
   for (const it of loot.items) {
     if (it.itemId === 'rations') rations += it.count;
-    else if (ITEMS[it.itemId].slot) for (let k = 0; k < it.count; k++) items.push(it.itemId);
+    else for (let k = 0; k < it.count; k++) items.push(it.itemId); // gear + scrolls
   }
   return { items, rations };
+}
+
+/** Learn spells from looted scrolls (eligible caster who doesn't know it). */
+function learnScrolls(party: Character[], items: ItemId[]) {
+  for (const id of items) {
+    const teaches = ITEMS[id].teachesSpell;
+    if (!teaches) continue;
+    const need = SPELLS[teaches].school === 'mage' ? 'arcana' : 'divine';
+    const caster = party.find(
+      (c) => c.status !== 'dead' && c.skills.includes(need) && !c.spells.includes(teaches),
+    );
+    if (caster) caster.spells = [...caster.spells, teaches];
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -452,6 +497,11 @@ interface RunAgg {
   endHpPct: number[];
   endLevels: number[];
   rationsUsed: number[];
+  // Estimated wall-clock for completed runs (seconds).
+  timeTotal: number[];
+  timeCombat: number[];
+  timeWalk: number[];
+  timeInter: number[];
 }
 
 function run(
@@ -474,6 +524,10 @@ function run(
     endHpPct: [],
     endLevels: [],
     rationsUsed: [],
+    timeTotal: [],
+    timeCombat: [],
+    timeWalk: [],
+    timeInter: [],
   };
 
   // Campfire rests roughly: one mid-run, one before the boss. Gated by rations.
@@ -486,13 +540,14 @@ function run(
     const party = freshParty().map(clone);
     let rations = 3;
     let wiped = false;
+    let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0, cleared = 0;
 
     for (let i = 0; i < encounters.length; i++) {
       // Pre-encounter rest decision.
       if (restBefore.has(i) && rations > 0) {
         const avg = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
         const anyKO = party.some((c) => c.status !== 'ok');
-        if (avg < 0.6 || anyKO) { rest(party); rations--; }
+        if (avg < 0.6 || anyKO) { rest(party); rations--; restsTaken++; }
       }
 
       const totalMax = party.reduce((s, c) => s + c.hpMax, 0);
@@ -507,6 +562,7 @@ function run(
       const avgHpAfter = party.reduce((s, c) => s + Math.max(0, hpPct(c)), 0) / party.length;
       cell.hpPctAfter += avgHpAfter;
 
+      heroA += res.heroActs; enemyA += res.enemyActs; cleared++;
       if (res.win) {
         cell.wins++;
         awardXp(party, res.xp);
@@ -514,6 +570,8 @@ function run(
         for (const site of chestSites.get(i) ?? []) {
           const { items, rations: r } = lootChest(site);
           rations += r;
+          chestsOpened++;
+          learnScrolls(party, items);
           tryEquipUpgrades(party, items);
         }
       } else {
@@ -527,6 +585,13 @@ function run(
       agg.endHpPct.push(party.reduce((s, c) => s + Math.max(0, hpPct(c)), 0) / party.length);
       agg.endLevels.push(party.reduce((s, c) => s + c.level, 0) / party.length);
       agg.rationsUsed.push(3 - rations);
+      const combat = heroA * TIME.heroTurn + enemyA * TIME.enemyTurn;
+      const walk = cleared * TIME.walkTilesPerEncounter * TIME.step;
+      const inter = chestsOpened * TIME.chest + TIME.doorsTotal * TIME.door + TIME.dialogue + restsTaken * TIME.rest;
+      agg.timeCombat.push(combat);
+      agg.timeWalk.push(walk);
+      agg.timeInter.push(inter);
+      agg.timeTotal.push(combat + walk + inter);
     }
   }
   return agg;
@@ -569,6 +634,9 @@ function report(encounters: Encounter[], agg: RunAgg, title: string) {
   console.log(`Средний HP партии на выходе:       ${pct(avg(agg.endHpPct))}`);
   console.log(`Средний уровень к концу данжа:     ${avg(agg.endLevels).toFixed(2)}`);
   console.log(`Пайков потрачено (отдыхи):         ${avg(agg.rationsUsed).toFixed(2)} / 3`);
+  const mins = (s: number) => `${Math.floor(s / 60)}м ${Math.round(s % 60)}с`;
+  console.log(`\n--- Время прохождения (оценка) ---`);
+  console.log(`  Всего:    ${mins(avg(agg.timeTotal))}  (бой ${mins(avg(agg.timeCombat))} · ходьба ${mins(avg(agg.timeWalk))} · взаимодействия ${mins(avg(agg.timeInter))})`);
   const heroMissRate = swings.heroAtk ? swings.heroMiss / swings.heroAtk : 0;
   const enemyMissRate = swings.enemyAtk ? swings.enemyMiss / swings.enemyAtk : 0;
   console.log(`Промахи героев:                    ${pct(heroMissRate)}`);
@@ -616,9 +684,8 @@ function report(encounters: Encounter[], agg: RunAgg, title: string) {
 // ----------------------------------------------------------------------------
 // Main
 // ----------------------------------------------------------------------------
-/** Resolve the dungeon map by walking up from cwd/the bundle until src/ is found. */
-function findMap(): string {
-  const rel = 'src/world/maps/m1-test.txt';
+/** Resolve a map file by walking up from cwd/the bundle until src/ is found. */
+function findFile(rel: string): string {
   let dir = process.cwd();
   for (let i = 0; i < 6; i++) {
     if (existsSync(join(dir, rel))) return join(dir, rel);
@@ -631,10 +698,26 @@ function findMap(): string {
   }
   throw new Error(`Не нашёл ${rel}`);
 }
-const mapText = readFileSync(findMap(), 'utf8');
-const map = loadMap(mapText);
-const encounters = extractEncounters(map);
-const chestSites = chestsByEncounter(map, encounters);
+
+/** The whole first-dungeon run: main hall → golem hall → necro lair, in order.
+ *  Encounters from all three maps are concatenated; chests re-keyed to the
+ *  combined index so loot is awarded after the fight that guards it. */
+function buildCampaign(): { encounters: Encounter[]; chests: Map<number, ChestSite[]> } {
+  const files = ['m1-test.txt', 'm-golem.txt', 'm-necro.txt'];
+  const encounters: Encounter[] = [];
+  const chests = new Map<number, ChestSite[]>();
+  for (const f of files) {
+    const m = loadMap(readFileSync(findFile(`src/world/maps/${f}`), 'utf8'));
+    const enc = extractEncounters(m);
+    const ch = chestsByEncounter(m, enc);
+    const offset = encounters.length;
+    enc.forEach((e) => encounters.push(e));
+    for (const [i, sites] of ch) chests.set(offset + i, sites);
+  }
+  return { encounters, chests };
+}
+
+const { encounters, chests: chestSites } = buildCampaign();
 
 // Model B (only front ≤3 attack — matches the shipped code), loot ON.
 // Player-skill matrix: the sim AI is optimal, so we sweep a "mistake rate"

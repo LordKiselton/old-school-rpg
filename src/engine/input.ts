@@ -86,6 +86,8 @@ export function initInput(): () => void {
     if (state.overlay) return;
     if (state.doorPropId) return;
     if (state.combat) return;
+    // Unspent level-up points → resolve the choice before moving on.
+    if (state.party?.some((c) => c.pendingPoints > 0)) return;
     // A fight is queued and about to fire (after the current step) — freeze
     // input so the player can't slip another move in before it starts.
     if (state.pendingEngage) return;

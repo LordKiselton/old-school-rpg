@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
-import { ITEMS, type ItemId, type EquipSlot } from '../data/items';
+import { ITEMS, categoryDamageType, type ItemId, type EquipSlot } from '../data/items';
+import { DTYPE_LABEL } from '../combat/damage';
+import { formatDice, avgDice } from '../combat/dice';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import { SPELLS } from '../data/spells';
 import {
@@ -13,6 +15,7 @@ import {
   type EffectiveStats,
 } from '../party/character';
 import { OverlayTabs } from './OverlayTabs';
+import { HeroStrip } from './HeroStrip';
 import { ItemIcon } from './ItemIcon';
 import { FrameFx, type FxRect } from './FrameFx';
 
@@ -70,7 +73,7 @@ const BAG_TABS: { id: BagTab; label: string }[] = [
 function itemPower(itemId: ItemId): number {
   const d = ITEMS[itemId];
   return Math.max(
-    d.weaponAttack ?? 0,
+    d.damage ? avgDice(d.damage) : 0,
     d.armorDefense ?? 0,
     d.spellPower ?? 0,
     d.consumeEffect?.amount ?? 0,
@@ -99,9 +102,8 @@ function slotHolding(eq: Equipment, itemId: ItemId): EquipSlot | null {
 
 /** Derived stats we surface as deltas in the comparison tooltip. */
 const COMPARE_ROWS: { key: keyof EffectiveStats; label: string }[] = [
-  { key: 'attack', label: 'Атака' },
+  { key: 'avgDamage', label: 'Урон (сред.)' },
   { key: 'defense', label: 'Защита' },
-  { key: 'physResist', label: 'Физ. сопр.' },
   { key: 'spellPower', label: 'Сила закл.' },
   { key: 'hpMax', label: 'Макс. HP' },
   { key: 'manaMax', label: 'Макс. мана' },
@@ -244,22 +246,7 @@ export function Inventory() {
       >
         <OverlayTabs active="inventory" />
 
-        {/* Hero strip — switch active hero (equip targets the active one) */}
-        <div className="hero-strip slim">
-          {party.map((c, i) => (
-            <button
-              key={c.id}
-              data-hero-id={c.id}
-              className={`hero-tab status-${c.status}${i === activeHeroIdx ? ' on' : ''}`}
-              onClick={() => setActiveHeroIdx(i)}
-            >
-              <span className="hero-tab-name">{c.name}</span>
-              <span className="hero-tab-class">
-                {CLASSES[c.classId].name} · {c.hp}/{c.hpMax} HP
-              </span>
-            </button>
-          ))}
-        </div>
+        <HeroStrip />
 
         <div className="inventory-v3-body">
           {/* Left: paper-doll equipment + compact stat strip */}
@@ -307,9 +294,8 @@ export function Inventory() {
 
             {/* Compact, formula-free current stats */}
             <div className="stat-strip">
-              <div className="stat-chip"><span>Атака</span><b>{stats.attack}</b></div>
+              <div className="stat-chip"><span>Урон</span><b>{formatDice(stats.meleeDamage)}</b></div>
               <div className="stat-chip"><span>Защита</span><b>{stats.defense}</b></div>
-              <div className="stat-chip"><span>Физ. сопр.</span><b>{stats.physResist}</b></div>
               {stats.spellPower > 0 && (
                 <div className="stat-chip"><span>Сила закл.</span><b>+{stats.spellPower}</b></div>
               )}
@@ -421,8 +407,11 @@ export function Inventory() {
             </div>
 
             <ul className="tt-stats">
-              {tipDef.weaponAttack != null && (
-                <li><span>Урон оружия</span><span className="v">+{tipDef.weaponAttack}</span></li>
+              {tipDef.damage && (
+                <li><span>Урон оружия</span><span className="v">{formatDice(tipDef.damage)}</span></li>
+              )}
+              {tipDef.damage && (tipDef.damageType ?? categoryDamageType(tipDef.category)) && (
+                <li><span>Тип урона</span><span>{DTYPE_LABEL[(tipDef.damageType ?? categoryDamageType(tipDef.category))!]}</span></li>
               )}
               {tipDef.armorDefense != null && (
                 <li><span>Защита</span><span className="v">+{tipDef.armorDefense}</span></li>
@@ -445,6 +434,9 @@ export function Inventory() {
               {tipDef.consumeEffect?.kind === 'heal-mana' && (
                 <li><span>Мана</span><span className="v">+{tipDef.consumeEffect.amount}</span></li>
               )}
+              {tipDef.resists && (Object.entries(tipDef.resists) as [import('../combat/damage').DamageType, number][]).map(([k, v]) => (
+                <li key={k}><span>Сопр. {DTYPE_LABEL[k]}</span><span className={v >= 0 ? 'v' : 'down'}>{v > 0 ? '+' : ''}{v}%</span></li>
+              ))}
               {tipDef.classes && (
                 <li><span>Класс</span><span>{tipDef.classes.map((c) => CLASSES[c].name).join(', ')}</span></li>
               )}

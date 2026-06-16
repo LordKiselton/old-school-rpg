@@ -1,3 +1,5 @@
+import type { SkillId } from './character-skills';
+
 export type ClassId = 'knight' | 'mage' | 'rogue' | 'cleric';
 export type Attribute = 'str' | 'int' | 'dex' | 'con' | 'faith';
 
@@ -27,8 +29,12 @@ export interface ClassDef {
   manaPerCast: number;
   baseAttack: number;
   baseDefense: number;
-  /** Attribute that grows automatically on level-up. */
+  /** Primary characteristic — auto-grows most often on level-up. */
   primaryAttr: Attribute;
+  /** Secondary characteristic — auto-grows on a slower cadence. */
+  secondaryAttr: Attribute;
+  /** Skills the class starts with. */
+  startingSkills: SkillId[];
   /** Default melee scaling stat when no weapon dictates otherwise. */
   meleeStat: Attribute;
   /** Attribute that powers this class's spells & mana pool. */
@@ -52,6 +58,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseAttack: 5,
     baseDefense: 4,
     primaryAttr: 'str',
+    secondaryAttr: 'con',
+    startingSkills: ['heavy-weapons'],
     meleeStat: 'str',
     castStat: 'str',
     combat: { categories: ['martial', 'blunt', 'shield'], twoHand: true, dualWield: false },
@@ -70,6 +78,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseAttack: 7,
     baseDefense: 1,
     primaryAttr: 'int',
+    secondaryAttr: 'dex',
+    startingSkills: ['arcana'],
     meleeStat: 'str',
     castStat: 'int',
     combat: { categories: ['staff', 'wand', 'tome'], twoHand: true, dualWield: false },
@@ -88,6 +98,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseAttack: 6,
     baseDefense: 2,
     primaryAttr: 'dex',
+    secondaryAttr: 'con',
+    startingSkills: ['dual-blades'],
     meleeStat: 'dex',
     castStat: 'dex',
     combat: { categories: ['finesse', 'martial'], twoHand: false, dualWield: true },
@@ -106,6 +118,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     baseAttack: 4,
     baseDefense: 3,
     primaryAttr: 'faith',
+    secondaryAttr: 'con',
+    startingSkills: ['divine'],
     meleeStat: 'str',
     castStat: 'faith',
     combat: { categories: ['blunt', 'shield', 'staff', 'wand', 'tome'], twoHand: true, dualWield: false },
@@ -118,15 +132,15 @@ export const ATTRIBUTE_LABEL: Record<Attribute, string> = {
   str: 'Сила',
   int: 'Интеллект',
   dex: 'Ловкость',
-  con: 'Выносливость',
+  con: 'Телосложение',
   faith: 'Вера',
 };
 
-/** Short one-line description of what each attribute does in play. */
+/** Short one-line description of what each characteristic does in play. */
 export const ATTRIBUTE_HINT: Record<Attribute, string> = {
-  str: 'Урон тяжёлым оружием, требования к тяжёлой экипировке',
-  int: 'Сила и запас маны мага',
-  dex: 'Точность, уклонение, инициатива, урон лёгким оружием',
-  con: 'Запас HP и физическое сопротивление',
-  faith: 'Сила и запас маны жреца',
+  str: 'Урон/точность/крит силового оружия; силовые проверки (двери, сундуки)',
+  int: 'Сила и запас маны мага; чутьё на ловушки и секреты',
+  dex: 'Урон/точность/крит лёгкого оружия; уклонение и инициатива (всем)',
+  con: 'Запас HP, физ. сопротивление, стойкость к ядам и оглушению (всем)',
+  faith: 'Сила и запас маны жреца; сопротивление магии и стихиям (всем)',
 };

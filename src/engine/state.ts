@@ -16,10 +16,15 @@ import { DIALOGUES, condMet } from '../data/dialogues';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
-import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, TRAP_DAMAGE, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
+import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
+import { rollDice } from '../combat/dice';
+
+/** Chest-trap damage dice — sprung on every conscious hero. */
+const TRAP_DICE = { n: 2, d: 6 };
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
-import { canEquip, placeEquip, effectiveStats, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter } from '../party/character';
+import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP } from '../party/character';
+import type { Attribute } from '../data/classes';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
 import type { ClassId } from '../data/classes';
@@ -45,13 +50,14 @@ import type {
 import type { VfxEffect } from '../combat/vfx';
 import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
 import type { DamageFx, DamageType } from '../combat/damage';
-import { DAMAGE_FX_MS, damageFxId } from '../combat/damage';
+import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
 import { tileAt } from '../world/map';
 import { buildMap, doorTargetFor, type MapId } from '../world/maps';
 import {
   buildTurnOrder,
   pickEnemyTarget,
   rollAttack,
+  getResist,
 } from '../combat/engine';
 import { clearSave, loadSave, writeSave } from './save';
 
@@ -238,6 +244,8 @@ interface GameState {
   endCombat: () => void;
   returnToMenu: () => void;
   setHoveredEnemy: (id: string | null) => void;
+  /** Spend one banked free characteristic point on `attr`. */
+  spendCharacteristicPoint: (heroId: string, attr: Attribute) => void;
   setHoveredProp: (id: string | null) => void;
   performHeroAction: (action: HeroAction, targetEnemyId?: string, guardAllyId?: string) => void;
   /** guardianId → protected allyId. The guardian intercepts hits on the ally. */
@@ -348,7 +356,7 @@ export const useGame = create<GameState>((set, get) => {
     if (!party) return;
     for (const c of party) {
       if (c.status === 'dead' || c.hp <= 0) continue;
-      damageHero(c.id, TRAP_DAMAGE, 'physical');
+      damageHero(c.id, rollDice(TRAP_DICE), 'physical');
     }
   }
 
@@ -530,15 +538,17 @@ export const useGame = create<GameState>((set, get) => {
    * hazards. Applies HP/status and emits one unified feedback event
    * (floating number + vignette + portrait flash, in or out of combat).
    */
-  function damageHero(heroId: string, dmg: number, dtype: DamageType = 'physical', crit = false) {
+  function damageHero(heroId: string, dmg: number, dtype: DamageType = 'physical', crit = false): number {
     const s = get();
-    if (!s.party) return;
+    if (!s.party) return 0;
     const idx = s.party.findIndex((c) => c.id === heroId);
     const hero = s.party[idx];
-    if (!hero || hero.status === 'dead') return;
-    // A faith ward soaks damage first; the spillover hits real HP.
+    if (!hero || hero.status === 'dead') return 0;
+    // Resistance first (elemental / physical sub-type), then the faith ward,
+    // then real HP.
+    const resistPct = getResist(hero, dtype);
+    let toHp = Math.round(dmg * resistMultiplier(resistPct));
     let shield = hero.shield;
-    let toHp = dmg;
     if (shield > 0) {
       const absorbed = Math.min(shield, toHp);
       shield -= absorbed;
@@ -565,6 +575,18 @@ export const useGame = create<GameState>((set, get) => {
     };
     set({ party, damageFx: [...s.damageFx, fx] });
     if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
+    return resistPct;
+  }
+
+  /** Apply typed damage to an enemy with its resistances. Returns the final
+   *  (post-resist) amount and the resist% (for log wording). */
+  function damageEnemyTyped(enemyId: string, raw: number, dtype: DamageType): { final: number; resistPct: number } {
+    const enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy) return { final: 0, resistPct: 0 };
+    const resistPct = getResist(enemy, dtype);
+    const final = Math.round(raw * resistMultiplier(resistPct));
+    applyDamageToEnemy(enemyId, final);
+    return { final, resistPct };
   }
 
 
@@ -887,9 +909,9 @@ export const useGame = create<GameState>((set, get) => {
           e.id === enemy.id ? { ...e, poison: remaining > 0 ? { turns: remaining, power: e.poison!.power } : null } : e,
         ),
       });
-      appendLog({ kind: 'damage', text: `${ENEMIES[enemy.type].name} страдает от яда: ${dmg}.` });
-      pushVfx({ kind: 'number', id: vfxId(), text: `−${dmg}`, tone: 'dmg', target: { kind: 'enemy', enemyId: enemy.id }, t0: now });
-      applyDamageToEnemy(enemy.id, dmg);
+      const { final } = damageEnemyTyped(enemy.id, dmg, 'poison');
+      appendLog({ kind: 'damage', text: `${ENEMIES[enemy.type].name} страдает от яда: ${final}.` });
+      pushVfx({ kind: 'number', id: vfxId(), text: `−${final}`, tone: 'dmg', target: { kind: 'enemy', enemyId: enemy.id }, t0: now });
       const after = get().enemies.find((e) => e.id === enemy.id);
       if (!after || after.hp <= 0) {
         advanceTurn();
@@ -1000,7 +1022,8 @@ export const useGame = create<GameState>((set, get) => {
     const refs: PendingAction['targets'] = p.targets ?? (p.target ? [p.target] : []);
 
     const castStat = CLASSES[caster.classId].castStat;
-    const casterPower = caster.attributes[castStat] + effectiveStats(caster).spellPower;
+    const castStatVal = effectiveAttr(caster, castStat);
+    const spellPower = effectiveStats(caster).spellPower;
 
     appendLog({ kind: 'spell', text: `${caster.name} → ${def.name}.` });
 
@@ -1019,14 +1042,15 @@ export const useGame = create<GameState>((set, get) => {
 
     switch (def.effect) {
       case 'damage': {
+        const element = def.element ?? 'dark';
         for (const e of enemyTargets()) {
-          const result = rollSpellEffect(def, casterPower);
+          const result = rollSpellEffect(def, castStatVal, spellPower);
+          const { final, resistPct } = damageEnemyTyped(e.id, result.amount, element);
           const critTag = result.crit ? ' КРИТ!' : '';
-          appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${result.amount}.${critTag}` });
-          pushVfx({ kind: 'number', id: vfxId(), text: result.crit ? `−${result.amount} КРИТ!` : `−${result.amount}`, tone: result.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: e.id }, t0: now });
+          appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${final}.${critTag}${resistSuffix(element, resistPct)}` });
+          pushVfx({ kind: 'number', id: vfxId(), text: result.crit ? `−${final} КРИТ!` : `−${final}`, tone: result.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: e.id }, t0: now });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: result.crit ? 0.6 : 0.4, t0: now });
           pushVfx({ kind: 'world-flash', id: vfxId(), x: e.x + 0.5, y: e.y + 0.5, r: flash.r, g: flash.g, b: flash.b, radius: flash.radius, strength: 1.3, t0: now });
-          applyDamageToEnemy(e.id, result.amount);
           // Status rider (frost stun / venom) — only on a target still alive.
           const after = get().enemies.find((x) => x.id === e.id);
           if (def.rider && after && after.hp > 0 && Math.random() < def.rider.chance) {
@@ -1044,7 +1068,7 @@ export const useGame = create<GameState>((set, get) => {
       case 'heal':
       case 'heal-all': {
         for (const c of heroTargets(false)) {
-          const result = rollSpellEffect(def, casterPower);
+          const result = rollSpellEffect(def, castStatVal, spellPower);
           appendLog({ kind: 'heal', text: `  → ${c.name}: +${result.amount} HP.` });
           pushVfx({ kind: 'number', id: vfxId(), text: `+${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
           applyHealToHero(c.id, result.amount);
@@ -1053,7 +1077,7 @@ export const useGame = create<GameState>((set, get) => {
       }
       case 'shield': {
         for (const c of heroTargets(false)) {
-          const result = rollSpellEffect(def, casterPower);
+          const result = rollSpellEffect(def, castStatVal, spellPower);
           set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, shield: Math.max(x.shield, result.amount) } : x)) });
           appendLog({ kind: 'info', text: `  → ${c.name}: щит ${result.amount}.` });
           pushVfx({ kind: 'number', id: vfxId(), text: `⛨${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
@@ -1073,7 +1097,7 @@ export const useGame = create<GameState>((set, get) => {
       case 'revive': {
         for (const c of heroTargets(true)) {
           if (c.status === 'ok') continue; // already up
-          const result = rollSpellEffect(def, casterPower);
+          const result = rollSpellEffect(def, castStatVal, spellPower);
           const hp = Math.min(c.hpMax, Math.max(1, result.amount));
           set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, status: 'ok' as const, hp, stunned: 0 } : x)) });
           appendLog({ kind: 'heal', text: `  ${c.name} возвращается в строй (+${hp} HP).` });
@@ -1173,7 +1197,8 @@ export const useGame = create<GameState>((set, get) => {
     damageHero(target.id, o.damage, 'physical', o.crit);
     if (Math.random() < 0.3) {
       const cur = get().party?.find((c) => c.id === target.id);
-      if (cur && cur.status === 'ok') {
+      // CON toughness can shrug off the stun entirely.
+      if (cur && cur.status === 'ok' && statusResistTurns(cur) < 1) {
         set({ party: get().party!.map((c) => (c.id === target.id ? { ...c, stunned: 1 } : c)) });
         appendLog({ kind: 'info', text: `${target.name} оглушён!` });
         const idx = get().party!.findIndex((c) => c.id === target.id);
@@ -1275,28 +1300,25 @@ export const useGame = create<GameState>((set, get) => {
       });
     } else {
       const critTag = outcome.crit ? ' КРИТ!' : '';
-      appendLog({
-        kind: outcome.crit ? 'crit' : 'damage',
-        text: `${actorName} → ${targetName}: ${outcome.damage}.${critTag}`,
-      });
-      // Enemy hits show a number over the enemy (combat channel); hero hits
-      // go through damageHero, which emits the unified hero-damage feedback.
+      const shakeMag = outcome.crit ? 1.0 : 0.5;
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
+
+      // Enemy hits show a number over the enemy; hero hits go through
+      // damageHero (unified feedback). Resistance is applied at the sink.
       if (targetIsEnemy) {
+        const { final, resistPct } = damageEnemyTyped(p.target!.id, outcome.damage, outcome.dtype);
+        appendLog({
+          kind: outcome.crit ? 'crit' : 'damage',
+          text: `${actorName} → ${targetName}: ${final}.${critTag}${resistSuffix(outcome.dtype, resistPct)}`,
+        });
         pushVfx({
           kind: 'number',
           id: vfxId(),
-          text: outcome.crit ? `−${outcome.damage} КРИТ!` : `−${outcome.damage}`,
+          text: outcome.crit ? `−${final} КРИТ!` : `−${final}`,
           tone: outcome.crit ? 'crit' : 'dmg',
           target: { kind: 'enemy', enemyId: p.target!.id },
           t0: now,
         });
-      }
-
-      const shakeMag = outcome.crit ? 1.0 : 0.5;
-      pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
-
-      if (targetIsEnemy) {
-        applyDamageToEnemy(p.target!.id, outcome.damage);
         // Class-specific melee particle slash on a successful hero hit
         if (p.actor.kind === 'hero' && 'attributes' in actor) {
           fireMeleeVfxForClass(actor.classId, enemyVfxScreenPos(p.target!.id));
@@ -1317,12 +1339,17 @@ export const useGame = create<GameState>((set, get) => {
           }
         }
       } else if (targetIsHero) {
-        damageHero(heroTargetId, outcome.damage, 'physical', outcome.crit);
+        const resistPct = damageHero(heroTargetId, outcome.damage, outcome.dtype, outcome.crit);
+        appendLog({
+          kind: outcome.crit ? 'crit' : 'damage',
+          text: `${actorName} → ${targetName}: ${outcome.damage}.${critTag}${resistSuffix(outcome.dtype, resistPct)}`,
+        });
         // The necromancer's strike is venomous — poison the struck hero.
         if (p.actor.kind === 'enemy' && (actor as Enemy).type === 'necromancer') {
           const cur = get().party?.find((c) => c.id === heroTargetId);
           if (cur && cur.status === 'ok') {
-            set({ party: get().party!.map((c) => (c.id === heroTargetId ? { ...c, poison: { turns: 3, power: 3 } } : c)) });
+            const turns = Math.max(1, 3 - statusResistTurns(cur)); // CON toughness
+            set({ party: get().party!.map((c) => (c.id === heroTargetId ? { ...c, poison: { turns, power: 3 } } : c)) });
             appendLog({ kind: 'info', text: `  ${cur.name} отравлен.` });
           }
         }
@@ -1342,10 +1369,9 @@ export const useGame = create<GameState>((set, get) => {
     if (p.actor.kind === 'hero' && targetIsEnemy && 'attributes' in actor) {
       const heroStats = effectiveStats(actor as Character);
       const stillThere = get().enemies.find((e) => e.id === p.target!.id);
-      if (heroStats.dualWield && heroStats.offhandAttack != null && stillThere && stillThere.hp > 0) {
+      if (heroStats.dualWield && heroStats.offhandDamage && stillThere && stillThere.hp > 0) {
         const off = rollAttack(actor, stillThere, false, {
-          attackOverride: heroStats.offhandAttack,
-          damageMult: 0.6,
+          damageOverride: heroStats.offhandDamage,
         });
         const now2 = performance.now();
         if (off.miss) {
@@ -1353,17 +1379,17 @@ export const useGame = create<GameState>((set, get) => {
           pushVfx({ kind: 'number', id: vfxId(), text: 'мимо', tone: 'miss', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2 });
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
+          const { final, resistPct } = damageEnemyTyped(p.target!.id, off.damage, off.dtype);
           appendLog({
             kind: off.crit ? 'crit' : 'damage',
-            text: `${actorName} (вторая рука) → ${targetName}: ${off.damage}.${critTag}`,
+            text: `${actorName} (вторая рука) → ${targetName}: ${final}.${critTag}${resistSuffix(off.dtype, resistPct)}`,
           });
           pushVfx({
             kind: 'number', id: vfxId(),
-            text: off.crit ? `−${off.damage} КРИТ!` : `−${off.damage}`,
+            text: off.crit ? `−${final} КРИТ!` : `−${final}`,
             tone: off.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2,
           });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
-          applyDamageToEnemy(p.target!.id, off.damage);
           fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
         }
       }
@@ -2289,6 +2315,8 @@ export const useGame = create<GameState>((set, get) => {
         ...c,
         equipment: migrateEquipment(c.equipment),
         spells: c.spells ?? [],
+        skills: c.skills ?? [...CLASSES[c.classId].startingSkills],
+        pendingPoints: c.pendingPoints ?? 0,
         row: c.row ?? defaultRow(c.classId),
         stunned: 0,
         shield: 0,
@@ -2590,6 +2618,22 @@ export const useGame = create<GameState>((set, get) => {
       });
     },
 
+    spendCharacteristicPoint: (heroId, attr) => {
+      const s = get();
+      if (!s.party) return;
+      set({
+        party: s.party.map((c) => {
+          if (c.id !== heroId || c.pendingPoints <= 0) return c;
+          if (c.attributes[attr] >= STAT_HARD_CAP) return c;
+          return recomputeMaxes({
+            ...c,
+            attributes: { ...c.attributes, [attr]: c.attributes[attr] + 1 },
+            pendingPoints: c.pendingPoints - 1,
+          });
+        }),
+      });
+    },
+
     setHoveredEnemy: (id) => set({ hoveredEnemyId: id }),
     setHoveredProp: (id) => set({ hoveredPropId: id }),
     setHoveredNpc: (id) => set({ hoveredNpcId: id }),
@@ -2687,7 +2731,9 @@ export const useGame = create<GameState>((set, get) => {
       const def = SPELLS[spellId];
       if (!def) return;
       if (!hero.spells.includes(spellId)) return;
-      if (!def.classes.includes(hero.classId)) return;
+      // Casting is gated by skill: mage spells need 'arcana', cleric 'divine'.
+      const castSkill = def.school === 'mage' ? 'arcana' : 'divine';
+      if (!hero.skills.includes(castSkill)) return;
       if (hero.mana < def.manaCost) return;
 
       // Build target list based on spell.target

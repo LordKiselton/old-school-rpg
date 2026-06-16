@@ -1,4 +1,6 @@
 import type { ClassId } from './classes';
+import type { DamageType } from '../combat/damage';
+import { type Dice, rollDice } from '../combat/dice';
 
 export type SpellId =
   // Mage (10)
@@ -67,9 +69,9 @@ export interface SpellDef {
   manaCost: number;
   target: SpellTarget;
   effect: SpellEffectKind;
-  /** Base damage/heal/shield/revive amount before stat scaling.
-   *  Final = base + d4 + castBonus. Pure-buff spells leave this 0. */
-  basePower: number;
+  /** Damage/heal/shield/revive dice (XdY). Final = roll + castBonus.
+   *  Pure-buff spells (bless) have none. */
+  damage?: Dice;
   description: string;
   vfx: SpellVfx;
   /** Legacy sprite path — also fed to the asset preloader. */
@@ -82,6 +84,8 @@ export interface SpellDef {
   buffAttack?: number;
   /** Duration in rounds for buff effects. */
   duration?: number;
+  /** Damage element (drives resists / log / number colour). Damage spells only. */
+  element?: DamageType;
 }
 
 const ARROW_SPRITE = '/sprites/vfx/spell-magic-arrow.png';
@@ -92,65 +96,75 @@ const HEAL_SPRITE = '/sprites/vfx/spell-heal-sparkle.png';
 export const SPELLS: Record<SpellId, SpellDef> = {
   // ── MAGE ──────────────────────────────────────────────────────────────────
   'magic-arrow': {
-    id: 'magic-arrow', name: 'Магическая стрела', school: 'mage', tier: 1,
-    manaCost: 3, target: 'enemy', effect: 'damage', basePower: 4,
+    id: 'magic-arrow',
+    element: 'dark', name: 'Магическая стрела', school: 'mage', tier: 1,
+    manaCost: 3, target: 'enemy', effect: 'damage', damage: { n: 1, d: 6 },
     description: 'Сгусток фиолетовой энергии — дешёвый надёжный урон.',
     vfx: 'arrow', vfxPath: ARROW_SPRITE, classes: ['mage'],
   },
   'frost-shard': {
-    id: 'frost-shard', name: 'Ледяной осколок', school: 'mage', tier: 1,
-    manaCost: 4, target: 'enemy', effect: 'damage', basePower: 5,
+    id: 'frost-shard',
+    element: 'ice', name: 'Ледяной осколок', school: 'mage', tier: 1,
+    manaCost: 4, target: 'enemy', effect: 'damage', damage: { n: 1, d: 8 },
     description: 'Острый шип льда. Может оглушить врага на раунд.',
     vfx: 'arrow', vfxPath: ARROW_SPRITE, classes: ['mage'],
     rider: { status: 'stun', chance: 0.25, turns: 1 },
   },
   fireball: {
-    id: 'fireball', name: 'Огненный шар', school: 'mage', tier: 1,
-    manaCost: 6, target: 'aoe-enemies', effect: 'damage', basePower: 5,
+    id: 'fireball',
+    element: 'fire', name: 'Огненный шар', school: 'mage', tier: 1,
+    manaCost: 6, target: 'aoe-enemies', effect: 'damage', damage: { n: 2, d: 6 },
     description: 'Взрыв пламени накрывает всех врагов в бою.',
     vfx: 'fireball', vfxPath: FIRE_SPRITE, classes: ['mage'],
   },
   lightning: {
-    id: 'lightning', name: 'Молния', school: 'mage', tier: 2,
-    manaCost: 5, target: 'enemy', effect: 'damage', basePower: 8,
+    id: 'lightning',
+    element: 'lightning', name: 'Молния', school: 'mage', tier: 2,
+    manaCost: 5, target: 'enemy', effect: 'damage', damage: { n: 2, d: 8 },
     description: 'Удар молнии в одного врага. Высокий одиночный урон.',
     vfx: 'lightning', vfxPath: BOLT_SPRITE, classes: ['mage'],
   },
   'venom-bolt': {
-    id: 'venom-bolt', name: 'Ядовитая стрела', school: 'mage', tier: 2,
-    manaCost: 5, target: 'enemy', effect: 'damage', basePower: 3,
+    id: 'venom-bolt',
+    element: 'poison', name: 'Ядовитая стрела', school: 'mage', tier: 2,
+    manaCost: 5, target: 'enemy', effect: 'damage', damage: { n: 1, d: 4 },
     description: 'Слабый удар, но впрыскивает яд — урон каждый ход.',
     vfx: 'arrow', vfxPath: ARROW_SPRITE, classes: ['mage'],
     rider: { status: 'poison', chance: 1.0, turns: 3, power: 3 },
   },
   'ice-nova': {
-    id: 'ice-nova', name: 'Ледяная вспышка', school: 'mage', tier: 2,
-    manaCost: 8, target: 'aoe-enemies', effect: 'damage', basePower: 4,
+    id: 'ice-nova',
+    element: 'ice', name: 'Ледяная вспышка', school: 'mage', tier: 2,
+    manaCost: 8, target: 'aoe-enemies', effect: 'damage', damage: { n: 2, d: 4 },
     description: 'Волна холода по всем врагам — шанс оглушить каждого.',
     vfx: 'fireball', vfxPath: FIRE_SPRITE, classes: ['mage'],
     rider: { status: 'stun', chance: 0.3, turns: 1 },
   },
   'arcane-blast': {
-    id: 'arcane-blast', name: 'Чародейский залп', school: 'mage', tier: 2,
-    manaCost: 8, target: 'enemy', effect: 'damage', basePower: 11,
+    id: 'arcane-blast',
+    element: 'dark', name: 'Чародейский залп', school: 'mage', tier: 2,
+    manaCost: 8, target: 'enemy', effect: 'damage', damage: { n: 3, d: 6 },
     description: 'Концентрированный разряд чистой магии в одну цель.',
     vfx: 'lightning', vfxPath: BOLT_SPRITE, classes: ['mage'],
   },
   'chain-lightning': {
-    id: 'chain-lightning', name: 'Цепная молния', school: 'mage', tier: 3,
-    manaCost: 11, target: 'aoe-enemies', effect: 'damage', basePower: 7,
+    id: 'chain-lightning',
+    element: 'lightning', name: 'Цепная молния', school: 'mage', tier: 3,
+    manaCost: 11, target: 'aoe-enemies', effect: 'damage', damage: { n: 2, d: 6 },
     description: 'Молния прыгает между всеми врагами в строю.',
     vfx: 'lightning', vfxPath: BOLT_SPRITE, classes: ['mage'],
   },
   meteor: {
-    id: 'meteor', name: 'Метеор', school: 'mage', tier: 3,
-    manaCost: 14, target: 'aoe-enemies', effect: 'damage', basePower: 12,
+    id: 'meteor',
+    element: 'fire', name: 'Метеор', school: 'mage', tier: 3,
+    manaCost: 14, target: 'aoe-enemies', effect: 'damage', damage: { n: 3, d: 8 },
     description: 'Пылающая глыба обрушивается на весь вражеский отряд.',
     vfx: 'fireball', vfxPath: FIRE_SPRITE, classes: ['mage'],
   },
   disintegrate: {
-    id: 'disintegrate', name: 'Распад', school: 'mage', tier: 3,
-    manaCost: 15, target: 'enemy', effect: 'damage', basePower: 20,
+    id: 'disintegrate',
+    element: 'dark', name: 'Распад', school: 'mage', tier: 3,
+    manaCost: 15, target: 'enemy', effect: 'damage', damage: { n: 5, d: 8 },
     description: 'Луч аннигиляции — сокрушительный урон по одной цели.',
     vfx: 'lightning', vfxPath: BOLT_SPRITE, classes: ['mage'],
   },
@@ -158,63 +172,65 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   // ── CLERIC ────────────────────────────────────────────────────────────────
   'cure-light-wounds': {
     id: 'cure-light-wounds', name: 'Лечение лёгких ран', school: 'cleric', tier: 1,
-    manaCost: 4, target: 'ally', effect: 'heal', basePower: 8,
+    manaCost: 4, target: 'ally', effect: 'heal', damage: { n: 2, d: 4 },
     description: 'Восстанавливает HP одному союзнику.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   bless: {
     id: 'bless', name: 'Благословение', school: 'cleric', tier: 1,
-    manaCost: 5, target: 'all-allies', effect: 'buff-attack', basePower: 0,
+    manaCost: 5, target: 'all-allies', effect: 'buff-attack',
     description: 'Вся партия бьёт точнее и сильнее на 3 раунда (+2 к атаке).',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
     buffAttack: 2, duration: 3,
   },
   smite: {
-    id: 'smite', name: 'Кара', school: 'cleric', tier: 1,
-    manaCost: 4, target: 'enemy', effect: 'damage', basePower: 6,
+    id: 'smite',
+    element: 'light', name: 'Кара', school: 'cleric', tier: 1,
+    manaCost: 4, target: 'enemy', effect: 'damage', damage: { n: 1, d: 8 },
     description: 'Удар священной силы по одному врагу.',
     vfx: 'arrow', vfxPath: ARROW_SPRITE, classes: ['cleric'],
   },
   'cure-wounds': {
     id: 'cure-wounds', name: 'Лечение ран', school: 'cleric', tier: 2,
-    manaCost: 7, target: 'ally', effect: 'heal', basePower: 16,
+    manaCost: 7, target: 'ally', effect: 'heal', damage: { n: 3, d: 6 },
     description: 'Существенное исцеление одного союзника.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   'shield-of-faith': {
     id: 'shield-of-faith', name: 'Щит веры', school: 'cleric', tier: 2,
-    manaCost: 6, target: 'ally', effect: 'shield', basePower: 12,
+    manaCost: 6, target: 'ally', effect: 'shield', damage: { n: 2, d: 6 },
     description: 'Окутывает союзника барьером, поглощающим урон.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   'holy-bolt': {
-    id: 'holy-bolt', name: 'Священный разряд', school: 'cleric', tier: 2,
-    manaCost: 7, target: 'enemy', effect: 'damage', basePower: 9,
+    id: 'holy-bolt',
+    element: 'light', name: 'Священный разряд', school: 'cleric', tier: 2,
+    manaCost: 7, target: 'enemy', effect: 'damage', damage: { n: 2, d: 6 },
     description: 'Луч света жжёт врага — особенно нежить. Может оглушить.',
     vfx: 'lightning', vfxPath: BOLT_SPRITE, classes: ['cleric'],
     rider: { status: 'stun', chance: 0.2, turns: 1 },
   },
   'prayer-of-healing': {
     id: 'prayer-of-healing', name: 'Молитва исцеления', school: 'cleric', tier: 2,
-    manaCost: 10, target: 'all-allies', effect: 'heal-all', basePower: 10,
+    manaCost: 10, target: 'all-allies', effect: 'heal-all', damage: { n: 2, d: 6 },
     description: 'Восстанавливает HP всей живой партии.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   sanctuary: {
     id: 'sanctuary', name: 'Святилище', school: 'cleric', tier: 3,
-    manaCost: 13, target: 'all-allies', effect: 'shield', basePower: 14,
+    manaCost: 13, target: 'all-allies', effect: 'shield', damage: { n: 2, d: 6 },
     description: 'Барьер веры окутывает всю партию.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   'greater-heal': {
     id: 'greater-heal', name: 'Великое исцеление', school: 'cleric', tier: 3,
-    manaCost: 12, target: 'ally', effect: 'heal', basePower: 30,
+    manaCost: 12, target: 'ally', effect: 'heal', damage: { n: 5, d: 6 },
     description: 'Мощное исцеление, поднимающее союзника почти из любого состояния.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
   resurrection: {
     id: 'resurrection', name: 'Воскрешение', school: 'cleric', tier: 3,
-    manaCost: 16, target: 'dead-ally', effect: 'revive', basePower: 24,
+    manaCost: 16, target: 'dead-ally', effect: 'revive', damage: { n: 3, d: 8 },
     description: 'Возвращает павшего союзника в строй с частью здоровья.',
     vfx: 'heal', vfxPath: HEAL_SPRITE, classes: ['cleric'],
   },
@@ -233,22 +249,25 @@ export function spellsForClass(classId: ClassId): SpellId[] {
   return (Object.keys(SPELLS) as SpellId[]).filter((id) => SPELLS[id].classes.includes(classId));
 }
 
-/** Spell-power bonus from the caster's casting stat: floor(stat / 4).
- *  Mirrors STR/4 for melee. */
+/** Spell-power bonus (Z) from the caster's casting stat: floor(stat / 3).
+ *  Mirrors the melee Z (scalingStat/3). */
 export function castBonus(castStat: number): number {
-  return Math.floor(castStat / 4);
+  return Math.floor(castStat / 3);
 }
 
-/** Roll spell effect. `casterPower` is the value of the caster's casting
- *  attribute (INT for mages, FAITH for clerics) plus focus spell-power. */
+/** Roll a spell's effect (XdY + castBonus + focus spell-power). On a crit the
+ *  dice roll twice. Mirrors melee exactly: dice + floor(stat/3) + flat gear
+ *  bonus. `castStat` = casting attribute (INT/FAITH) value — drives both the
+ *  Z bonus and the crit chance. `spellPower` = flat bonus from equipped focuses
+ *  (parallel to a weapon's flat bonus); it adds to damage/heal but NOT to crit.
+ *  Buff spells (no dice) return 0. */
 export function rollSpellEffect(
   spell: SpellDef,
-  casterPower: number,
-): { amount: number; d4: number; crit: boolean } {
-  const d4 = Math.floor(Math.random() * 4) + 1;
-  // Crit is its own DEX/stat-scaled roll (~8-10%), not a flat 25% on max die.
-  const crit = Math.floor(Math.random() * 100) < 4 + Math.floor(casterPower / 3);
-  let amount = spell.basePower + d4 + castBonus(casterPower);
-  if (crit) amount = Math.floor(amount * 1.5);
-  return { amount, d4, crit };
+  castStat: number,
+  spellPower = 0,
+): { amount: number; crit: boolean } {
+  const crit = Math.floor(Math.random() * 100) < 4 + Math.floor(castStat / 3);
+  if (!spell.damage) return { amount: 0, crit: false };
+  const amount = rollDice(spell.damage, crit) + castBonus(castStat) + spellPower;
+  return { amount, crit };
 }

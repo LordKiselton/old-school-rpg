@@ -1,38 +1,49 @@
 import type { Character } from '../party/character';
-import { effectiveStats } from '../party/character';
+import { effectiveStats, meleeDamageTypeOf } from '../party/character';
 import type { Enemy } from '../world/enemy';
 import type { CombatantRef } from './types';
+import type { DamageType } from './damage';
+import { type Dice, rollDice } from './dice';
+import { ENEMIES } from '../data/enemies';
 
 export function rollD(sides: number): number {
   return Math.floor(Math.random() * sides) + 1;
 }
 
+/** Effective DEX — drives DODGE and initiative for everyone. */
 export function getDex(c: Character | Enemy): number {
-  return 'attributes' in c ? c.attributes.dex : c.dex;
+  return 'attributes' in c ? effectiveStats(c).dexValue : c.dex;
 }
 
-/** Flat to-hit bonus beyond DEX. Heroes rely on DEX alone; enemies add their
- *  `accuracy` so a slow bruiser still lands blows without dodging better. */
+/** The stat that governs an attacker's accuracy & crit — the weapon's scaling
+ *  stat for heroes (STR / DEX), DEX for monsters. De-overloads DEX so a
+ *  strength fighter hits & crits off STR. */
+function getAccuracyStat(c: Character | Enemy): number {
+  return 'attributes' in c ? effectiveStats(c).scalingValue : c.dex;
+}
+
+/** Flat to-hit bonus beyond the accuracy stat (monsters' `accuracy`). */
 export function getAccuracy(c: Character | Enemy): number {
   return 'attributes' in c ? 0 : c.accuracy;
 }
 
-/** Threshold an attacker's (d20 + DEX + accuracy) must EXCEED to hit. */
+/** Threshold an attacker's roll must EXCEED to hit. */
 export const HIT_BASE = 7;
 
-/** Critical-hit chance (%), a separate roll from the d4 damage die. Scales
- *  with DEX; heroes crit a bit more than monsters. (Replaces the old "d4===4"
- *  = flat 25% which felt far too frequent.) */
+/** Crit chance (%), capped. Scales with the attacker's accuracy stat (STR/DEX
+ *  for the weapon). Heroes crit a touch more than monsters. */
+export const CRIT_CAP = 50;
 export function getCritChance(c: Character | Enemy): number {
-  const dex = getDex(c);
-  return 'attributes' in c ? 5 + Math.floor(dex / 3) : 3 + Math.floor(dex / 4);
+  const stat = getAccuracyStat(c);
+  const pct = 'attributes' in c ? 5 + Math.floor(stat / 3) : 3 + Math.floor(c.dex / 4);
+  return Math.min(CRIT_CAP, pct);
 }
 
-export function getAttack(c: Character | Enemy): number {
-  if ('attributes' in c) {
-    return effectiveStats(c).attack;
-  }
-  return c.attack;
+/** The melee damage dice a combatant rolls. Heroes from their main-hand
+ *  weapon (+ stat Z); enemies from their def. */
+export function getDamageDice(c: Character | Enemy): Dice {
+  if ('attributes' in c) return effectiveStats(c).meleeDamage;
+  return ENEMIES[c.type].damage;
 }
 
 export function getDefense(c: Character | Enemy, defending: boolean): number {
@@ -45,22 +56,33 @@ export function getDefense(c: Character | Enemy, defending: boolean): number {
   return defending ? base * 2 : base;
 }
 
-/** Flat physical damage reduction. Heroes get CON-based resist; enemies none. */
-export function getPhysResist(c: Character | Enemy): number {
-  return 'attributes' in c ? effectiveStats(c).physResist : 0;
-}
-
 export interface AttackOutcome {
   miss: boolean;
+  /** Raw damage BEFORE the target's resistance is applied (callers apply it,
+   *  since hero/enemy damage flows through different sinks). */
   damage: number;
   crit: boolean;
-  d4: number;
+  /** Physical sub-type of this strike (slashing/piercing/bludgeoning…). */
+  dtype: DamageType;
+}
+
+/** The melee damage sub-type a combatant deals. Heroes inherit it from their
+ *  weapon; enemies strike as neutral 'physical' for now. */
+export function meleeDamageType(c: Character | Enemy): DamageType {
+  return 'attributes' in c ? meleeDamageTypeOf(c) : 'physical';
+}
+
+/** Target's resistance (%) to a damage type. Heroes from worn gear (+ base),
+ *  enemies from their def. Absent = 0 (normal). */
+export function getResist(target: Character | Enemy, dtype: DamageType): number {
+  if ('attributes' in target) return effectiveStats(target).resists[dtype] ?? 0;
+  return ENEMIES[target.type].resists?.[dtype] ?? 0;
 }
 
 export interface AttackOpts {
-  /** Override the attacker's attack value (e.g. off-hand weapon). */
-  attackOverride?: number;
-  /** Final-damage multiplier (e.g. 0.6 for an off-hand swing). */
+  /** Override the attacker's damage dice (e.g. off-hand weapon). */
+  damageOverride?: Dice;
+  /** Final-damage multiplier (e.g. 0.5 for a golem's sweeping blow). */
   damageMult?: number;
 }
 
@@ -73,21 +95,23 @@ export function rollAttack(
   // Hit = d20 + atkDEX vs (HIT_BASE + tgtDEX). Lower base → fewer whiffs
   // (equal-DEX hit ≈ (20-HIT_BASE)/20). Tuned to keep the game from feeling
   // miss-spammy while DEX still matters.
-  const hitRoll = rollD(20) + getDex(attacker) + getAccuracy(attacker);
-  const dodge = HIT_BASE + getDex(target);
+  const dtype = meleeDamageType(attacker);
+  // Accuracy scales off the attacker's weapon stat (halved → smooth, no wall);
+  // dodge off the target's DEX (halved likewise).
+  const hitRoll = rollD(20) + Math.floor(getAccuracyStat(attacker) / 2) + getAccuracy(attacker);
+  const dodge = HIT_BASE + Math.floor(getDex(target) / 2);
   if (hitRoll <= dodge) {
-    return { miss: true, damage: 0, crit: false, d4: 0 };
+    return { miss: true, damage: 0, crit: false, dtype };
   }
-  const d4 = rollD(4);
-  const atk = opts.attackOverride ?? getAttack(attacker);
-  const def = getDefense(target, targetDefending);
-  const resist = getPhysResist(target);
-  let damage = Math.max(1, atk - def - resist + d4);
-  // Crit is its own roll (DEX-based %), not "max damage die" — far rarer.
+  // Crit is its own roll (DEX-based %); on a crit the damage DICE roll twice.
   const crit = rollD(100) <= getCritChance(attacker);
-  if (crit) damage *= 2;
+  const dice = opts.damageOverride ?? getDamageDice(attacker);
+  const def = getDefense(target, targetDefending);
+  let damage = Math.max(1, rollDice(dice, crit) - def);
   if (opts.damageMult != null) damage = Math.max(1, Math.floor(damage * opts.damageMult));
-  return { miss: false, damage, crit, d4 };
+  // NOTE: elemental/physical RESISTANCE is applied by the caller (damageHero /
+  // damageEnemyTyped), not here — so `damage` is the pre-resist raw value.
+  return { miss: false, damage, crit, dtype };
 }
 
 /** Initiative options. `enemiesFirst` forces all enemies ahead of all heroes
@@ -113,14 +137,14 @@ export function buildTurnOrder(
   for (const c of party) {
     all.push({
       ref: { kind: 'hero', id: c.id },
-      init: rollD(20) + c.attributes.dex + hMod,
+      init: rollD(20) + Math.floor(getDex(c) / 2) + hMod,
       tiebreaker: Math.random(),
     });
   }
   for (const e of enemies) {
     all.push({
       ref: { kind: 'enemy', id: e.id },
-      init: rollD(20) + e.dex + eMod,
+      init: rollD(20) + Math.floor(e.dex / 2) + eMod,
       tiebreaker: Math.random(),
     });
   }

@@ -1,4 +1,7 @@
 import type { ItemId } from './items';
+import type { Resists } from '../combat/damage';
+import { RESIST, STRONG_RESIST, WEAK, IMMUNE } from '../combat/damage';
+import type { Dice } from '../combat/dice';
 
 export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin';
 export type EnemyState = 'idle' | 'hit' | 'attack';
@@ -13,7 +16,8 @@ export interface EnemyDef {
   type: EnemyType;
   name: string;
   hpMax: number;
-  attack: number;
+  /** Melee damage dice (XdY+Z). */
+  damage: Dice;
   defense: number;
   dex: number;
   /** Flat to-hit bonus, on top of DEX. Lets a slow, low-DEX bruiser still
@@ -31,6 +35,8 @@ export interface EnemyDef {
   xpReward: number;
   lootTable?: LootEntry[];
   spritePaths: Record<EnemyState, string>;
+  /** Damage-type resistances (%). +ve reduces, −ve = vulnerability. */
+  resists?: Resists;
   /** A back-line caster: prefers to hang back, only taking a front slot when
    *  there aren't enough other enemies to fill the line. */
   backRank?: boolean;
@@ -41,14 +47,14 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     type: 'skeleton',
     name: 'Скелет',
     hpMax: 22,
-    attack: 10,
+    damage: { n: 2, d: 4, bonus: 2 },
     defense: 2,
     dex: 8,
     accuracy: 4,
     vision: 9,
     moveEvery: 1,
     goldDrop: [4, 10],
-    xpReward: 11,
+    xpReward: 14,
     lootTable: [
       { itemId: 'rations', count: 1, chance: 0.4 },
       { itemId: 'potion-health', count: 1, chance: 0.25 },
@@ -65,12 +71,15 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       hit: '/sprites/skeleton-hit.png',
       attack: '/sprites/skeleton-attack.png',
     },
+    // Bones: arrows slip between ribs (resist piercing), shatter under blunt
+    // force (weak to bludgeoning); undead → immune to poison, seared by light.
+    resists: { piercing: RESIST, bludgeoning: WEAK, poison: IMMUNE, light: WEAK },
   },
   golem: {
     type: 'golem',
     name: 'Железный Голем',
     hpMax: 135,
-    attack: 18,
+    damage: { n: 3, d: 6, bonus: 4 },
     defense: 7,
     dex: 8,
     accuracy: 5,
@@ -93,19 +102,22 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       hit: '/sprites/golem-hit.png',
       attack: '/sprites/golem-attack.png',
     },
+    // Iron hide turns blades aside (resist slashing/piercing), but conducts a
+    // shock (weak to lightning); a construct → immune to poison.
+    resists: { slashing: RESIST, piercing: RESIST, lightning: WEAK, poison: IMMUNE },
   },
   necromancer: {
     type: 'necromancer',
     name: 'Некромант',
-    hpMax: 52,
-    attack: 11,
-    defense: 3,
+    hpMax: 84,
+    damage: { n: 2, d: 6, bonus: 3 },
+    defense: 4,
     dex: 12,
-    accuracy: 5,
+    accuracy: 6,
     vision: 9,
     moveEvery: 1,
-    goldDrop: [18, 34],
-    xpReward: 48,
+    goldDrop: [30, 55],
+    xpReward: 80,
     backRank: true,
     lootTable: [
       { itemId: 'potion-mana', count: 1, chance: 0.45 },
@@ -119,12 +131,14 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       hit: '/sprites/necromancer-hit.png',
       attack: '/sprites/necromancer-attack.png',
     },
+    // Steeped in death magic — shrugs off the dark, scorched by the light.
+    resists: { dark: RESIST, light: WEAK, poison: STRONG_RESIST },
   },
   goblin: {
     type: 'goblin',
     name: 'Гоблин',
     hpMax: 18,
-    attack: 8,
+    damage: { n: 1, d: 6, bonus: 1 },
     defense: 1,
     dex: 16,        // high DEX → wins initiative and dodges a lot
     accuracy: 4,

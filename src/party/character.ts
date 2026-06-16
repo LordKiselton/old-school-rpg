@@ -1,9 +1,14 @@
 import type { Attribute, ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
 import type { EquipSlot, ItemId } from '../data/items';
-import { ITEMS, categoryScaling } from '../data/items';
+import { ITEMS, categoryScaling, categoryDamageType } from '../data/items';
+import type { DamageType } from '../combat/damage';
+import { type Dice, avgDice, withBonus } from '../combat/dice';
+
+const FISTS: Dice = { n: 1, d: 2 };
 import type { SpellId } from '../data/spells';
 import { STARTER_SPELLS } from '../data/spells';
+import type { SkillId } from '../data/character-skills';
 
 export type Gender = 'm' | 'f';
 export type Status = 'ok' | 'unconscious' | 'dead';
@@ -41,6 +46,10 @@ export interface Character {
   status: Status;
   equipment: Equipment;
   spells: SpellId[];
+  /** Learned skills (proficiencies/abilities). */
+  skills: SkillId[];
+  /** Unspent free characteristic points from level-ups. */
+  pendingPoints: number;
   row: Row;
   /** Turns the hero is stunned for (skips that many turns). 0 = not stunned. */
   stunned: number;
@@ -55,20 +64,25 @@ export interface Character {
 }
 
 export interface EffectiveStats {
-  attack: number;
+  /** Main-hand melee damage dice (weapon XdY + Z folded into bonus). */
+  meleeDamage: Dice;
+  /** Off-hand damage dice when dual-wielding (no stat Z → weaker), else null. */
+  offhandDamage: Dice | null;
+  /** Average main-hand damage — for UI comparison/deltas. */
+  avgDamage: number;
   defense: number;
-  attackBonus: number;
   defenseBonus: number;
   hpMax: number;
   manaMax: number;
-  baseAttack: number;
   baseDefense: number;
-  /** Flat physical damage reduction from CON. */
-  physResist: number;
+  /** Aggregated resistances (%) from equipped gear (+ class base, later). */
+  resists: Partial<Record<DamageType, number>>;
   /** Attribute that scaled the melee attack (weapon override or class default). */
   scalingAttr: Attribute;
-  /** Off-hand attack value when dual-wielding (null otherwise). */
-  offhandAttack: number | null;
+  /** Effective value of the scaling attribute — drives to-hit & crit. */
+  scalingValue: number;
+  /** Effective DEX — drives dodge & initiative. */
+  dexValue: number;
   /** True when the hero gets a second off-hand swing (rogue, two light weapons). */
   dualWield: boolean;
   /** Total spell-power bonus from equipped caster focuses. */
@@ -77,9 +91,9 @@ export interface EffectiveStats {
 
 export const HAND_SLOTS: EquipSlot[] = ['leftHand', 'rightHand'];
 
-/** A hand item that deals melee damage (has weaponAttack). */
+/** A hand item that deals melee damage (has damage dice). */
 function isWeaponItem(id: ItemId | undefined): boolean {
-  return !!id && ITEMS[id].weaponAttack != null;
+  return !!id && ITEMS[id].damage != null;
 }
 
 /** The two-handed weapon currently held (stored in rightHand by convention). */
@@ -88,13 +102,13 @@ export function heldTwoHander(eq: Equipment): ItemId | null {
   return r && ITEMS[r].grip === 'two-hand' ? r : null;
 }
 
-/** Pick the primary (main-hand) weapon: highest weaponAttack, right hand wins ties. */
+/** Pick the primary (main-hand) weapon: highest average damage, right hand wins ties. */
 function mainWeapon(eq: Equipment): ItemId | undefined {
   const hands = [eq.rightHand, eq.leftHand].filter(Boolean) as ItemId[];
-  const weapons = hands.filter((id) => ITEMS[id].weaponAttack != null);
+  const weapons = hands.filter((id) => ITEMS[id].damage != null);
   if (weapons.length === 0) return undefined;
   return weapons.reduce((best, id) =>
-    ITEMS[id].weaponAttack! > ITEMS[best].weaponAttack! ? id : best, weapons[0]);
+    avgDice(ITEMS[id].damage!) > avgDice(ITEMS[best].damage!) ? id : best, weapons[0]);
 }
 
 /** Sum of attribute bonuses granted by all equipped items. */
@@ -117,15 +131,15 @@ export function effectiveAttr(c: Character, a: Attribute): number {
   return c.attributes[a] + (equipAttrBonus(c)[a] ?? 0);
 }
 
-/** Innate (unarmed) attack — class base + melee-stat scaling. */
-export function baseAttack(c: Pick<Character, 'classId' | 'attributes'>): number {
-  const cls = CLASSES[c.classId];
-  return cls.baseAttack + Math.floor(c.attributes[cls.meleeStat] / 4);
+/** Toughness: how many turns of an incoming status (poison/stun) the hero's
+ *  Constitution shrugs off. Universal CON hook. */
+export function statusResistTurns(c: Character): number {
+  return Math.max(0, Math.floor((effectiveAttr(c, 'con') - 10) / 6));
 }
 
 export function baseDefense(c: Pick<Character, 'classId' | 'attributes'>): number {
   const cls = CLASSES[c.classId];
-  return cls.baseDefense + Math.floor(c.attributes.dex / 6);
+  return cls.baseDefense + Math.floor(c.attributes.con / 4);
 }
 
 /** Scaling attribute of a weapon: explicit override → category default. */
@@ -141,23 +155,41 @@ export function effectiveStats(c: Character): EffectiveStats {
   const bonus = equipAttrBonus(c);
   const eff = (a: Attribute) => c.attributes[a] + (bonus[a] ?? 0);
 
-  // Primary (main-hand) weapon dictates the melee scaling stat & attack bonus.
+  // Primary (main-hand) weapon dictates the melee scaling stat & damage dice.
   const mainId = mainWeapon(c.equipment);
   const scalingAttr: Attribute = mainId ? weaponScaling(mainId) : cls.meleeStat;
-  const atkBonus = mainId ? (ITEMS[mainId].weaponAttack ?? 0) : 0;
+  // Z = stat modifier (scalingStat / 3), added to the weapon's own dice/bonus.
+  const z = Math.floor(eff(scalingAttr) / 3);
+  const mainDice = mainId ? ITEMS[mainId].damage ?? FISTS : FISTS;
+  const meleeDamage = withBonus(mainDice, z);
 
-  const ba = cls.baseAttack + Math.floor(eff(scalingAttr) / 4);
-  const bd = cls.baseDefense + Math.floor(eff('dex') / 6);
+  // Защита = единая физическая митигация: классовая база + стойкость тела
+  // (CON) + броня. DEX сюда НЕ входит (у него уже есть уклонение/инициатива).
+  const bd = cls.baseDefense + Math.floor(eff('con') / 4);
 
-  // Defense & spell-power sum across ALL equipped items (shield, armor, tome…).
+  // Defense, spell-power & resists sum across ALL equipped items.
   let defBonus = 0;
   let spellPower = 0;
+  const resists: Partial<Record<DamageType, number>> = {};
   for (const slot of Object.keys(c.equipment) as EquipSlot[]) {
     const id = c.equipment[slot];
     if (!id) continue;
     const def = ITEMS[id];
     if (def.armorDefense) defBonus += def.armorDefense;
     if (def.spellPower) spellPower += def.spellPower;
+    if (def.resists) {
+      for (const [k, v] of Object.entries(def.resists) as [DamageType, number][]) {
+        resists[k] = (resists[k] ?? 0) + v;
+      }
+    }
+  }
+
+  // Faith hardens everyone a little against the elements (universal hook).
+  const faithResist = Math.floor(eff('faith') / 4);
+  if (faithResist > 0) {
+    for (const k of ['fire', 'ice', 'lightning', 'dark', 'light'] as DamageType[]) {
+      resists[k] = (resists[k] ?? 0) + faithResist;
+    }
   }
 
   // Dual-wield: rogue holding two LIGHT weapons gets a second swing.
@@ -167,34 +199,40 @@ export function effectiveStats(c: Character): EffectiveStats {
     !!rh && !!lh &&
     ITEMS[rh].grip === 'light' && ITEMS[lh].grip === 'light' &&
     isWeaponItem(rh) && isWeaponItem(lh);
-  const dualWield = cls.combat.dualWield && bothLight;
+  const dualWield = c.skills.includes('dual-blades') && bothLight;
 
-  let offhandAttack: number | null = null;
+  let offhandDamage: Dice | null = null;
   if (dualWield) {
-    // Off-hand = the weapon that ISN'T the main one.
+    // Off-hand = the weapon that ISN'T the main one. No stat Z (weaker swing).
     const offId = mainId === rh ? lh : rh;
-    if (offId) {
-      const offScale = weaponScaling(offId);
-      offhandAttack =
-        cls.baseAttack + Math.floor(eff(offScale) / 4) + (ITEMS[offId].weaponAttack ?? 0);
-    }
+    if (offId && ITEMS[offId].damage) offhandDamage = { ...ITEMS[offId].damage! };
   }
 
   return {
-    baseAttack: ba,
     baseDefense: bd,
-    attackBonus: atkBonus,
     defenseBonus: defBonus,
-    attack: ba + atkBonus,
     defense: bd + defBonus,
-    physResist: Math.floor(eff('con') / 8),
+    meleeDamage,
+    offhandDamage,
+    avgDamage: avgDice(meleeDamage),
+    resists,
     scalingAttr,
-    offhandAttack,
+    scalingValue: eff(scalingAttr),
+    dexValue: eff('dex'),
     dualWield,
     spellPower,
     hpMax: c.hpMax,
     manaMax: c.manaMax,
   };
+}
+
+/** The physical damage sub-type this hero's melee deals — from the main-hand
+ *  weapon (explicit override → category default → bludgeoning unarmed). */
+export function meleeDamageTypeOf(c: Character): DamageType {
+  const mainId = mainWeapon(c.equipment);
+  if (!mainId) return 'bludgeoning';
+  const def = ITEMS[mainId];
+  return def.damageType ?? categoryDamageType(def.category) ?? 'bludgeoning';
 }
 
 /** Cumulative XP required to reach the given level (1-indexed).
@@ -253,16 +291,31 @@ export function recomputeMaxes(c: Character): Character {
   };
 }
 
-/** Apply one level-up: bumps level, grants +1 to the class primary attribute
- * every 3rd level, then recomputes HP/mana caps (level + effective attrs). */
+/** Hard cap a characteristic can reach via growth. */
+export const STAT_HARD_CAP = 25;
+
+/** What a single level grants automatically (excludes the free point). */
+export function levelGains(level: number): { primary: boolean; secondary: boolean; free: boolean } {
+  return {
+    primary: level % 2 === 0,                 // 2,4,6,…  (+10 by 20)
+    secondary: level % 3 === 0,               // 3,6,9,…  (+6 by 20)
+    free: level % 5 === 0,                     // 5,10,15,20 (+4 to spend)
+  };
+}
+
+/** Apply one level-up: auto-grows the class's primary/secondary characteristics
+ *  on schedule, banks a free point on milestone levels, then recomputes caps.
+ *  Caller surfaces `pendingPoints` so the player can spend the free point(s). */
 export function applyLevelUp(c: Character): Character {
   const cls = CLASSES[c.classId];
   const newLevel = c.level + 1;
-  let attrs = c.attributes;
-  if (newLevel % 3 === 0) {
-    attrs = { ...attrs, [cls.primaryAttr]: attrs[cls.primaryAttr] + 1 };
-  }
-  return recomputeMaxes({ ...c, level: newLevel, attributes: attrs });
+  const g = levelGains(newLevel);
+  const attrs = { ...c.attributes };
+  const bump = (a: Attribute) => { attrs[a] = Math.min(STAT_HARD_CAP, attrs[a] + 1); };
+  if (g.primary) bump(cls.primaryAttr);
+  if (g.secondary) bump(cls.secondaryAttr);
+  const pendingPoints = c.pendingPoints + (g.free ? 1 : 0);
+  return recomputeMaxes({ ...c, level: newLevel, attributes: attrs, pendingPoints });
 }
 
 export function canEquip(c: Character, itemId: ItemId): boolean {
@@ -401,6 +454,8 @@ export function makeCharacter(draft: CharacterDraft): Character {
     status: 'ok',
     equipment: {},
     spells: [...STARTER_SPELLS[draft.classId]],
+    skills: [...cls.startingSkills],
+    pendingPoints: 0,
     row: defaultRow(draft.classId),
     stunned: 0,
     shield: 0,

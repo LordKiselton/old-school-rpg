@@ -3358,6 +3358,63 @@ body {
 .member-badge.shield { color: #7fd0a0; border-color: #2a5a40; }
 .member-badge.poison { color: #8fe05a; border-color: #2e5a20; }
 .member-badge.buff { color: #c9a64a; border-color: #6a5320; }
+
+.sheet-resists { margin-top: 10px; padding-top: 8px; border-top: 1px solid #2a2618; }
+.sheet-resists-title { color: #998a66; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+.sheet-resists-none { color: #6a6346; font-size: 14px; font-style: italic; }
+.sheet-resists-list { list-style: none; margin: 0; padding: 0; }
+.sheet-resists-list li { display: flex; justify-content: space-between; font-size: 15px; color: #cfc09a; padding: 1px 0; }
+.sheet-resists-list .up { color: #7fd0a0; }
+.sheet-resists-list .down { color: #d8705a; }
+.sheet-points { color: #82c882; font-size: 14px; margin-bottom: 6px; }
+.sheet-points b { color: #aef0ae; }
+.sheet-skills { list-style: none; margin: 0; padding: 0; }
+.sheet-skills li { color: #cfc09a; font-size: 15px; padding: 1px 0; }
+.sheet-skills li.skill-row { transition: color 0.1s; }
+.sheet-skills li.skill-row:hover { color: #f0e3b8; }
+.sheet-skills-none { color: #6a6346; font-style: italic; }
+/* Inapplicable derived stat (e.g. mana for a non-caster) — dimmed for layout parity */
+.sheet-derived .val.muted { color: #6a6346; }
+
+/* ── Level-up modal ─────────────────────────────────────────────────────── */
+.levelup-panel {
+  width: min(520px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: #0a0a08;
+  border: 1px solid #ffd76b;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.7);
+  padding: 16px 18px;
+}
+.levelup-title { color: #ffd76b; font-size: 26px; font-weight: bold; letter-spacing: 2px; text-align: center; }
+.levelup-sub { color: #aa9966; font-size: 15px; text-align: center; margin: 4px 0 14px; }
+.levelup-hero { border-top: 1px solid #2a2618; padding: 10px 0; }
+.levelup-hero-head { display: flex; align-items: baseline; gap: 10px; }
+.levelup-hero-name { color: #ffd76b; font-size: 18px; font-weight: bold; }
+.levelup-hero-lvl { color: #998a66; font-size: 14px; }
+.levelup-points { margin-left: auto; color: #82c882; font-size: 15px; font-weight: bold; }
+.levelup-auto { color: #6a6346; font-size: 13px; font-style: italic; margin: 2px 0 8px; }
+.levelup-attrs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.levelup-attrs li { display: flex; align-items: center; gap: 8px; }
+.la-name { color: #cfc09a; font-size: 15px; flex: 1; }
+.la-val { color: #fff; font-size: 16px; font-weight: bold; min-width: 22px; text-align: right; }
+.la-plus {
+  width: 26px; height: 26px;
+  background: #14130d; border: 1px solid #6a5320; color: #ffd76b;
+  font-size: 16px; font-weight: bold; cursor: pointer;
+}
+.la-plus:hover:not(:disabled) { background: #1c1a10; border-color: #ffd76b; }
+.la-plus:disabled { opacity: 0.3; cursor: default; }
+.levelup-foot { color: #6a6346; font-size: 13px; text-align: center; margin-top: 12px; }
+
+/* Point-buy +/- buttons (character creation) */
+.pb-btn {
+  width: 24px; height: 24px;
+  background: #14130d; border: 1px solid #6a5320; color: #ffd76b;
+  font-size: 15px; font-weight: bold; cursor: pointer; line-height: 1;
+}
+.pb-btn:hover:not(:disabled) { background: #1c1a10; border-color: #ffd76b; }
+.pb-btn:disabled { opacity: 0.3; cursor: default; }
 .member-badge.ko { color: #c8443a; border-color: #5a2420; }
 .cast-target-empty { padding: 8px 10px; color: var(--ink-dim, #9a8f7a); font-size: 13px; }
 

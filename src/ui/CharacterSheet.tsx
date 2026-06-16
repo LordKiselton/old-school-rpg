@@ -8,8 +8,13 @@ import {
   XP_FOR_LEVEL,
 } from '../party/character';
 import { getCritChance, HIT_BASE } from '../combat/engine';
+import { DTYPE_LABEL } from '../combat/damage';
+import { formatDice } from '../combat/dice';
+import { STAT_HARD_CAP } from '../party/character';
+import { SKILLS } from '../data/character-skills';
 import { Portrait } from '../party/portraits';
 import { OverlayTabs } from './OverlayTabs';
+import { HeroStrip } from './HeroStrip';
 
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
 
@@ -59,15 +64,11 @@ const DERIVED_HINT: Record<string, Hint> = {
   },
   defense: {
     title: 'Защита',
-    body: 'Умение принять и отвести удар бронёй и щитом. Снижает урон, который наносят по герою.',
+    body: 'Единая телесная стойкость: крепость сложения (Выносливость), выучка класса и надетая броня. Вычитается из каждого физического удара по герою.',
   },
   spellPower: {
     title: 'Сила заклинаний',
-    body: 'Дар, усиленный посохами, жезлами и святынями. Добавляется к мощи каждого сотворённого заклинания.',
-  },
-  physResist: {
-    title: 'Физическое сопротивление',
-    body: 'Природная закалка тела. Поглощает часть телесного урона ещё до того, как тот встретит броню.',
+    body: 'Дар, усиленный посохами, жезлами и святынями. Плоской добавкой усиливает урон и лечение каждого заклинания.',
   },
   dualWield: {
     title: 'Парные атаки',
@@ -94,8 +95,8 @@ const DERIVED_HINT: Record<string, Hint> = {
 export function CharacterSheet() {
   const party = useGame((s) => s.party);
   const activeHeroIdx = useGame((s) => s.activeHeroIdx);
-  const setActiveHeroIdx = useGame((s) => s.setActiveHeroIdx);
   const setOverlay = useGame((s) => s.setOverlay);
+  const spendPoint = useGame((s) => s.spendCharacteristicPoint);
 
   const [hint, setHint] = useState<Hint | null>(null);
   const [mouse, setMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -132,21 +133,7 @@ export function CharacterSheet() {
       >
         <OverlayTabs active="character" />
 
-        {/* Hero strip — text-only (no portraits, smaller footprint) */}
-        <div className="hero-strip slim">
-          {party.map((c, i) => (
-            <button
-              key={c.id}
-              className={`hero-tab status-${c.status}${i === activeHeroIdx ? ' on' : ''}`}
-              onClick={() => setActiveHeroIdx(i)}
-            >
-              <span className="hero-tab-name">{c.name}</span>
-              <span className="hero-tab-class">
-                {CLASSES[c.classId].name} · ур.{c.level} · {c.hp}/{c.hpMax} HP
-              </span>
-            </button>
-          ))}
-        </div>
+        <HeroStrip />
 
         <div className="sheet-body">
           {/* Left column: portrait + identity + xp */}
@@ -178,9 +165,12 @@ export function CharacterSheet() {
             </div>
           </div>
 
-          {/* Middle: attributes */}
+          {/* Middle: characteristics */}
           <div className="sheet-attrs-col">
-            <div className="overlay-section-title">Атрибуты</div>
+            <div className="overlay-section-title">Характеристики</div>
+            {hero.pendingPoints > 0 && (
+              <div className="sheet-points">Свободные очки: <b>{hero.pendingPoints}</b></div>
+            )}
             <ul className="sheet-attrs">
               {ATTR_LIST.map((a) => (
                 <li key={a} className="hint-row" {...hov(ATTR_HINT[a])}>
@@ -189,6 +179,23 @@ export function CharacterSheet() {
                     {a === cls.primaryAttr && <span className="primary-tag"> ★</span>}
                   </span>
                   <span className="attr-val">{hero.attributes[a]}</span>
+                  {hero.pendingPoints > 0 && hero.attributes[a] < STAT_HARD_CAP && (
+                    <button className="pb-btn" onClick={() => spendPoint(hero.id, a)} title="Вложить очко">+</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            <div className="overlay-section-title" style={{ marginTop: 10 }}>Навыки</div>
+            <ul className="sheet-skills">
+              {hero.skills.length === 0 && <li className="sheet-skills-none">нет</li>}
+              {hero.skills.map((sid) => (
+                <li
+                  key={sid}
+                  className="hint-row skill-row"
+                  {...hov({ title: SKILLS[sid].name, body: SKILLS[sid].description })}
+                >
+                  {SKILLS[sid].name}
                 </li>
               ))}
             </ul>
@@ -202,15 +209,15 @@ export function CharacterSheet() {
                 <span>HP</span>
                 <span className="val">{hero.hp} / {hero.hpMax}</span>
               </li>
-              {hero.manaMax > 0 && (
-                <li className="hint-row" {...hov(DERIVED_HINT.mana)}>
-                  <span>Мана</span>
-                  <span className="val">{hero.mana} / {hero.manaMax}</span>
-                </li>
-              )}
+              <li className="hint-row" {...hov(DERIVED_HINT.mana)}>
+                <span>Мана</span>
+                <span className={hero.manaMax > 0 ? 'val' : 'val muted'}>
+                  {hero.manaMax > 0 ? `${hero.mana} / ${hero.manaMax}` : '—'}
+                </span>
+              </li>
               <li className="hint-row" {...hov(DERIVED_HINT.attack)}>
-                <span>Атака</span>
-                <span className="val">{stats.attack}</span>
+                <span>Урон</span>
+                <span className="val">{formatDice(stats.meleeDamage)}</span>
               </li>
               <li className="hint-row" {...hov(DERIVED_HINT.defense)}>
                 <span>Защита</span>
@@ -222,10 +229,6 @@ export function CharacterSheet() {
                   <span className="val">+{stats.spellPower}</span>
                 </li>
               )}
-              <li className="hint-row" {...hov(DERIVED_HINT.physResist)}>
-                <span>Физ. сопротивление</span>
-                <span className="val">{stats.physResist}</span>
-              </li>
               <li className="hint-row" {...hov(DERIVED_HINT.crit)}>
                 <span>Шанс крита</span>
                 <span className="val">{critPct}%</span>
@@ -251,6 +254,24 @@ export function CharacterSheet() {
                 </span>
               </li>
             </ul>
+
+            <div className="sheet-resists">
+              <div className="sheet-resists-title">Сопротивления</div>
+              {(() => {
+                const rs = Object.entries(stats.resists).filter(([, v]) => v) as [import('../combat/damage').DamageType, number][];
+                if (rs.length === 0) return <div className="sheet-resists-none">нет особых</div>;
+                return (
+                  <ul className="sheet-resists-list">
+                    {rs.map(([k, v]) => (
+                      <li key={k}>
+                        <span>{DTYPE_LABEL[k]}</span>
+                        <span className={v >= 0 ? 'up' : 'down'}>{v > 0 ? '+' : ''}{v}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+            </div>
           </div>
         </div>
 

@@ -72,7 +72,7 @@ function mainDungeon() {
   // North chest room (early loot: common + locked-fine) with a guard.
   rect(g, 9, 1, 18, 3);
   vcorr(g, 12, 3, 5);
-  put(g, 11, 2, 'C'); put(g, 16, 2, 'L'); put(g, 14, 2, 'K');
+  put(g, 11, 2, 'C'); put(g, 16, 2, 'L'); put(g, 13, 2, 'K'); put(g, 14, 2, 'K');
   // South chest room (deeper: trapped-fine) with guards.
   rect(g, 8, 12, 15, 14);
   vcorr(g, 12, 10, 12);
