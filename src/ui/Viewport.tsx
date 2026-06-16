@@ -5,6 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import { NPCS } from '../data/npcs';
 import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
+import { enemyVisualPos } from '../engine/projection';
 import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
 import { BIOMES, MAP_BIOMES } from '../world/maps';
 import { campfireLight, torchLight, type LightSource } from '../engine/lighting';
@@ -138,19 +139,12 @@ export function Viewport() {
               alpha = Math.max(0, Math.min(1, elapsed / PROMOTE_FADE_MS));
             }
           }
-          // Slide the billboard between tiles (no walk frames needed —
-          // discrete grid step + position lerp). Used both for overworld
-          // pursuit and for sliding into the combat formation on engage.
-          let rx = e.x;
-          let ry = e.y;
-          if (e.move) {
-            const t = Math.min(1, (now - e.move.t0) / e.move.duration);
-            rx = e.move.fromX + (e.x - e.move.fromX) * t;
-            ry = e.move.fromY + (e.y - e.move.fromY) * t;
-          }
+          // Visual position = tile-slide tween + attack lunge (shared with the
+          // HP bar & floating numbers so they all move together).
+          const vp = enemyVisualPos(e, now);
           sprites.push({
-            x: rx,
-            y: ry,
+            x: vp.x,
+            y: vp.y,
             image: getImage(url),
             feetFrac: getMeta(url).feetFrac,
             alpha,

@@ -7,7 +7,7 @@
  */
 import { useGame } from '../engine/state';
 import { useSettings } from '../engine/settings';
-import { projectToView } from '../engine/projection';
+import { projectToView, enemyVisualPos } from '../engine/projection';
 import { viewportRect } from '../data/spell-vfx';
 import { type Floater, floaterColor, FLOATER_SEQ_GAP } from '../combat/floaters';
 
@@ -24,7 +24,8 @@ function enemyAnchor(enemyId: string): { x: number; y: number } | null {
   const s = useGame.getState();
   const e = s.enemies.find((x) => x.id === enemyId);
   if (!e) return null;
-  const proj = projectToView(e.x, e.y, s.visual.x, s.visual.y, s.visual.angle);
+  const vp = enemyVisualPos(e, performance.now());
+  const proj = projectToView(vp.x, vp.y, s.visual.x, s.visual.y, s.visual.angle);
   if (!proj) return null;
   const v = viewportRect();
   // Just above where the over-head HP bar sits, so numbers fly off the bar.

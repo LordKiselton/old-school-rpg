@@ -82,10 +82,6 @@ const DERIVED_HINT: Record<string, Hint> = {
     title: 'Уклонение',
     body: 'Шанс увернуться от удара обычного врага. Растёт от Ловкости — задний ряд и проворные бойцы избегают части атак.',
   },
-  row: {
-    title: 'Боевой ряд',
-    body: 'Передний ряд принимает удары ближнего боя на себя. Задний прикрыт союзниками, но достать врага оттуда можно лишь стрелами и магией.',
-  },
 };
 
 export function CharacterSheet() {
@@ -236,12 +232,6 @@ export function CharacterSheet() {
               <li className="hint-row" {...hov(DERIVED_HINT.init)}>
                 <span>Инициатива</span>
                 <span className="val">+{effDex}</span>
-              </li>
-              <li className="hint-row" {...hov(DERIVED_HINT.row)}>
-                <span>Боевой ряд</span>
-                <span className={`val row-tag row-${hero.row}`}>
-                  {hero.row === 'front' ? '▣ Передний' : '▢ Задний'}
-                </span>
               </li>
             </ul>
 

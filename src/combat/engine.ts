@@ -164,17 +164,14 @@ export function isAlive(c: Character | Enemy): boolean {
   return c.hp > 0;
 }
 
-/** Default melee enemy targeting: prefer ALIVE FRONT-row heroes, fall back
- *  to back-row only if no front-row hero is conscious. Within the chosen
- *  row, target the lowest-HP hero (random tie-breaker).
- *  This is the front/back row protection mechanic — squishy back-row casters
- *  are shielded as long as a tank is up. */
+/** Default melee enemy targeting: any conscious hero is fair game (the
+ *  front/back row mechanic was removed — everyone can hit everyone). The more
+ *  hurt a hero is the likelier it's targeted, so attacks spread around while
+ *  still pressuring the wounded. */
 export function pickEnemyTarget(party: Character[]): Character | null {
-  const alive = party.filter((c) => c.status === 'ok');
-  if (alive.length === 0) return null;
-  const front = alive.filter((c) => c.row === 'front');
-  const pool = front.length > 0 ? front : alive; // fallback: back-row exposed
-  // Weighted random: every front hero is a candidate, but the more hurt a hero
+  const pool = party.filter((c) => c.status === 'ok');
+  if (pool.length === 0) return null;
+  // Weighted random: every hero is a candidate, but the more hurt a hero
   // is the likelier it's targeted. Spreads attacks around (no deterministic
   // dog-piling on one low-HP hero) while still pressuring the wounded.
   const weights = pool.map((c) => 1 + (1 - c.hp / c.hpMax) * 2);

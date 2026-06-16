@@ -1,3 +1,5 @@
+import type { Enemy } from '../world/enemy';
+
 const FOV = (75 * Math.PI) / 180;
 /** Reference aspect (320:200). At this aspect the FOV is exactly 75°; on wider
  *  screens the horizontal FOV widens proportionally (true widescreen, no
@@ -24,4 +26,26 @@ export function projectToView(
   const tY = invDet * (-planeY * sprX + planeX * sprY);
   if (tY <= 0.05) return null;
   return { fracX: (1 + tX / tY) / 2, sizeFrac: 1 / tY };
+}
+
+/** The enemy's CURRENT visual world position — single source of truth for the
+ *  sprite, HP bar and floating numbers so they always move together. Applies
+ *  the tile-slide tween (`move`) and the attack lunge (`lunge`, a forward
+ *  surge that pulses 0→peak→0). */
+export function enemyVisualPos(e: Enemy, now: number): { x: number; y: number } {
+  let x = e.x, y = e.y;
+  if (e.move) {
+    const t = Math.min(1, (now - e.move.t0) / e.move.duration);
+    x = e.move.fromX + (e.x - e.move.fromX) * t;
+    y = e.move.fromY + (e.y - e.move.fromY) * t;
+  }
+  if (e.lunge) {
+    const t = (now - e.lunge.t0) / e.lunge.dur;
+    if (t >= 0 && t <= 1) {
+      const pulse = Math.sin(Math.PI * t); // 0 → 1 (at t=0.5) → 0
+      x += e.lunge.dvx * pulse;
+      y += e.lunge.dvy * pulse;
+    }
+  }
+  return { x, y };
 }

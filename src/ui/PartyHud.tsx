@@ -172,12 +172,7 @@ export function PartyHud() {
               )}
             </div>
             <div className="member-meta">
-              <span className="member-name">
-                <span className={`row-tag row-${c.row}`} title={c.row === 'front' ? 'Передний ряд' : 'Задний ряд'}>
-                  {c.row === 'front' ? '▣' : '▢'}
-                </span>
-                {c.name}
-              </span>
+              <span className="member-name">{c.name}</span>
               <span className="member-class">
                 {CLASSES[c.classId].name} · ур.{c.level}
               </span>

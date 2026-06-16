@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
@@ -6,7 +6,7 @@ import { loadSave } from '../engine/save';
 import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
-import { projectToView } from '../engine/projection';
+import { projectToView, enemyVisualPos } from '../engine/projection';
 import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 
@@ -20,6 +20,20 @@ type CastFlow =
   | { phase: 'item-target'; itemId: ItemId }
   | { phase: 'guard-target' };
 
+/** Per-frame timestamp while `active` — lets the DOM enemy overlays (HP bars)
+ *  re-project each frame so they follow the sprite's slide & attack lunge. */
+function useRafNow(active: boolean): number {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!active) return;
+    let raf = 0;
+    const tick = () => { setNow(performance.now()); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
+  return now;
+}
+
 export function CombatHud() {
   const combat = useGame((s) => s.combat);
   const party = useGame((s) => s.party);
@@ -32,6 +46,7 @@ export function CombatHud() {
   const returnToMenu = useGame((s) => s.returnToMenu);
   const setHoveredEnemy = useGame((s) => s.setHoveredEnemy);
   const visual = useGame((s) => s.visual);
+  const animNow = useRafNow(useGame((s) => s.combat != null));
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
@@ -113,7 +128,8 @@ export function CombatHud() {
           if (!sl.enemyId) return null;
           const e = enemies.find((en) => en.id === sl.enemyId && en.hp > 0);
           if (!e) return null;
-          const proj = projectToView(e.x, e.y, visual.x, visual.y, visual.angle);
+          const vp = enemyVisualPos(e, animNow);
+          const proj = projectToView(vp.x, vp.y, visual.x, visual.y, visual.angle);
           if (!proj) return null;
           const hpPct = Math.max(0, (e.hp / e.hpMax) * 100);
           const isTarget = enemiesClickable && e.id === targetId;

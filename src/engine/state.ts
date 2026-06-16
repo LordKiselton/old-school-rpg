@@ -809,6 +809,94 @@ export const useGame = create<GameState>((set, get) => {
     return null;
   }
 
+  /** Once per round: aggroed (or now-spotting) enemies OUTSIDE the fight take a
+   *  BFS step toward the party; if one ends up within the pull radius, with LOS
+   *  and a free staging tile (fight under the 6-cap), it JOINS — slides onto the
+   *  staging tile and is appended to the fight's queue + turn order (acting once
+   *  promoted into a freed front slot, i.e. next round at the earliest). Mirrors
+   *  the necromancer-summon join recipe. Wall-aware via staging-tile freeness. */
+  function reinforceStep(now: number) {
+    const s = get();
+    if (!s.combat || s.combat.ended || !s.map || !s.party) return;
+    const map = s.map;
+    const px = s.logical.x, py = s.logical.y;
+    const REINFORCE_PULL_SQ = 16; // ~4 tiles
+    const ENEMY_CAP = 6;
+
+    const fightIds = new Set<string>([
+      ...(s.combat.frontSlots.map((sl) => sl.enemyId).filter(Boolean) as string[]),
+      ...s.combat.waitingIds,
+    ]);
+    let fightCount = fightIds.size;
+    if (fightCount >= ENEMY_CAP) return;
+
+    const occupied = new Set<number>();
+    for (const e of s.enemies) if (e.hp > 0) occupied.add(e.y * map.width + e.x);
+    const occKey = new Set(s.enemies.filter((e) => e.hp > 0).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
+    const stagingFree = computeStagingTiles(map, px, py, s.logical.facing)
+      .filter((t) => !occKey.has(`${t.x},${t.y}`));
+
+    const moves = new Map<string, { x: number; y: number; fromX: number; fromY: number }>();
+    const aggroed = new Set<string>();
+    const joinIds: string[] = [];
+
+    for (const e of s.enemies) {
+      if (e.hp <= 0 || fightIds.has(e.id)) continue;
+      const def = ENEMIES[e.type];
+      const d2 = (px - e.x) ** 2 + (py - e.y) ** 2;
+      const sees = d2 <= def.vision * def.vision && hasLineOfSight(map, e.x, e.y, px, py);
+      if (!e.aggro && !sees) continue;          // not alerted → ignore
+      if (!e.aggro && sees) aggroed.add(e.id);
+
+      // March one tile toward the party.
+      occupied.delete(e.y * map.width + e.x);
+      const step = bfsStepToward(map, e.x, e.y, px, py, occupied);
+      const nx = step ? step.x : e.x;
+      const ny = step ? step.y : e.y;
+      occupied.add(ny * map.width + nx);
+
+      const nd2 = (px - nx) ** 2 + (py - ny) ** 2;
+      if (fightCount < ENEMY_CAP && nd2 <= REINFORCE_PULL_SQ
+          && stagingFree.length > 0 && hasLineOfSight(map, nx, ny, px, py)) {
+        // Join: slide straight onto a free staging tile.
+        occupied.delete(ny * map.width + nx);
+        const tile = stagingFree.shift()!;
+        occupied.add(tile.y * map.width + tile.x);
+        moves.set(e.id, { x: tile.x, y: tile.y, fromX: e.x, fromY: e.y });
+        joinIds.push(e.id);
+        fightCount++;
+      } else if (step) {
+        moves.set(e.id, { x: nx, y: ny, fromX: e.x, fromY: e.y });
+      }
+    }
+
+    if (moves.size === 0 && joinIds.length === 0 && aggroed.size === 0) return;
+
+    set((st) => {
+      if (!st.combat) return st;
+      const enemies = st.enemies.map((e) => {
+        let ne = e;
+        if (aggroed.has(e.id) && !e.aggro) ne = { ...ne, aggro: true, aggroAt: now };
+        const m = moves.get(e.id);
+        if (m) ne = { ...ne, x: m.x, y: m.y, move: { fromX: m.fromX, fromY: m.fromY, t0: now, duration: 320 } };
+        return ne;
+      });
+      const combat = joinIds.length > 0
+        ? {
+            ...st.combat,
+            enemyIds: [...st.combat.enemyIds, ...joinIds.filter((id) => !st.combat!.enemyIds.includes(id))],
+            waitingIds: [...st.combat.waitingIds, ...joinIds],
+            turnOrder: [...st.combat.turnOrder, ...joinIds.map((id) => ({ kind: 'enemy' as const, id }))],
+          }
+        : st.combat;
+      return { enemies, combat };
+    });
+
+    if (joinIds.length > 0) {
+      appendLog({ kind: 'info', text: joinIds.length === 1 ? 'Враг присоединяется к бою!' : `Подкрепление: +${joinIds.length} врага!` });
+    }
+  }
+
   function advanceTurn() {
     const s = get();
     if (!s.combat) return;
@@ -838,6 +926,10 @@ export const useGame = create<GameState>((set, get) => {
       defending: clearDefendingForActor(get().defending, get().combat!.turnOrder[nextIdx]),
       guarding: clearGuardingForActor(get().guarding, get().combat!.turnOrder[nextIdx]),
     });
+
+    // At the start of each new round, aggroed enemies outside the fight march in
+    // and may JOIN as reinforcements (see reinforceStep).
+    if (nextRound > s.combat.round) reinforceStep(performance.now());
 
     const ended = checkEndConditions();
     if (ended) {
@@ -910,11 +1002,15 @@ export const useGame = create<GameState>((set, get) => {
     }
     const e = s.enemies.find((x) => x.id === ref.id);
     if (!e || e.hp <= 0) return false;
-    // Waiting enemies (not in any active slot) skip their turn until promoted —
-    // EXCEPT back-rank casters, who act (cast/summon) from behind the line.
     const slots = s.combat?.frontSlots;
     if (!slots) return true;
-    return slots.some((slot) => slot.enemyId === ref.id) || !!ENEMIES[e.type].backRank;
+    if (slots.some((slot) => slot.enemyId === ref.id)) return true;
+    // A waiting enemy gets a turn ONLY when a front slot is free — it spends
+    // that turn stepping into the slot (then attacks). If the line is full it
+    // stays in the queue (skipped), so the player never takes hits from an
+    // enemy that can't reach a slot.
+    const waiting = s.combat?.waitingIds.includes(ref.id);
+    return !!waiting && slots.some((slot) => !slot.enemyId);
   }
 
   function clearDefendingForActor(
@@ -949,14 +1045,31 @@ export const useGame = create<GameState>((set, get) => {
       advanceTurn();
       return;
     }
-    // Only front-slot (visible, targetable) enemies act. Reinforcements wait
-    // in the queue and attack only once they step into a slot — the player
-    // never takes hits from an enemy they can't see/target.
+    // A waiting enemy uses its OWN turn to step into a free front slot, then
+    // attacks from it the same turn (move → strike). If the line is full it
+    // keeps waiting (skips). `stepDelay` pushes the strike past the slide so the
+    // lunge fires from the slot, not mid-stride.
     const slotted = s.combat.frontSlots.some((sl) => sl.enemyId === enemy.id);
-    // Back-rank casters act from staging; everyone else waits for a slot.
-    if (!slotted && !ENEMIES[enemy.type].backRank) {
-      advanceTurn();
-      return;
+    let stepDelay = 0;
+    let originX = enemy.x, originY = enemy.y;
+    if (!slotted) {
+      const freeIdx = s.combat.frontSlots.findIndex((sl) => !sl.enemyId);
+      if (freeIdx < 0) { advanceTurn(); return; } // no room — keep waiting
+      const slot = s.combat.frontSlots[freeIdx];
+      const STEP_IN_MS = 300;
+      set((st) => st.combat ? {
+        enemies: st.enemies.map((e) => e.id === enemy.id
+          ? { ...e, x: slot.x, y: slot.y, move: { fromX: e.x, fromY: e.y, t0: now, duration: STEP_IN_MS } }
+          : e),
+        combat: {
+          ...st.combat,
+          frontSlots: st.combat.frontSlots.map((sl, i) => i === freeIdx ? { ...sl, enemyId: enemy.id } : sl),
+          waitingIds: st.combat.waitingIds.filter((id) => id !== enemy.id),
+        },
+      } : st);
+      stepDelay = STEP_IN_MS;
+      originX = slot.x; originY = slot.y;
+      appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} выходит в передний ряд.` });
     }
     // Poison ticks at the start of the enemy's turn (DoT from venom spells).
     if (enemy.poison && enemy.poison.turns > 0) {
@@ -1002,17 +1115,29 @@ export const useGame = create<GameState>((set, get) => {
       if (guardOk(a.requires) && Math.random() < a.chance) { attackKind = a.kind; break; }
     }
     setEnemyState(enemy.id, 'attack');
+    // Attack lunge — surge toward the party on a melee strike (not on ranged
+    // specials like summon/steal), peaking at impact then pulling back.
+    if (attackKind === 'normal' || attackKind === 'stun' || attackKind === 'swing') {
+      const ddx = s.logical.x - originX, ddy = s.logical.y - originY;
+      const dist = Math.hypot(ddx, ddy) || 1;
+      const LUNGE = 0.5;
+      // Lunge starts after the (optional) step-in slide so it fires from the slot.
+      const lunge = { t0: now + stepDelay, dur: ACTION_END_MS, dvx: (ddx / dist) * LUNGE, dvy: (ddy / dist) * LUNGE };
+      set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? { ...e, lunge } : e)) });
+    }
     const pending: PendingAction = {
       actor: { kind: 'enemy', id: enemy.id },
       target: attackKind === 'swing' || attackKind === 'summon' || attackKind === 'steal' ? null : { kind: 'hero', id: target.id },
       action: 'attack',
       attackKind,
       startedAt: now,
-      applyAt: now + ACTION_APPLY_MS,
-      endAt: now + ACTION_END_MS,
+      applyAt: now + stepDelay + ACTION_APPLY_MS,
+      endAt: now + stepDelay + ACTION_END_MS,
       resolved: false,
     };
-    set({ combat: { ...s.combat, pending, awaitingHero: false } });
+    // Use get().combat (not the stale snapshot) so a same-turn slot claim above
+    // isn't clobbered.
+    set({ combat: { ...get().combat!, pending, awaitingHero: false } });
   }
 
   /** Heal a hero by N HP (capped at hpMax). Healing does NOT revive — a downed
@@ -1502,7 +1627,21 @@ export const useGame = create<GameState>((set, get) => {
     if (free(px + fdx, py + fdy)) {
       return [{ x: px + 1.25 * fdx, y: py + 1.25 * fdy, lateral: 0 }];
     }
-    return [];
+    // Cornered: nothing straight ahead. Take ANY free neighbour, preferring the
+    // one most in the facing direction — the fight must always have ≥1 slot.
+    const neigh: { x: number; y: number; dot: number }[] = [];
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if ((ox === 0 && oy === 0) || !free(px + ox, py + oy)) continue;
+      neigh.push({ x: px + ox, y: py + oy, dot: ox * fdx + oy * fdy });
+    }
+    if (neigh.length > 0) {
+      neigh.sort((a, b) => b.dot - a.dot);
+      const n = neigh[0];
+      return [{ x: px + (n.x - px) * 1.25, y: py + (n.y - py) * 1.25, lateral: 0 }];
+    }
+    // Fully walled in (shouldn't happen if an enemy reached us) — degenerate
+    // slot on the engagement tile so combat still functions.
+    return [{ x: px + 1.25 * fdx, y: py + 1.25 * fdy, lateral: 0 }];
   }
 
   /** Staging tiles BEHIND the front V — deeper ranks where reinforcements
@@ -1556,13 +1695,10 @@ export const useGame = create<GameState>((set, get) => {
     py: number,
     facing: Facing,
   ): { slots: CombatSlot[]; waiting: string[] } {
-    // Back-rank casters (necromancers) hang back: fill the front line from the
-    // non-back enemies first; only pull a caster forward if the line can't be
-    // filled otherwise. Back-rankers always trail the waiting queue.
-    const front = allEnemies.filter((e) => !ENEMIES[e.type].backRank);
-    const back = allEnemies.filter((e) => ENEMIES[e.type].backRank);
-    const enemies = front.length >= candidates.length ? front : [...front, ...back];
-    const extraWaiting = front.length >= candidates.length ? back.map((e) => e.id) : [];
+    // No back rank any more — every enemy competes for the front line equally
+    // (the row/back-rank mechanic was removed; all combatants can hit all).
+    const enemies = allEnemies;
+    const extraWaiting: string[] = [];
     const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
     const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
     const prx = -fdy, pry = fdx; // right-perp: + = right of facing, - = left
@@ -1635,20 +1771,9 @@ export const useGame = create<GameState>((set, get) => {
       changed = true;
     }
 
-    // Phase 2: fill freed slots ONLY from the waiting queue (new arrivals step
-    // into the gap). Enemies already in a slot stay put — no shuffling a
-    // surviving flank enemy across to the centre, which looked like it ran
-    // sideways mid-fight.
-    for (let i = 0; i < nextSlots.length; i++) {
-      if (nextSlots[i].enemyId) continue;
-      if (nextWaiting.length === 0) continue;
-      const target = nextSlots[i];
-      const pickId = nextWaiting[0];
-      nextWaiting = nextWaiting.slice(1);
-      nextSlots[i] = { ...target, enemyId: pickId };
-      moved.set(pickId, { x: target.x, y: target.y });
-      changed = true;
-    }
+    // (Freed slots are now filled by waiting enemies on THEIR OWN turn — they
+    // march into the gap and strike the same turn, see startEnemyTurn. No
+    // tick-level auto-fill here any more.)
 
     // Phase 3: a LONE survivor standing on a flank steps in to the centre
     // (one enemy off to the side looks odd). Only when a single enemy remains
@@ -2554,9 +2679,17 @@ export const useGame = create<GameState>((set, get) => {
       const pfy = pf === 2 ? 1 : pf === 0 ? -1 : 0;
       const surprise = dx * pfx + dy * pfy < 0;
 
+      // Orient toward the GROUP's centroid, not the nearest enemy — so a front+
+      // side group orients to the whole cluster and the side-aware slot
+      // assignment pulls flank enemies into the flanks, instead of the party
+      // swinging onto one enemy and dragging the rest across.
+      const cx = inFight.reduce((a, e) => a + e.x, 0) / inFight.length;
+      const cy = inFight.reduce((a, e) => a + e.y, 0) / inFight.length;
+      const cdx = cx - logical.x;
+      const cdy = cy - logical.y;
       let facing: Facing = logical.facing;
-      if (Math.abs(dx) >= Math.abs(dy)) facing = (dx >= 0 ? 1 : 3) as Facing;
-      else facing = (dy > 0 ? 2 : 0) as Facing;
+      if (Math.abs(cdx) >= Math.abs(cdy)) facing = (cdx >= 0 ? 1 : 3) as Facing;
+      else facing = (cdy > 0 ? 2 : 0) as Facing;
 
       const targetAngle = angleForFacing(facing);
       let to = targetAngle;
@@ -2582,13 +2715,16 @@ export const useGame = create<GameState>((set, get) => {
         if (slot.enemyId) formation.set(slot.enemyId, { x: slot.x, y: slot.y });
       }
       const staging = computeStagingTiles(map, logical.x, logical.y, facing, blocked);
+      // Validated rally point when staging is wall-blocked / empty: fall back to
+      // a real front-slot tile (guard B guarantees ≥1), never a raw px+2 that
+      // could land inside a wall.
+      const rally = staging.length > 0
+        ? staging[staging.length - 1]
+        : (slots[0] ? { x: slots[0].x, y: slots[0].y } : { x: logical.x, y: logical.y });
       waiting.forEach((id, i) => {
-        // Park each waiter on a staging tile; if we ran out, stack on the last
-        // one (a clump behind the line — still slides forward on promotion).
-        const t = staging.length > 0
-          ? staging[Math.min(i, staging.length - 1)]
-          : { x: logical.x + 2 * (facing === 1 ? 1 : facing === 3 ? -1 : 0),
-              y: logical.y + 2 * (facing === 2 ? 1 : facing === 0 ? -1 : 0) };
+        // Park each waiter on a staging tile; if we ran out, clump on the rally
+        // point behind the line — still slides forward on promotion.
+        const t = staging.length > 0 ? staging[Math.min(i, staging.length - 1)] : rally;
         formation.set(id, t);
       });
       // Slide EVERY engaged enemy from where it stood into its formation tile

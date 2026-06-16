@@ -22,6 +22,11 @@ export interface Enemy {
   moveTick: number;
   /** Active slide tween between tiles (origin + start time), for rendering. */
   move: { fromX: number; fromY: number; t0: number; duration: number } | null;
+  /** Transient attack lunge: a world-space delta (toward the party) pulsed
+   *  0→peak→0 over `dur`, so the enemy surges forward on its strike and pulls
+   *  back. Sprite, HP bar and floating numbers all follow (shared via
+   *  enemyVisualPos). Null = not lunging. */
+  lunge?: { t0: number; dur: number; dvx: number; dvy: number } | null;
   /** Rounds the enemy is stunned for (skips that many turns). 0 = none.
    *  Combat-transient — mage frost/holy spells set it. */
   stunned: number;
