@@ -2,16 +2,26 @@ import m1Text from './maps/m1-test.txt?raw';
 import m2Text from './maps/m2-overworld.txt?raw';
 import mTestRoomText from './maps/m-test-room.txt?raw';
 import mDoorTestText from './maps/m-door-test.txt?raw';
+import mGolemText from './maps/m-golem.txt?raw';
+import mNecroText from './maps/m-necro.txt?raw';
 import { loadMap, type GameMap } from './map';
 import type { Facing } from '../engine/state';
 
-export type MapId = 'm1-dungeon' | 'm2-overworld' | 'test-room' | 'door-test';
+export type MapId =
+  | 'm1-dungeon'
+  | 'm2-overworld'
+  | 'test-room'
+  | 'door-test'
+  | 'm1-golem'
+  | 'm1-necro';
 
 const MAP_TEXTS: Record<MapId, string> = {
   'm1-dungeon': m1Text,
   'm2-overworld': m2Text,
   'test-room': mTestRoomText,
   'door-test': mDoorTestText,
+  'm1-golem': mGolemText,
+  'm1-necro': mNecroText,
 };
 
 /**
@@ -101,6 +111,8 @@ export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
   'm2-overworld': 'grass',
   'test-room': 'stone',
   'door-test': 'stone',
+  'm1-golem': 'stone',
+  'm1-necro': 'stone',
 };
 
 /**
@@ -116,20 +128,21 @@ export interface DoorTarget {
 }
 
 export const DOOR_LINKS: Record<string, DoorTarget> = {
-  // Dungeon door at (5,4) → overworld; party spawns south of the
-  // corresponding door, facing south away from it (just stepped out).
-  'm1-dungeon|5,4': { mapId: 'm2-overworld', exitX: 7, exitY: 6, exitFacing: 2 /* south */ },
-  // Overworld door at (7,5) → dungeon; party spawns west of the
-  // dungeon door, facing west into the room.
-  'm2-overworld|7,5': { mapId: 'm1-dungeon', exitX: 4, exitY: 4, exitFacing: 3 /* west */ },
+  // ── Main dungeon → sub-locations ──
+  // Normal door (junction east wall) → the golem hall.
+  'm1-dungeon|15,7': { mapId: 'm1-golem', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
+  // Golem hall return door → back beside the dungeon door.
+  'm1-golem|0,4': { mapId: 'm1-dungeon', exitX: 14, exitY: 7, exitFacing: 3 /* west */ },
+  // Quest door (south room east wall, needs the golem's fang-key) → necro lair.
+  'm1-dungeon|16,13': { mapId: 'm1-necro', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
+  // Necro lair return door → back beside the dungeon quest door.
+  'm1-necro|0,4': { mapId: 'm1-dungeon', exitX: 15, exitY: 13, exitFacing: 3 /* west */ },
 
-  // --- Sandbox door demo (Тестовая комната) ---
-  // Locked door (silver key / pick / bash) → small chamber beyond.
-  'test-room|4,7': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
-  // Quest door (fang-key only) → the same chamber, entered from the far side.
-  'test-room|24,12': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
-  // Chamber door → back to the sandbox hall.
-  'door-test|4,2': { mapId: 'test-room', exitX: 14, exitY: 10, exitFacing: 2 /* south */ },
+  // ── Test room (Тестовая комната) doors → shared chamber and back ──
+  'test-room|11,5': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
+  'test-room|9,7': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
+  'test-room|14,7': { mapId: 'door-test', exitX: 4, exitY: 4, exitFacing: 0 /* north */ },
+  'door-test|4,0': { mapId: 'test-room', exitX: 11, exitY: 6, exitFacing: 2 /* south */ },
 };
 
 export function buildMap(id: MapId): GameMap {

@@ -49,6 +49,9 @@ export interface Character {
   shield: number;
   /** Flat attack bonus for `turns` rounds (cleric blessing). Null = none. */
   atkBuff: { amount: number; turns: number } | null;
+  /** Active poison (necromancer venom): `power` damage at the start of the
+   *  hero's turn for `turns` more rounds. Null = not poisoned. */
+  poison: { turns: number; power: number } | null;
 }
 
 export interface EffectiveStats {
@@ -402,6 +405,7 @@ export function makeCharacter(draft: CharacterDraft): Character {
     stunned: 0,
     shield: 0,
     atkBuff: null,
+    poison: null,
   };
 }
 

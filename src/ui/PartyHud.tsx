@@ -20,11 +20,13 @@ function statusEffects(c: {
   stunned: number;
   shield: number;
   atkBuff: { amount: number; turns: number } | null;
+  poison: { turns: number; power: number } | null;
 }): { text: string; bad: boolean }[] {
   if (c.status === 'dead') return [{ text: 'Мёртв', bad: true }];
   if (c.status === 'unconscious') return [{ text: 'Без сознания', bad: true }];
   const fx: { text: string; bad: boolean }[] = [];
   if (c.stunned > 0) fx.push({ text: `Оглушён: ${c.stunned} ${pluralRounds(c.stunned)}`, bad: true });
+  if (c.poison && c.poison.turns > 0) fx.push({ text: `Яд: ${c.poison.power}/ход, ${c.poison.turns} ${pluralRounds(c.poison.turns)}`, bad: true });
   if (c.shield > 0) fx.push({ text: `Щит: ${c.shield}`, bad: false });
   if (c.atkBuff && c.atkBuff.turns > 0) {
     fx.push({ text: `Благословение: +${c.atkBuff.amount} атк (${c.atkBuff.turns} ${pluralRounds(c.atkBuff.turns)})`, bad: false });
@@ -140,6 +142,7 @@ export function PartyHud() {
                 {c.status === 'unconscious' && <span className="member-badge ko">✖</span>}
                 {c.status === 'dead' && <span className="member-badge ko">☠</span>}
                 {c.stunned > 0 && <span className="member-badge stun">⚡{c.stunned}</span>}
+                {c.poison && c.poison.turns > 0 && <span className="member-badge poison" title={`Яд: ${c.poison.power}/ход`}>☣{c.poison.turns}</span>}
                 {c.shield > 0 && <span className="member-badge shield" title={`Щит: ${c.shield}`}>⛨{c.shield}</span>}
                 {c.atkBuff && c.atkBuff.turns > 0 && <span className="member-badge buff" title={`+${c.atkBuff.amount} к атаке`}>⤊{c.atkBuff.amount}</span>}
                 {isDefending && <span className="member-badge defend">⛨</span>}
@@ -177,7 +180,6 @@ export function PartyHud() {
               </span>
               <span className="member-class">
                 {CLASSES[c.classId].name} · ур.{c.level}
-                {isDefending && <span className="def-tag"> · защ.</span>}
               </span>
             </div>
             {isPopupOpen && (

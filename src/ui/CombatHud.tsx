@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
 import { CombatStartBanner } from './CombatStartBanner';
+import { AbilityBanner } from './AbilityBanner';
 import { loadSave } from '../engine/save';
 import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
@@ -34,13 +35,12 @@ export function CombatHud() {
   const visual = useGame((s) => s.visual);
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
-  const map = useGame((s) => s.map);
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
 
   const hasSave = loadSave() != null;
   const onLoadSave = () => {
-    if (map && loadFromSave(map)) setScene('dungeon');
+    if (loadFromSave()) setScene('dungeon');
     else returnToMenu();
   };
 
@@ -105,6 +105,7 @@ export function CombatHud() {
     <>
       <VfxOverlay />
       <CombatStartBanner />
+      <AbilityBanner />
 
       {/* Enemy HP bars + click-to-target overlays. The layer is CSS-sized to
           match the letterboxed canvas; children are positioned by logical

@@ -51,7 +51,7 @@ export function StartMenu() {
   };
   const onCreate = () => useGame.getState().setScene('creation');
   const onLoad = () => {
-    const ok = useGame.getState().loadFromSave(buildMap('m1-dungeon'));
+    const ok = useGame.getState().loadFromSave();
     if (ok) useGame.getState().setScene('dungeon');
   };
   const onTestRoom = () => useGame.getState().initTestRoom(buildMap('test-room'));

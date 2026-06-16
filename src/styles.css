@@ -1637,7 +1637,7 @@ body {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .spells-header {
@@ -1685,28 +1685,55 @@ body {
   text-align: center;
 }
 
+/* Scrollable grid region with a styled scrollbar. */
+.spells-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #6a5320 #14130d;
+}
+.spells-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.spells-scroll::-webkit-scrollbar-track {
+  background: #14130d;
+  border: 1px solid #2a2618;
+}
+.spells-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(#7a5f24, #4a3a16);
+  border: 1px solid #2a2618;
+  border-radius: 2px;
+}
+.spells-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(#9a7a30, #6a5320);
+}
+
 .spells-grid {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
 }
 
+/* Fixed-size cards — minimal info, the rest lives in the hover tooltip. */
 .spell-card {
   background: #14130d;
   border: 1px solid #2a2618;
-  padding: 10px 12px;
+  height: 60px;
+  padding: 0 12px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.spell-card-head {
-  display: flex;
-  gap: 12px;
   align-items: center;
+  gap: 12px;
+  cursor: help;
+  transition: border-color 0.1s, background 0.1s;
+}
+.spell-card.hover {
+  border-color: #ffd76b;
+  background: #1c1a10;
 }
 
 .spell-card-meta {
@@ -1716,14 +1743,17 @@ body {
 
 .spell-card-name {
   color: #ffd76b;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: bold;
   letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spell-card-tags {
   color: #998a66;
-  font-size: 14px;
+  font-size: 13px;
   letter-spacing: 1px;
   text-transform: uppercase;
   margin-top: 3px;
@@ -1732,15 +1762,6 @@ body {
 .spell-card-cost {
   color: #5a8db5;
   font-weight: bold;
-}
-
-.spell-card-desc {
-  color: #aaa;
-  font-size: 15px;
-  font-style: italic;
-  line-height: 1.4;
-  padding-top: 6px;
-  border-top: 1px dotted #2a2618;
 }
 
 .skill-name {
@@ -3163,6 +3184,14 @@ body {
   color: #ff3b30;
 }
 
+/* Enemy special-ability shout — smaller and a touch higher than БОЙ!/ЗАСАДА! */
+.combat-banner.ability {
+  font-size: 50px;
+  top: 22%;
+  letter-spacing: 5px;
+  color: #ffce5a;
+}
+
 .combat-banner {
   position: fixed;
   left: 50%;
@@ -3327,6 +3356,7 @@ body {
 .member-badge.stun { color: #e8b04a; border-color: #6a5320; }
 .member-badge.defend { color: #6db0ff; border-color: #284a6a; }
 .member-badge.shield { color: #7fd0a0; border-color: #2a5a40; }
+.member-badge.poison { color: #8fe05a; border-color: #2e5a20; }
 .member-badge.buff { color: #c9a64a; border-color: #6a5320; }
 .member-badge.ko { color: #c8443a; border-color: #5a2420; }
 .cast-target-empty { padding: 8px 10px; color: var(--ink-dim, #9a8f7a); font-size: 13px; }

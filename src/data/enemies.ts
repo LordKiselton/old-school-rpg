@@ -1,6 +1,6 @@
 import type { ItemId } from './items';
 
-export type EnemyType = 'skeleton' | 'golem';
+export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin';
 export type EnemyState = 'idle' | 'hit' | 'attack';
 
 export interface LootEntry {
@@ -31,6 +31,9 @@ export interface EnemyDef {
   xpReward: number;
   lootTable?: LootEntry[];
   spritePaths: Record<EnemyState, string>;
+  /** A back-line caster: prefers to hang back, only taking a front slot when
+   *  there aren't enough other enemies to fill the line. */
+  backRank?: boolean;
 }
 
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
@@ -84,11 +87,62 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'archmage-staff', count: 1, chance: 0.08 },
       { itemId: 'scroll-disintegrate', count: 1, chance: 0.1 },
       { itemId: 'scroll-resurrection', count: 1, chance: 0.1 },
+      // Guaranteed: the fang-key that opens the necromancer's quest door.
+      { itemId: 'monster-door-key', count: 1, chance: 1 },
     ],
     spritePaths: {
       idle: '/sprites/golem-idle.png',
       hit: '/sprites/golem-hit.png',
       attack: '/sprites/golem-attack.png',
+    },
+  },
+  necromancer: {
+    type: 'necromancer',
+    name: 'Некромант',
+    hpMax: 52,
+    attack: 11,
+    defense: 3,
+    dex: 12,
+    accuracy: 5,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [18, 34],
+    xpReward: 48,
+    backRank: true,
+    lootTable: [
+      { itemId: 'potion-mana', count: 1, chance: 0.45 },
+      { itemId: 'potion-health', count: 1, chance: 0.3 },
+      { itemId: 'oak-wand', count: 1, chance: 0.12 },
+      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.18 },
+      { itemId: 'silver-key', count: 1, chance: 0.08 },
+    ],
+    spritePaths: {
+      idle: '/sprites/necromancer-idle.png',
+      hit: '/sprites/necromancer-hit.png',
+      attack: '/sprites/necromancer-attack.png',
+    },
+  },
+  goblin: {
+    type: 'goblin',
+    name: 'Гоблин',
+    hpMax: 18,
+    attack: 8,
+    defense: 1,
+    dex: 16,        // high DEX → wins initiative and dodges a lot
+    accuracy: 4,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [6, 16],
+    xpReward: 16,
+    lootTable: [
+      { itemId: 'silver-key', count: 1, chance: 0.1 },
+      { itemId: 'potion-health', count: 1, chance: 0.2 },
+      { itemId: 'kris-knife', count: 1, chance: 0.1 },
+    ],
+    spritePaths: {
+      idle: '/sprites/goblin-idle.png',
+      hit: '/sprites/goblin-hit.png',
+      attack: '/sprites/goblin-attack.png',
     },
   },
 };

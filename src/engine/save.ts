@@ -5,17 +5,25 @@ import type { Facing } from './state';
 import type { InventoryStack } from '../data/items';
 import type { QuestProgress } from '../data/quests';
 
-const STORAGE_KEY = 'vk-rpg:save:v1';
-const SCHEMA_VERSION = 1;
+const STORAGE_KEY = 'vk-rpg:save:v2';
+const SCHEMA_VERSION = 2;
+
+/** Per-map world snapshot as stored on disk (visited Set → array). */
+export interface SavedMap {
+  enemies: Enemy[];
+  props: Prop[];
+  visited: number[];
+}
 
 export interface SavedGame {
   version: number;
   savedAt: number;
   party: Character[];
   logical: { x: number; y: number; facing: Facing };
-  enemies: Enemy[];
-  props: Prop[];
-  visited: number[];
+  /** Which map the party rested on (the live room at save time). */
+  currentMapId: string;
+  /** Snapshots of every visited map (including the current one). */
+  maps: Record<string, SavedMap>;
   gold: number;
   inventory: InventoryStack[];
   quests?: Record<string, QuestProgress>;

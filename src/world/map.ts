@@ -41,6 +41,8 @@ export interface GameMap {
 const ENEMY_GLYPHS: Record<string, EnemyType> = {
   K: 'skeleton',
   G: 'golem',
+  N: 'necromancer',
+  g: 'goblin',
 };
 
 const PROP_GLYPHS: Record<string, PropType> = {

@@ -20,10 +20,9 @@ import { SPELLS, rollSpellEffect } from '../data/spells';
 import type { ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
 import {
-  fireMagicArrowVfx,
-  fireFireballVfx,
-  fireLightningVfx,
-  fireHealVfx,
+  playSpellVfx,
+  spellLight,
+  fireSummonVfx,
   enemySlotPos,
   enemyVfxPos,
   heroPortraitPos,
@@ -156,6 +155,13 @@ interface GameState {
   /** Which map is currently loaded — used by door logic to look up
    *  destination links. */
   currentMapId: MapId;
+  /** Per-map world snapshots (enemies / props / explored tiles) cached when the
+   *  party leaves a room, so killed enemies stay dead and opened chests stay
+   *  open on return. Session-only (not persisted to disk). */
+  mapStates: Record<string, { enemies: Enemy[]; props: Prop[]; visited: Set<number> }>;
+  /** Big on-screen announcement when an enemy uses a special ability. Keyed by
+   *  `id` so the banner component remounts and replays its animation. */
+  specialBanner: { id: number; text: string } | null;
 
   setScene: (scene: Scene) => void;
   setParty: (party: Character[]) => void;
@@ -166,7 +172,7 @@ interface GameState {
    *  speed for this action (1 = a full step, 0.5 = a quick turn-in-place). */
   enemyAggroStep: (tickWeight?: number) => void;
   initTestRoom: (map: GameMap) => void;
-  loadFromSave: (map: GameMap) => boolean;
+  loadFromSave: () => boolean;
   addItems: (stacks: InventoryStack[]) => void;
   setOverlay: (overlay: Overlay) => void;
   setActiveHeroIdx: (idx: number) => void;
@@ -224,6 +230,9 @@ interface GameState {
 
 /** Monotonic id for quest toasts so the ToastHost can tell new ones apart. */
 let questToastSeq = 0;
+
+/** Monotonic id for the enemy-special banner so it remounts/replays. */
+let specialBannerSeq = 0;
 
 /** Engagement radius² (squared euclid) shared with input.ts. ~5 tiles — pulls
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
@@ -356,21 +365,41 @@ export const useGame = create<GameState>((set, get) => {
     }
     // Map portal: keep party HP/mana/inventory/gold/equipment/spells/xp — only
     // the world (map, enemies, props, visited) gets swapped.
+    const cur = get();
+    // Snapshot the room we're leaving so its state survives the round-trip
+    // (killed enemies stay dead, opened/looted chests stay open).
+    const mapStates = {
+      ...cur.mapStates,
+      [currentMapId]: { enemies: cur.enemies, props: cur.props, visited: cur.visited },
+    };
+
     const newMap = buildMap(target.mapId);
-    const enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
-    const newProps = newMap.propSpawns.map((s) =>
-      makeProp(s.type, s.x, s.y, {
-        locked: s.locked,
-        trapped: s.trapped,
-        doorLocked: s.doorLocked,
-        questDoor: s.questDoor,
-        keyId: s.keyId,
-      }),
-    );
-    const visited = new Set<number>();
+    const cached = mapStates[target.mapId];
+    let enemies: Enemy[];
+    let newProps: Prop[];
+    let visited: Set<number>;
+    if (cached) {
+      // Returning to a visited room — restore its remembered state.
+      enemies = cached.enemies;
+      newProps = cached.props;
+      visited = new Set(cached.visited);
+    } else {
+      enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+      newProps = newMap.propSpawns.map((s) =>
+        makeProp(s.type, s.x, s.y, {
+          locked: s.locked,
+          trapped: s.trapped,
+          doorLocked: s.doorLocked,
+          questDoor: s.questDoor,
+          keyId: s.keyId,
+        }),
+      );
+      visited = new Set<number>();
+    }
     markVisited(visited, newMap, target.exitX, target.exitY);
     set({
       currentMapId: target.mapId,
+      mapStates,
       map: newMap,
       enemies,
       props: newProps,
@@ -401,6 +430,16 @@ export const useGame = create<GameState>((set, get) => {
 
   function inventoryCount(itemId: ItemId): number {
     return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
+  }
+
+  /** Permanently unlock a door prop once it's been opened (key spent / lock
+   *  picked / bashed) so a consumed key can't lock the party out on return. */
+  function unlockDoorProp(propId: string) {
+    set({
+      props: get().props.map((p) =>
+        p.id === propId ? { ...p, doorLocked: false, questDoor: false, doorJammed: false } : p,
+      ),
+    });
   }
 
   function setEnemyState(id: string, state: EnemyState) {
@@ -515,7 +554,10 @@ export const useGame = create<GameState>((set, get) => {
         };
       }),
     }));
-    if (killedEnemy) {
+    if (killedEnemy && (killedEnemy as Enemy).summoned) {
+      // Conjured minion — no gold/XP/loot (can't farm the necromancer).
+      appendLog({ kind: 'info', text: `${ENEMIES[(killedEnemy as Enemy).type].name} (призванный) рассыпается прахом.` });
+    } else if (killedEnemy) {
       const def = ENEMIES[(killedEnemy as Enemy).type];
       const [min, max] = def.goldDrop;
       const goldDrop = Math.floor(Math.random() * (max - min + 1)) + min;
@@ -549,6 +591,12 @@ export const useGame = create<GameState>((set, get) => {
       });
       if (itemDrops.length > 0) {
         get().addItems(itemDrops);
+      }
+      // A slain thief drops whatever it pilfered — returned to the party.
+      const stolen = (killedEnemy as Enemy).stolenItems;
+      if (stolen && stolen.length > 0) {
+        get().addItems(stolen.map((s) => ({ ...s })));
+        appendLog({ kind: 'info', text: `Украденное возвращается: ${stolen.map((s) => ITEMS[s.itemId].name).join(', ')}.` });
       }
       // XP: distribute reward among alive heroes; record promotions on the
       // combat haul so the victory modal can announce them.
@@ -657,18 +705,33 @@ export const useGame = create<GameState>((set, get) => {
     }
     if (ref.kind === 'hero') {
       const hero = s.party?.find((c) => c.id === ref.id);
-      if (hero && hero.stunned > 0) {
-        appendLog({ kind: 'info', text: `${hero.name} оглушён и пропускает ход.` });
-        set({ party: s.party!.map((c) => (c.id === hero.id ? { ...c, stunned: c.stunned - 1 } : c)) });
+      // Poison ticks at the start of the hero's turn (independent of stun).
+      if (hero && hero.poison && hero.poison.turns > 0) {
+        const dmg = hero.poison.power;
+        const remaining = hero.poison.turns - 1;
+        set({
+          party: get().party!.map((c) =>
+            c.id === hero.id ? { ...c, poison: remaining > 0 ? { turns: remaining, power: c.poison!.power } : null } : c,
+          ),
+        });
+        appendLog({ kind: 'damage', text: `${hero.name} страдает от яда: ${dmg}.` });
+        damageHero(hero.id, dmg, 'poison');
+        const after = get().party?.find((c) => c.id === hero.id);
+        if (!after || after.status !== 'ok') { advanceTurn(); return; }
+      }
+      const h2 = get().party?.find((c) => c.id === ref.id);
+      if (h2 && h2.stunned > 0) {
+        appendLog({ kind: 'info', text: `${h2.name} оглушён и пропускает ход.` });
+        set({ party: get().party!.map((c) => (c.id === h2.id ? { ...c, stunned: c.stunned - 1 } : c)) });
         advanceTurn();
         return;
       }
       // Tick down a timed attack buff (blessing) at the start of the hero's turn.
-      if (hero && hero.atkBuff && hero.atkBuff.turns > 0) {
-        const remaining = hero.atkBuff.turns - 1;
+      if (h2 && h2.atkBuff && h2.atkBuff.turns > 0) {
+        const remaining = h2.atkBuff.turns - 1;
         set({
-          party: s.party!.map((c) =>
-            c.id === hero.id
+          party: get().party!.map((c) =>
+            c.id === h2.id
               ? { ...c, atkBuff: remaining > 0 ? { amount: c.atkBuff!.amount, turns: remaining } : null }
               : c,
           ),
@@ -688,10 +751,11 @@ export const useGame = create<GameState>((set, get) => {
     }
     const e = s.enemies.find((x) => x.id === ref.id);
     if (!e || e.hp <= 0) return false;
-    // Waiting enemies (not in any active slot) skip their turn until promoted.
+    // Waiting enemies (not in any active slot) skip their turn until promoted —
+    // EXCEPT back-rank casters, who act (cast/summon) from behind the line.
     const slots = s.combat?.frontSlots;
     if (!slots) return true;
-    return slots.some((slot) => slot.enemyId === ref.id);
+    return slots.some((slot) => slot.enemyId === ref.id) || !!ENEMIES[e.type].backRank;
   }
 
   function clearDefendingForActor(
@@ -730,7 +794,8 @@ export const useGame = create<GameState>((set, get) => {
     // in the queue and attack only once they step into a slot — the player
     // never takes hits from an enemy they can't see/target.
     const slotted = s.combat.frontSlots.some((sl) => sl.enemyId === enemy.id);
-    if (!slotted) {
+    // Back-rank casters act from staging; everyone else waits for a slot.
+    if (!slotted && !ENEMIES[enemy.type].backRank) {
       advanceTurn();
       return;
     }
@@ -765,17 +830,23 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
     // The golem mixes in two special attacks: a sweeping blow that hits the
-    // whole party, and a stunning strike that may skip a hero's turn.
-    let attackKind: 'normal' | 'swing' | 'stun' = 'normal';
+    // whole party, and a stunning strike that may skip a hero's turn. The
+    // necromancer conjures skeletons when there's room, else strikes (poison).
+    let attackKind: 'normal' | 'swing' | 'stun' | 'summon' | 'steal' = 'normal';
     if (enemy.type === 'golem') {
       const r = Math.random();
       if (r < 0.35) attackKind = 'swing';
       else if (r < 0.5) attackKind = 'stun';
+    } else if (enemy.type === 'necromancer') {
+      if (necroSummonSlots().length > 0 && Math.random() < 0.5) attackKind = 'summon';
+    } else if (enemy.type === 'goblin') {
+      // Tries to pickpocket when there's something to steal.
+      if (get().inventory.some((st) => st.count > 0) && Math.random() < 0.4) attackKind = 'steal';
     }
     setEnemyState(enemy.id, 'attack');
     const pending: PendingAction = {
       actor: { kind: 'enemy', id: enemy.id },
-      target: attackKind === 'swing' ? null : { kind: 'hero', id: target.id },
+      target: attackKind === 'swing' || attackKind === 'summon' || attackKind === 'steal' ? null : { kind: 'hero', id: target.id },
       action: 'attack',
       attackKind,
       startedAt: now,
@@ -836,30 +907,8 @@ export const useGame = create<GameState>((set, get) => {
       ? { x: heroPortraitPos(casterId).x, y: window.innerHeight - 18 }
       : undefined;
 
-    const def = SPELLS[spellId];
-    switch (def?.vfx) {
-      case 'arrow':
-        for (const pos of enemyPositions) fireMagicArrowVfx(pos, origin);
-        break;
-      case 'fireball':
-        if (enemyPositions.length > 0) fireFireballVfx(enemyPositions, origin);
-        break;
-      case 'lightning':
-        for (const pos of enemyPositions) fireLightningVfx(pos);
-        break;
-      case 'heal':
-        for (const pos of heroPositions) fireHealVfx(pos);
-        break;
-    }
+    playSpellVfx(spellId, { enemyPositions, heroPositions, origin });
   }
-
-  /** World-flash colour for a spell's impact light, keyed by VFX family. */
-  const SPELL_FLASH: Record<string, { r: number; g: number; b: number; radius: number }> = {
-    arrow:     { r: 180, g: 80,  b: 255, radius: 4.0 },
-    fireball:  { r: 255, g: 110, b: 20,  radius: 6.5 },
-    lightning: { r: 140, g: 210, b: 255, radius: 5.0 },
-    heal:      { r: 150, g: 230, b: 130, radius: 4.5 },
-  };
 
   /** Apply a spell cast — damage (+ stun/poison riders), heal, AoE heal,
    *  shield, attack buff, revive. Mana was already deducted in performHeroSpell. */
@@ -887,7 +936,7 @@ export const useGame = create<GameState>((set, get) => {
         .map((r) => s.party!.find((c) => c.id === r.id))
         .filter((c): c is Character => !!c && (includeDowned || c.status === 'ok'));
     const heroIdx = (id: string) => s.party!.findIndex((c) => c.id === id);
-    const flash = SPELL_FLASH[def.vfx] ?? SPELL_FLASH.arrow;
+    const flash = spellLight(def.id);
 
     switch (def.effect) {
       case 'damage': {
@@ -962,9 +1011,68 @@ export const useGame = create<GameState>((set, get) => {
     const s = get();
     if (!s.party) return;
     const now = performance.now();
+    const nm = ENEMIES[enemy.type].name.toUpperCase();
+    // Big, noticeable announcement of what the enemy is pulling off.
+    const announce = (text: string) => set({ specialBanner: { id: ++specialBannerSeq, text } });
+
+    // Goblin pickpocket — steals a random un-equipped item from the bag.
+    if (p.attackKind === 'steal') {
+      announce(`${nm}: КРАЖА`);
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.5, t0: now });
+      const stealable = get().inventory.filter((st) => st.count > 0);
+      if (stealable.length === 0 || Math.random() >= 0.65) {
+        appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} шарит по карманам, но ничего не урвал.` });
+        return;
+      }
+      const pick = stealable[Math.floor(Math.random() * stealable.length)];
+      set({
+        inventory: get().inventory
+          .map((st) => (st.itemId === pick.itemId ? { ...st, count: st.count - 1 } : st))
+          .filter((st) => st.count > 0),
+        enemies: get().enemies.map((e) =>
+          e.id === enemy.id
+            ? { ...e, stolenItems: [...(e.stolenItems ?? []), { itemId: pick.itemId, count: 1 }] }
+            : e,
+        ),
+      });
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name} крадёт: ${ITEMS[pick.itemId].name}! (вернётся, если убить вора)` });
+      return;
+    }
+
+    if (p.attackKind === 'summon') {
+      const tiles = necroSummonSlots();
+      if (tiles.length === 0) {
+        appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} тщетно взывает к мёртвым.` });
+        return;
+      }
+      announce(`${nm}: ПРИЗЫВ`);
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ПРИЗЫВ — восстают скелеты!` });
+      // Skeletons claw up from the free tiles themselves (no slide-in).
+      const conjured = tiles.map((t) => makeEnemy('skeleton', t.x, t.y, true));
+      set((st) => {
+        if (!st.combat) return st;
+        return {
+          enemies: [...st.enemies, ...conjured],
+          combat: {
+            ...st.combat,
+            enemyIds: [...st.combat.enemyIds, ...conjured.map((e) => e.id)],
+            waitingIds: [...st.combat.waitingIds, ...conjured.map((e) => e.id)],
+            turnOrder: [...st.combat.turnOrder, ...conjured.map((e) => ({ kind: 'enemy' as const, id: e.id }))],
+          },
+        };
+      });
+      // Green necrotic burst + ground glow at each spawn tile.
+      for (const e of conjured) {
+        fireSummonVfx(enemyVfxScreenPos(e.id));
+        pushVfx({ kind: 'world-flash', id: vfxId(), x: e.x + 0.5, y: e.y + 0.5, r: 110, g: 215, b: 90, radius: 4.0, strength: 1.0, t0: now });
+      }
+      return;
+    }
+
     pushVfx({ kind: 'shake', id: vfxId(), magnitude: 1.1, t0: now });
 
     if (p.attackKind === 'swing') {
+      announce(`${nm}: РАЗМАХ`);
       appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: РАЗМАХ — удар по всей партии!` });
       for (const hero of s.party.filter((c) => c.status === 'ok')) {
         const o = rollAttack(enemy, hero, s.defending.has(hero.id), { damageMult: 0.5 });
@@ -976,6 +1084,7 @@ export const useGame = create<GameState>((set, get) => {
     // Stun blow — heavy single-target hit with a chance to stun.
     const target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
     if (!target) return;
+    announce(`${nm}: ОГЛУШАЮЩИЙ УДАР`);
     appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ОГЛУШАЮЩИЙ УДАР!` });
     const o = rollAttack(enemy, target, s.defending.has(target.id), { damageMult: 1.0 });
     if (o.miss) {
@@ -1024,7 +1133,7 @@ export const useGame = create<GameState>((set, get) => {
 
     // Enemy special attacks (golem swing / stun) — multi-target / status, so
     // they branch off the single-target path.
-    if (p.actor.kind === 'enemy' && (p.attackKind === 'swing' || p.attackKind === 'stun')) {
+    if (p.actor.kind === 'enemy' && (p.attackKind === 'swing' || p.attackKind === 'stun' || p.attackKind === 'summon' || p.attackKind === 'steal')) {
       resolveEnemySpecial(actor as Enemy, p);
       set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
       return;
@@ -1130,6 +1239,14 @@ export const useGame = create<GameState>((set, get) => {
         }
       } else if (targetIsHero) {
         damageHero(heroTargetId, outcome.damage, 'physical', outcome.crit);
+        // The necromancer's strike is venomous — poison the struck hero.
+        if (p.actor.kind === 'enemy' && (actor as Enemy).type === 'necromancer') {
+          const cur = get().party?.find((c) => c.id === heroTargetId);
+          if (cur && cur.status === 'ok') {
+            set({ party: get().party!.map((c) => (c.id === heroTargetId ? { ...c, poison: { turns: 3, power: 3 } } : c)) });
+            appendLog({ kind: 'info', text: `  ${cur.name} отравлен.` });
+          }
+        }
       }
 
       // Crit micro-pause: extend the pending action so the impact lingers
@@ -1189,7 +1306,9 @@ export const useGame = create<GameState>((set, get) => {
     px: number,
     py: number,
     facing: Facing,
+    blocked: Set<string> = new Set(),
   ): { x: number; y: number; lateral: number }[] {
+    const free = (x: number, y: number) => tileAt(map, x, y) !== 'wall' && !blocked.has(`${x},${y}`);
     const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
     const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
     // Perp: left = (fdy, -fdx), right = (-fdy, fdx)
@@ -1211,7 +1330,7 @@ export const useGame = create<GameState>((set, get) => {
       [2, 2.0, lx, ly, -1], // left flank
       [2, 2.0, rx, ry, 1],  // right flank
     ];
-    const open = defs.filter(([d, , ox, oy]) => tileAt(map, px + d * fdx + ox, py + d * fdy + oy) !== 'wall');
+    const open = defs.filter(([d, , ox, oy]) => free(px + d * fdx + ox, py + d * fdy + oy));
     const built = open.map(([, rd, ox, oy, lateral]) => ({
       x: px + rd * fdx + ox,
       y: py + rd * fdy + oy,
@@ -1220,7 +1339,7 @@ export const useGame = create<GameState>((set, get) => {
     if (built.length > 0) return built;
 
     // Fallback for tight corridor: just the engagement tile (pushed).
-    if (tileAt(map, px + fdx, py + fdy) !== 'wall') {
+    if (free(px + fdx, py + fdy)) {
       return [{ x: px + 1.25 * fdx, y: py + 1.25 * fdy, lateral: 0 }];
     }
     return [];
@@ -1235,6 +1354,7 @@ export const useGame = create<GameState>((set, get) => {
     px: number,
     py: number,
     facing: Facing,
+    blocked: Set<string> = new Set(),
   ): { x: number; y: number }[] {
     const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
     const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
@@ -1245,7 +1365,24 @@ export const useGame = create<GameState>((set, get) => {
         tiles.push({ x: px + d * fdx + ox, y: py + d * fdy + oy });
       }
     }
-    return tiles.filter((c) => tileAt(map, c.x, c.y) !== 'wall');
+    return tiles.filter((c) => tileAt(map, c.x, c.y) !== 'wall' && !blocked.has(`${c.x},${c.y}`));
+  }
+
+  /** Free staging tiles a necromancer could conjure skeletons onto this turn.
+   *  Empty when the fight is already at the enemy cap or there's no room. */
+  function necroSummonSlots(): { x: number; y: number }[] {
+    const s = get();
+    if (!s.combat || !s.map) return [];
+    const SUMMON_CAP = 6;
+    const live = s.enemies.filter((e) => e.hp > 0).length;
+    const room = SUMMON_CAP - live;
+    if (room <= 0) return [];
+    const staging = computeStagingTiles(s.map, s.logical.x, s.logical.y, s.logical.facing);
+    const occupied = new Set(
+      s.enemies.filter((e) => e.hp > 0).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`),
+    );
+    const free = staging.filter((t) => !occupied.has(`${t.x},${t.y}`));
+    return free.slice(0, Math.min(2, room));
   }
 
   /** Match enemies to front slots respecting which SIDE each enemy stands on
@@ -1254,11 +1391,18 @@ export const useGame = create<GameState>((set, get) => {
    *  so brute force is trivial); leftovers become the waiting queue. */
   function assignEnemiesToSlots(
     candidates: { x: number; y: number; lateral: number }[],
-    enemies: Enemy[],
+    allEnemies: Enemy[],
     px: number,
     py: number,
     facing: Facing,
   ): { slots: CombatSlot[]; waiting: string[] } {
+    // Back-rank casters (necromancers) hang back: fill the front line from the
+    // non-back enemies first; only pull a caster forward if the line can't be
+    // filled otherwise. Back-rankers always trail the waiting queue.
+    const front = allEnemies.filter((e) => !ENEMIES[e.type].backRank);
+    const back = allEnemies.filter((e) => ENEMIES[e.type].backRank);
+    const enemies = front.length >= candidates.length ? front : [...front, ...back];
+    const extraWaiting = front.length >= candidates.length ? back.map((e) => e.id) : [];
     const fdx = facing === 1 ? 1 : facing === 3 ? -1 : 0;
     const fdy = facing === 2 ? 1 : facing === 0 ? -1 : 0;
     const prx = -fdy, pry = fdx; // right-perp: + = right of facing, - = left
@@ -1307,7 +1451,7 @@ export const useGame = create<GameState>((set, get) => {
       enemyId: placement[si] >= 0 ? enemies[placement[si]].id : null,
     }));
     const used = new Set(placement.filter((ei) => ei >= 0));
-    const waiting = enemies.filter((_, i) => !used.has(i)).map((e) => e.id);
+    const waiting = [...enemies.filter((_, i) => !used.has(i)).map((e) => e.id), ...extraWaiting];
     return { slots, waiting };
   }
 
@@ -1493,6 +1637,8 @@ export const useGame = create<GameState>((set, get) => {
     chestPromptId: null,
     campfirePromptId: null,
     currentMapId: 'm1-dungeon',
+    mapStates: {},
+    specialBanner: null,
 
     setScene: (scene) => set({ scene }),
     setParty: (party) => set({ party }),
@@ -1623,6 +1769,7 @@ export const useGame = create<GameState>((set, get) => {
         }
         consumeOneItem(keyId);
         const name = ITEMS[keyId]?.name ?? 'ключ';
+        unlockDoorProp(prop.id);
         traverseDoor(prop);
         return { ok: true, text: `${name} подходит. Дверь отворяется.` };
       }
@@ -1635,6 +1782,7 @@ export const useGame = create<GameState>((set, get) => {
         return { ok: false, text: 'Нет серебряного ключа.' };
       }
       consumeOneItem('silver-key');
+      unlockDoorProp(prop.id);
       traverseDoor(prop);
       return { ok: true, text: 'Серебряный ключ поворачивается в замке.' };
     },
@@ -1650,6 +1798,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!rogue) return { ok: false, text: 'Нужен плут, чтобы вскрыть замок.' };
       const r = rollSkill(rogue.attributes.dex, DOOR_LOCK_DC);
       if (r.success) {
+        unlockDoorProp(prop.id);
         traverseDoor(prop);
         return { ok: true, text: r.crit ? 'Щелчок — и дверь открыта.' : 'Замок поддался.' };
       }
@@ -1668,6 +1817,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!bruiser) return { ok: false, text: 'Некому выламывать дверь.' };
       const r = rollSkill(bruiser.attributes.str, FORCE_DC);
       if (!r.success) return { ok: false, text: 'Дверь выдержала удар — попробуйте ещё.' };
+      unlockDoorProp(prop.id);
       traverseDoor(prop);
       return { ok: true, text: r.crit ? 'Дверь слетает с петель!' : 'Дверь выломана.' };
     },
@@ -1766,6 +1916,8 @@ export const useGame = create<GameState>((set, get) => {
       const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId }));
       clearSave();
       set({
+        currentMapId: 'm1-dungeon',
+        mapStates: {},
         map,
         enemies,
         props,
@@ -1955,6 +2107,8 @@ export const useGame = create<GameState>((set, get) => {
         { itemId: 'monster-door-key', count: 1 },
       ];
       set({
+        currentMapId: 'test-room',
+        mapStates: {},
         party: testParty,
         inventory: testInventory,
         seenItems: new Set(testInventory.map((s) => s.itemId)),
@@ -1962,13 +2116,9 @@ export const useGame = create<GameState>((set, get) => {
       });
     },
 
-    loadFromSave: (map) => {
+    loadFromSave: () => {
       const save = loadSave();
       if (!save) return false;
-      const restoredProps = map.propSpawns.map((s) => {
-        const fromSave = save.props.find((p) => p.x === s.x && p.y === s.y && p.type === s.type);
-        return fromSave ?? makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId });
-      });
       const restoredParty = save.party.map((c) => recomputeMaxes({
         ...c,
         equipment: migrateEquipment(c.equipment),
@@ -1977,19 +2127,34 @@ export const useGame = create<GameState>((set, get) => {
         stunned: 0,
         shield: 0,
         atkBuff: null,
+        poison: null,
       }));
+      // Back-compat shim for enemies saved before pursuit/status fields existed.
+      const fixEnemies = (es: Enemy[]): Enemy[] => es.map((e) => ({
+        ...e,
+        aggro: e.aggro ?? false,
+        aggroAt: e.aggroAt ?? null,
+        moveTick: e.moveTick ?? 0,
+        move: e.move ?? null,
+        stunned: e.stunned ?? 0,
+        poison: e.poison ?? null,
+      }));
+      const currentMapId = (save.currentMapId as MapId) ?? 'm1-dungeon';
+      const map = buildMap(currentMapId);
+      // Restore the live current room + cache every other visited room.
+      const curSnap = save.maps[currentMapId];
+      const mapStates: GameState['mapStates'] = {};
+      for (const [id, snap] of Object.entries(save.maps)) {
+        if (id === currentMapId) continue;
+        mapStates[id] = { enemies: fixEnemies(snap.enemies), props: snap.props, visited: new Set(snap.visited) };
+      }
       set({
+        currentMapId,
+        mapStates,
         map,
         party: restoredParty,
-        // Back-compat: older saves predate the pursuit fields.
-        enemies: save.enemies.map((e) => ({
-          ...e,
-          aggro: e.aggro ?? false,
-          aggroAt: e.aggroAt ?? null,
-          moveTick: e.moveTick ?? 0,
-          move: e.move ?? null,
-        })),
-        props: restoredProps,
+        enemies: curSnap ? fixEnemies(curSnap.enemies) : map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
+        props: curSnap ? curSnap.props : map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId })),
         logical: save.logical,
         visual: {
           x: save.logical.x + 0.5,
@@ -1997,7 +2162,7 @@ export const useGame = create<GameState>((set, get) => {
           angle: angleForFacing(save.logical.facing),
         },
         anim: null,
-        visited: new Set(save.visited),
+        visited: new Set(curSnap ? curSnap.visited : []),
         combat: null,
         pendingEngage: null,
         defending: new Set(),
@@ -2060,12 +2225,19 @@ export const useGame = create<GameState>((set, get) => {
         return { ...c, hp: c.hpMax, mana: c.manaMax, status: 'ok' as const };
       });
       set({ party: nextParty, inventory: nextInv, lastRestAt: performance.now() });
+      const { currentMapId, mapStates } = get();
+      // Persist every visited room: the cached snapshots plus the live current
+      // room (which isn't cached until the party leaves it).
+      const maps: Record<string, { enemies: Enemy[]; props: Prop[]; visited: number[] }> = {};
+      for (const [id, snap] of Object.entries(mapStates)) {
+        maps[id] = { enemies: snap.enemies, props: snap.props, visited: Array.from(snap.visited) };
+      }
+      maps[currentMapId] = { enemies, props, visited: Array.from(visited) };
       writeSave({
         party: nextParty,
         logical,
-        enemies,
-        props,
-        visited: Array.from(visited),
+        currentMapId,
+        maps,
         gold,
         inventory: nextInv,
         quests: get().quests,
@@ -2126,8 +2298,17 @@ export const useGame = create<GameState>((set, get) => {
       while (to - visual.angle > Math.PI) to -= 2 * Math.PI;
       while (to - visual.angle < -Math.PI) to += 2 * Math.PI;
 
-      // Compute slot tiles in front of the party (skip walls).
-      const candidates = computeSlotCandidates(map, logical.x, logical.y, facing);
+      // Tiles occupied by alive enemies NOT joining this fight — treat them
+      // like walls so the formation never lands a fighter on a bystander
+      // (e.g. a diagonal approach past a corner near another idle enemy).
+      const blocked = new Set(
+        enemies
+          .filter((e) => e.hp > 0 && !enemyIds.includes(e.id))
+          .map((e) => `${Math.round(e.x)},${Math.round(e.y)}`),
+      );
+
+      // Compute slot tiles in front of the party (skip walls + bystanders).
+      const candidates = computeSlotCandidates(map, logical.x, logical.y, facing, blocked);
       const { slots, waiting } = assignEnemiesToSlots(candidates, inFight, logical.x, logical.y, facing);
 
       // Front slots (active) + back staging tiles (reinforcements, visible).
@@ -2135,7 +2316,7 @@ export const useGame = create<GameState>((set, get) => {
       for (const slot of slots) {
         if (slot.enemyId) formation.set(slot.enemyId, { x: slot.x, y: slot.y });
       }
-      const staging = computeStagingTiles(map, logical.x, logical.y, facing);
+      const staging = computeStagingTiles(map, logical.x, logical.y, facing, blocked);
       waiting.forEach((id, i) => {
         // Park each waiter on a staging tile; if we ran out, stack on the last
         // one (a clump behind the line — still slides forward on promotion).
@@ -2185,7 +2366,8 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'combat',
         pendingEngage: null,
         // Clear any leftover combat statuses from a previous fight.
-        party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null })),
+        party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null, poison: null })),
+        specialBanner: null,
         logical: { ...logical, facing },
         enemies: nextEnemies.map((e) => ({ ...e, stunned: 0, poison: null })),
         anim: {
@@ -2233,7 +2415,8 @@ export const useGame = create<GameState>((set, get) => {
         defending: new Set(),
         guarding: {},
         hoveredEnemyId: null,
-        party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, stunned: 0 })) : party,
+        specialBanner: null,
+        party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, stunned: 0, poison: null })) : party,
         enemies: get().enemies.map((e) => ({ ...e, stunned: 0, poison: null })),
       });
     },

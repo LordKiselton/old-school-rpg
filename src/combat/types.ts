@@ -22,8 +22,9 @@ export interface PendingAction {
   /** Spell id when action === 'cast'. */
   spellId?: string;
   /** Enemy attack variant: 'swing' = hits all heroes, 'stun' = may stun the
-   *  target. Undefined / 'normal' = ordinary single-target strike. */
-  attackKind?: 'normal' | 'swing' | 'stun';
+   *  target, 'summon' = conjure reinforcements (necromancer). Undefined /
+   *  'normal' = ordinary single-target strike. */
+  attackKind?: 'normal' | 'swing' | 'stun' | 'summon' | 'steal';
   startedAt: number;
   applyAt: number;
   endAt: number;

@@ -8,13 +8,12 @@ export function Settings() {
   const returnToMenu = useGame((s) => s.returnToMenu);
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
-  const map = useGame((s) => s.map);
   const [showControls, setShowControls] = useState(false);
 
   const hasSave = loadSave() != null;
 
   const onLoad = () => {
-    if (map && loadFromSave(map)) {
+    if (loadFromSave()) {
       setScene('dungeon');
       setOverlay(null);
     }

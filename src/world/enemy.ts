@@ -29,9 +29,13 @@ export interface Enemy {
   /** Active poison: ticks `power` damage at the start of its turn for `turns`
    *  more rounds. Null = not poisoned. */
   poison: { turns: number; power: number } | null;
+  /** Conjured mid-fight by a necromancer — grants no XP/loot (anti-farm). */
+  summoned?: boolean;
+  /** Items a goblin has pilfered from the party — returned when it's killed. */
+  stolenItems?: { itemId: import('../data/items').ItemId; count: number }[];
 }
 
-export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
+export function makeEnemy(type: EnemyType, x: number, y: number, summoned = false): Enemy {
   const def = ENEMIES[type];
   return {
     id: Math.random().toString(36).slice(2, 10),
@@ -53,5 +57,6 @@ export function makeEnemy(type: EnemyType, x: number, y: number): Enemy {
     move: null,
     stunned: 0,
     poison: null,
+    summoned,
   };
 }
