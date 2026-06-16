@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { loadSave } from '../engine/save';
+import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
 import { buildReferenceParty } from '../data/reference-party';
 import { STARTER_PARTY_ITEMS } from '../party/character';
-import { useSettings, type Settings } from '../engine/settings';
+import { useSettings, type BoolSettings } from '../engine/settings';
+import { useT, LANGS, LANG_LABEL } from '../i18n';
 import { MenuBackdrop } from './MenuBackdrop';
 
 // TODO: pick the final name (see the options offered in chat) and swap here.
@@ -18,16 +19,24 @@ function formatSavedAt(ts: number): string {
 
 type Panel = 'main' | 'start' | 'settings';
 
-const SETTING_ROWS: { key: keyof Settings; label: string }[] = [
-  { key: 'shake', label: 'Тряска экрана' },
-  { key: 'dust', label: 'Пыль в подземелье' },
-  { key: 'damageNumbers', label: 'Числа урона' },
+const SETTING_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
+  { key: 'shake', labelKey: 'settings.shake' },
+  { key: 'dust', labelKey: 'settings.dust' },
+  { key: 'damageNumbers', labelKey: 'settings.damageNumbers' },
 ];
 
 export function StartMenu() {
-  const save = loadSave();
+  // Run once on mount: loadSave() may set a notice (e.g. an outdated save was
+  // dropped), which consumeSaveNotice() then reads. Order is significant.
+  const [save] = useState(() => loadSave());
+  const [saveNotice] = useState(() => consumeSaveNotice());
   const [panel, setPanel] = useState<Panel>('main');
   const settings = useSettings();
+  const t = useT();
+  const cycleLang = () => {
+    const i = LANGS.indexOf(settings.lang);
+    settings.setLang(LANGS[(i + 1) % LANGS.length]);
+  };
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -66,42 +75,50 @@ export function StartMenu() {
       <div className="start-inner">
         <h1 className="start-title">{GAME_TITLE}</h1>
 
+        {panel === 'main' && saveNotice === 'outdated' && (
+          <div className="start-notice">{t('menu.saveOutdated')}</div>
+        )}
+
         {panel === 'main' && (
           <div className="start-buttons">
-            <button className="confirm" onClick={() => setPanel('start')}>Начать игру</button>
+            <button className="confirm" onClick={() => setPanel('start')}>{t('menu.startGame')}</button>
             <button className="confirm" onClick={onLoad} disabled={!save}>
-              Загрузить игру
-              {save && <span className="start-meta">сейв от {formatSavedAt(save.savedAt)}</span>}
+              {t('menu.loadGame')}
+              {save && <span className="start-meta">{t('menu.savedAt')} {formatSavedAt(save.savedAt)}</span>}
             </button>
             <button className="confirm test-room-btn" onClick={onTestRoom}>
-              Тестовая комната
-              <span className="start-meta">песочница механик</span>
+              {t('menu.testRoom')}
+              <span className="start-meta">{t('menu.testRoom.sub')}</span>
             </button>
-            <button className="confirm" onClick={() => setPanel('settings')}>Настройки</button>
-            <button className="confirm" onClick={onExit}>Выход</button>
+            <button className="confirm" onClick={() => setPanel('settings')}>{t('menu.settings')}</button>
+            <button className="confirm" onClick={onExit}>{t('menu.exit')}</button>
           </div>
         )}
 
         {panel === 'start' && (
           <div className="start-buttons">
             <button className="confirm" onClick={onRecommended}>
-              Рекомендованная партия
-              <span className="start-meta">4 класса · готовый баланс</span>
+              {t('menu.recommended')}
+              <span className="start-meta">{t('menu.recommended.sub')}</span>
             </button>
             <button className="confirm" onClick={onCreate}>
-              Создать свою партию
-              <span className="start-meta">собрать 4 героев вручную</span>
+              {t('menu.createParty')}
+              <span className="start-meta">{t('menu.createParty.sub')}</span>
             </button>
-            <button className="confirm back-btn" onClick={() => setPanel('main')}>Назад</button>
+            <button className="confirm back-btn" onClick={() => setPanel('main')}>{t('menu.back')}</button>
           </div>
         )}
 
         {panel === 'settings' && (
           <div className="start-buttons settings-list">
+            <button className="confirm setting-row" onClick={cycleLang}>
+              <span>{t('settings.language')}</span>
+              <span className="toggle on">{LANG_LABEL[settings.lang]}</span>
+            </button>
             <button className="confirm setting-row" onClick={toggleFullscreen}>
-              <span>Полноэкранный режим</span>
+              <span>{t('settings.fullscreen')}</span>
               <span className={`toggle ${isFullscreen ? 'on' : 'off'}`}>
-                {isFullscreen ? 'Вкл' : 'Выкл'}
+                {isFullscreen ? t('common.on') : t('common.off')}
               </span>
             </button>
             {SETTING_ROWS.map((row) => (
@@ -110,13 +127,13 @@ export function StartMenu() {
                 className="confirm setting-row"
                 onClick={() => settings.toggle(row.key)}
               >
-                <span>{row.label}</span>
+                <span>{t(row.labelKey)}</span>
                 <span className={`toggle ${settings[row.key] ? 'on' : 'off'}`}>
-                  {settings[row.key] ? 'Вкл' : 'Выкл'}
+                  {settings[row.key] ? t('common.on') : t('common.off')}
                 </span>
               </button>
             ))}
-            <button className="confirm back-btn" onClick={() => setPanel('main')}>Назад</button>
+            <button className="confirm back-btn" onClick={() => setPanel('main')}>{t('menu.back')}</button>
           </div>
         )}
       </div>

@@ -1,0 +1,4 @@
+
+# Headless tool build artifacts
+sim/.out/
+tools/.out/

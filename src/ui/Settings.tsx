@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { loadSave } from '../engine/save';
+import { useSettings } from '../engine/settings';
+import { useT, LANGS, LANG_LABEL } from '../i18n';
 
 export function Settings() {
   const setOverlay = useGame((s) => s.setOverlay);
@@ -9,6 +11,10 @@ export function Settings() {
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
   const [showControls, setShowControls] = useState(false);
+  const t = useT();
+  const lang = useSettings((s) => s.lang);
+  const setLang = useSettings((s) => s.setLang);
+  const cycleLang = () => setLang(LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]);
 
   const hasSave = loadSave() != null;
 
@@ -23,34 +29,34 @@ export function Settings() {
     <div className="overlay-root" onClick={() => setOverlay(null)}>
       <div className="overlay-panel settings-panel" onClick={(e) => e.stopPropagation()}>
         <div className="overlay-header">
-          <div className="overlay-section-title">Меню</div>
+          <div className="overlay-section-title">{t('pause.title')}</div>
           <span className="overlay-hint">[Esc]</span>
         </div>
 
         <div className="settings-body">
           <button className="settings-item" onClick={() => setOverlay(null)}>
-            Продолжить
+            {t('pause.continue')}
           </button>
 
           <button className="settings-item" onClick={() => returnToMenu()}>
-            Главное меню
+            {t('pause.mainMenu')}
           </button>
 
           <button className="settings-item" onClick={onLoad} disabled={!hasSave}>
-            Загрузить игру
-            {!hasSave && <span className="settings-sub"> нет сохранения</span>}
+            {t('menu.loadGame')}
+            {!hasSave && <span className="settings-sub">{t('pause.noSave')}</span>}
           </button>
 
-          <button className="settings-item" disabled>
-            Настройки
-            <span className="settings-sub"> скоро</span>
+          <button className="settings-item lang-row" onClick={cycleLang}>
+            {t('settings.language')}
+            <span className="settings-sub"> {LANG_LABEL[lang]}</span>
           </button>
 
           <button
             className={`settings-item${showControls ? ' on' : ''}`}
             onClick={() => setShowControls((v) => !v)}
           >
-            Управление
+            {t('pause.controls')}
           </button>
 
           {showControls && (

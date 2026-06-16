@@ -1,10 +1,33 @@
 import type { ItemId } from './items';
-import type { Resists } from '../combat/damage';
+import type { Resists, DamageType } from '../combat/damage';
 import { RESIST, STRONG_RESIST, WEAK, IMMUNE } from '../combat/damage';
 import type { Dice } from '../combat/dice';
 
 export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin';
 export type EnemyState = 'idle' | 'hit' | 'attack';
+
+/** Special-attack kinds an enemy can mix into its turn (beyond plain melee). */
+export type EnemyActionKind = 'swing' | 'stun' | 'summon' | 'steal';
+
+/** Engine-evaluated eligibility guards for an action (state the data can't see). */
+export type EnemyActionGuard = 'summon-space' | 'has-loot';
+
+/** One special action in an enemy's repertoire. The engine walks `actions` in
+ *  order each turn: for each, if its guard passes and `chance` rolls, that
+ *  action is used; otherwise it falls through to a plain melee attack. Adding
+ *  a new enemy with specials is now DATA, not engine edits. */
+export interface EnemyAction {
+  kind: EnemyActionKind;
+  /** Probability to use this action this turn (independent, checked in order). */
+  chance: number;
+  /** Eligibility guard resolved by the engine (e.g. needs free summon tiles). */
+  requires?: EnemyActionGuard;
+  /** Banner / windup text. */
+  telegraph?: string;
+  /** "Heavy" action — becomes a 2-turn windup→strike when the telegraph
+   *  mechanic is enabled. DORMANT for now (see ENEMY_TELEGRAPH in state). */
+  heavy?: boolean;
+}
 
 export interface LootEntry {
   itemId: ItemId;
@@ -37,6 +60,11 @@ export interface EnemyDef {
   spritePaths: Record<EnemyState, string>;
   /** Damage-type resistances (%). +ve reduces, −ve = vulnerability. */
   resists?: Resists;
+  /** Physical sub-type this enemy's melee deals (slashing/piercing/bludgeoning).
+   *  Lets hero resist-gear matter against specific foes. Default 'physical'. */
+  meleeType?: DamageType;
+  /** Special-attack repertoire (see EnemyAction). Absent = plain melee only. */
+  actions?: EnemyAction[];
   /** A back-line caster: prefers to hang back, only taking a front slot when
    *  there aren't enough other enemies to fill the line. */
   backRank?: boolean;
@@ -74,6 +102,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     // Bones: arrows slip between ribs (resist piercing), shatter under blunt
     // force (weak to bludgeoning); undead → immune to poison, seared by light.
     resists: { piercing: RESIST, bludgeoning: WEAK, poison: IMMUNE, light: WEAK },
+    meleeType: 'slashing', // rusty blade
   },
   golem: {
     type: 'golem',
@@ -105,6 +134,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     // Iron hide turns blades aside (resist slashing/piercing), but conducts a
     // shock (weak to lightning); a construct → immune to poison.
     resists: { slashing: RESIST, piercing: RESIST, lightning: WEAK, poison: IMMUNE },
+    meleeType: 'bludgeoning', // massive iron fists
+    actions: [
+      { kind: 'swing', chance: 0.35, heavy: true, telegraph: 'РАЗМАХ' },
+      { kind: 'stun', chance: 0.23, heavy: true, telegraph: 'ОГЛУШАЮЩИЙ УДАР' },
+    ],
   },
   necromancer: {
     type: 'necromancer',
@@ -133,6 +167,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     },
     // Steeped in death magic — shrugs off the dark, scorched by the light.
     resists: { dark: RESIST, light: WEAK, poison: STRONG_RESIST },
+    actions: [
+      { kind: 'summon', chance: 0.5, requires: 'summon-space', heavy: true, telegraph: 'ПРИЗЫВ' },
+    ],
   },
   goblin: {
     type: 'goblin',
@@ -156,6 +193,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       hit: '/sprites/goblin-hit.png',
       attack: '/sprites/goblin-attack.png',
     },
+    meleeType: 'piercing', // kris knife
+    actions: [
+      { kind: 'steal', chance: 0.4, requires: 'has-loot', telegraph: 'КРАЖА' },
+    ],
   },
 };
 

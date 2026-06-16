@@ -2360,6 +2360,18 @@ body {
   font-weight: normal;
 }
 
+.start-notice {
+  max-width: 360px;
+  margin: 0 auto 14px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #d8c188;
+  background: #2a1f12;
+  border: 1px solid #6a5326;
+  box-shadow: 2px 2px 0 #000;
+}
+
 .test-room-btn {
   border-color: #5a8db5;
   color: #82a3c8;
@@ -3033,42 +3045,33 @@ body {
 
 /* === VFX === */
 
-.vfx-num {
+/* ─── Unified floating combat numbers (heroes + enemies) ─────────────────── */
+.floater {
   position: fixed;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 50;
   font-family: inherit;
   font-weight: bold;
-  font-size: 22px;
-  color: #fff;
+  font-size: 23px;
   letter-spacing: 1px;
   white-space: nowrap;
-  /* Hard pixel outline — stacked offsets, no blur. */
+  /* Hard pixel outline — stacked offsets, no blur (house style: no glow). */
   text-shadow:
     -2px 0 0 #000, 2px 0 0 #000,
     0 -2px 0 #000, 0 2px 0 #000,
     -2px -2px 0 #000, 2px -2px 0 #000,
     -2px 2px 0 #000, 2px 2px 0 #000;
-  animation: vfx-num 850ms cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
+  animation: floater-rise 900ms cubic-bezier(0.2, 0.8, 0.4, 1) both;
 }
+.floater.crit { font-size: 32px; letter-spacing: 1.5px; }
+.floater-miss { font-weight: normal; font-size: 19px; }
 
-.vfx-num-dmg { color: #ffe09a; }
-.vfx-num-crit {
-  color: #ff7a3a;
-  font-size: 30px;
-}
-.vfx-num-miss {
-  color: #889aa8;
-  font-size: 20px;
-  font-weight: normal;
-}
-
-@keyframes vfx-num {
-  0%   { transform: translate(-50%, -40%) scale(0.5); opacity: 0; }
-  18%  { transform: translate(-50%, -100%) scale(1.18); opacity: 1; }
+@keyframes floater-rise {
+  0%   { transform: translate(-50%, -30%) scale(0.5); opacity: 0; }
+  16%  { transform: translate(-50%, -95%) scale(1.18); opacity: 1; }
   60%  { transform: translate(-50%, -160%) scale(1.0); opacity: 1; }
-  100% { transform: translate(-50%, -220%) scale(1.0); opacity: 0; }
+  100% { transform: translate(-50%, -225%) scale(1.0); opacity: 0; }
 }
 
 .vfx-vignette {
@@ -3091,24 +3094,7 @@ body {
   100% { opacity: 0; }
 }
 
-/* ─── Unified hero-damage feedback (combat + traps + hazards) ────────────── */
-.dmg-num {
-  position: fixed;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 50;
-  font-weight: bold;
-  letter-spacing: 1px;
-  white-space: nowrap;
-  text-shadow:
-    -2px 0 0 #000, 2px 0 0 #000,
-    0 -2px 0 #000, 0 2px 0 #000,
-    -2px -2px 0 #000, 2px -2px 0 #000,
-    -2px 2px 0 #000, 2px 2px 0 #000;
-  animation: vfx-num 900ms cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
-}
-.dmg-num.crit { letter-spacing: 1.5px; }
-
+/* ─── Hero-damage screen feedback (vignette + KO; numbers → .floater) ─────── */
 .dmg-vignette {
   position: fixed;
   inset: 0;
@@ -3180,42 +3166,42 @@ body {
   filter: grayscale(1) brightness(0.6);
 }
 
-.combat-banner.ambush {
-  color: #ff3b30;
-}
-
-/* Enemy special-ability shout — smaller and a touch higher than БОЙ!/ЗАСАДА! */
-.combat-banner.ability {
-  font-size: 50px;
-  top: 22%;
-  letter-spacing: 5px;
-  color: #ffce5a;
-}
-
-.combat-banner {
+/* ─── Unified game banners (БОЙ! / ЗАСАДА! / spec-shouts) ─────────────────── */
+.game-banner {
   position: fixed;
   left: 50%;
   top: 32%;
   font-family: inherit;
   font-size: 88px;
   font-weight: bold;
-  color: #ffd76b;
+  color: #ffd76b;          /* combat = gold */
   letter-spacing: 8px;
   z-index: 60;
   pointer-events: none;
   white-space: nowrap;
-  /* Hard pixel outline — stacked offsets, no soft glow. */
+  text-align: center;
+  /* Hard pixel outline — stacked offsets, no soft glow (house style). */
   text-shadow:
     -3px 0 0 #000, 3px 0 0 #000,
     0 -3px 0 #000, 0 3px 0 #000,
     -3px -3px 0 #000, 3px -3px 0 #000,
     -3px 3px 0 #000, 3px 3px 0 #000,
     -5px 5px 0 rgba(0, 0, 0, 0.6);
-  animation: combat-banner 1200ms forwards cubic-bezier(0.2, 0.8, 0.4, 1);
+  animation: game-banner 1200ms forwards cubic-bezier(0.2, 0.8, 0.4, 1);
   opacity: 0;
 }
 
-@keyframes combat-banner {
+.game-banner.ambush { color: #ff3b30; }
+
+/* Special-ability shout — its own line lower down, bolder than before. */
+.game-banner.ability {
+  font-size: 64px;
+  top: 23%;
+  letter-spacing: 6px;
+  color: #ffb43a;
+}
+
+@keyframes game-banner {
   0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
   14%  { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
   28%  { opacity: 1; transform: translate(-50%, -50%) scale(1.0); }

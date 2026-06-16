@@ -18,7 +18,7 @@ export function DialogueOverlay() {
   const dialogue = useGame((s) => s.dialogue);
   const npcs = useGame((s) => s.npcs);
   const quests = useGame((s) => s.quests);
-  const flags = useGame((s) => s.dialogueFlags);
+  const flags = useGame((s) => s.worldFlags);
   const inventory = useGame((s) => s.inventory);
   const choose = useGame((s) => s.chooseDialogueOption);
   const close = useGame((s) => s.closeDialogue);

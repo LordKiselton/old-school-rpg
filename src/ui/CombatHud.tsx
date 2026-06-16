@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
-import { CombatStartBanner } from './CombatStartBanner';
-import { AbilityBanner } from './AbilityBanner';
+import { GameBanner } from './GameBanner';
 import { loadSave } from '../engine/save';
 import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
@@ -104,8 +103,7 @@ export function CombatHud() {
   return (
     <>
       <VfxOverlay />
-      <CombatStartBanner />
-      <AbilityBanner />
+      <GameBanner />
 
       {/* Enemy HP bars + click-to-target overlays. The layer is CSS-sized to
           match the letterboxed canvas; children are positioned by logical

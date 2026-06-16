@@ -253,6 +253,7 @@ export function Viewport() {
       s.tickAnim(now);
       s.tickCombat(now);
       s.pruneDamageFx(now);
+      s.pruneFloaters(now);
     }, 16);
 
     return () => {

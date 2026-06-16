@@ -5,6 +5,7 @@ import mDoorTestText from './maps/m-door-test.txt?raw';
 import mGolemText from './maps/m-golem.txt?raw';
 import mNecroText from './maps/m-necro.txt?raw';
 import { loadMap, type GameMap } from './map';
+import { registerMapTriggers } from './map-meta';
 import type { Facing } from '../engine/state';
 
 export type MapId =
@@ -146,6 +147,7 @@ export const DOOR_LINKS: Record<string, DoorTarget> = {
 };
 
 export function buildMap(id: MapId): GameMap {
+  registerMapTriggers(); // idempotent — fold sidecar triggers into the registry
   const text = MAP_TEXTS[id];
   if (!text) throw new Error(`Unknown map: ${id}`);
   return loadMap(text);

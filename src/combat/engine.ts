@@ -67,9 +67,9 @@ export interface AttackOutcome {
 }
 
 /** The melee damage sub-type a combatant deals. Heroes inherit it from their
- *  weapon; enemies strike as neutral 'physical' for now. */
+ *  weapon; enemies from their def (`meleeType`), defaulting to neutral physical. */
 export function meleeDamageType(c: Character | Enemy): DamageType {
-  return 'attributes' in c ? meleeDamageTypeOf(c) : 'physical';
+  return 'attributes' in c ? meleeDamageTypeOf(c) : ENEMIES[c.type].meleeType ?? 'physical';
 }
 
 /** Target's resistance (%) to a damage type. Heroes from worn gear (+ base),

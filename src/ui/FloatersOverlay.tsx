@@ -1,0 +1,63 @@
+/**
+ * Unified floating combat numbers — hero & enemy, in and out of combat. One
+ * channel (`state.floaters`), one style. Numbers rise from the HP BAR (not the
+ * portrait/sprite centre) so spell VFX over a target never hides them. Damage
+ * is coloured by its type; heals/shields/etc. by semantic colour. Multi-hit
+ * (off-hand swing) staggers via `seq`.
+ */
+import { useGame } from '../engine/state';
+import { useSettings } from '../engine/settings';
+import { projectToView } from '../engine/projection';
+import { viewportRect } from '../data/spell-vfx';
+import { type Floater, floaterColor, FLOATER_SEQ_GAP } from '../combat/floaters';
+
+function heroAnchor(partyIdx: number): { x: number; y: number } | null {
+  const cards = document.querySelectorAll('.party-hud .member-card');
+  const card = cards[partyIdx] as HTMLElement | undefined;
+  const bar = card?.querySelector('.member-bars .bar.hp') as HTMLElement | undefined;
+  if (!bar) return null;
+  const r = bar.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top }; // rise from the bar's top edge
+}
+
+function enemyAnchor(enemyId: string): { x: number; y: number } | null {
+  const s = useGame.getState();
+  const e = s.enemies.find((x) => x.id === enemyId);
+  if (!e) return null;
+  const proj = projectToView(e.x, e.y, s.visual.x, s.visual.y, s.visual.angle);
+  if (!proj) return null;
+  const v = viewportRect();
+  // Just above where the over-head HP bar sits, so numbers fly off the bar.
+  return { x: v.x + proj.fracX * v.w, y: v.y + v.h * 0.28 };
+}
+
+function FloatingNumber({ f }: { f: Floater }) {
+  const pos = f.target.kind === 'hero' ? heroAnchor(f.target.partyIdx) : enemyAnchor(f.target.enemyId);
+  if (!pos) return null;
+  return (
+    <div
+      className={`floater floater-${f.kind}${f.crit ? ' crit' : ''}`}
+      style={{
+        left: pos.x,
+        top: pos.y,
+        color: floaterColor(f),
+        animationDelay: `${f.seq * FLOATER_SEQ_GAP}ms`,
+      }}
+    >
+      {f.text}
+    </div>
+  );
+}
+
+export function FloatersOverlay() {
+  const floaters = useGame((s) => s.floaters);
+  const show = useSettings((s) => s.damageNumbers);
+  if (!show || floaters.length === 0) return null;
+  return (
+    <>
+      {floaters.map((f) => (
+        <FloatingNumber key={f.id} f={f} />
+      ))}
+    </>
+  );
+}

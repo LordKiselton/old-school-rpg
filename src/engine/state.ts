@@ -3,7 +3,7 @@ import type { GameMap } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 import type { Character } from '../party/character';
 import type { Enemy } from '../world/enemy';
-import type { EnemyState } from '../data/enemies';
+import type { EnemyState, EnemyActionKind, EnemyActionGuard } from '../data/enemies';
 import { ENEMIES, rollEnemyLoot } from '../data/enemies';
 import { makeEnemy } from '../world/enemy';
 import type { Prop } from '../world/prop';
@@ -49,6 +49,8 @@ import type {
 } from '../combat/types';
 import type { VfxEffect } from '../combat/vfx';
 import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
+import type { Floater } from '../combat/floaters';
+import { floaterId, floaterLifetime } from '../combat/floaters';
 import type { DamageFx, DamageType } from '../combat/damage';
 import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
 import { tileAt } from '../world/map';
@@ -60,6 +62,7 @@ import {
   getResist,
 } from '../combat/engine';
 import { clearSave, loadSave, writeSave } from './save';
+import { matchTriggers, firedKey, type TriggerEvent } from './triggers';
 
 export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
 export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings' | 'map';
@@ -144,6 +147,9 @@ interface GameState {
   /** Always-on hero-damage feedback events (combat hits, traps, hazards). */
   damageFx: DamageFx[];
   pruneDamageFx: (now: number) => void;
+  /** Unified floating combat numbers (hero + enemy, in & out of combat). */
+  floaters: Floater[];
+  pruneFloaters: (now: number) => void;
   /** Quest progress by quest id. */
   quests: Record<string, QuestProgress>;
   /** Quest pinned to the on-screen tracker (top-left), or null. */
@@ -175,11 +181,29 @@ interface GameState {
   mapStates: Record<string, { enemies: Enemy[]; props: Prop[]; npcs: Npc[]; visited: Set<number> }>;
   /** Big on-screen announcement when an enemy uses a special ability. Keyed by
    *  `id` so the banner component remounts and replays its animation. */
-  specialBanner: { id: number; text: string } | null;
+  /** Short FIFO queue of enemy special-ability shouts (РАЗМАХ / ПРИЗЫВ / …),
+   *  so two specials in a row each get read. The banner shows the front item
+   *  for a min hold, then `dismissSpecialBanner` pops it. */
+  specialBanners: { id: number; text: string }[];
+  dismissSpecialBanner: (id: number) => void;
   /** World NPCs on the current map. */
   npcs: Npc[];
-  /** Persistent world flags set by dialogue/events (drives reactivity & once). */
-  dialogueFlags: Set<string>;
+  /** Single persistent world-flag store (dialogue / events / cutscenes / shop /
+   *  quests-side-channel). Drives reactivity, "once", and trigger conditions.
+   *  CONVENTION — namespaced dotted keys: `event.<name>` (golem-slain),
+   *  `quest.<id>.<step>`, `cutscene.<id>.seen`, `npc.<id>.<state>`,
+   *  `shop.<id>.<state>`. Keep this the ONLY string-flag bag; structured
+   *  progress (e.g. QuestProgress) stays in its own typed store. */
+  worldFlags: Set<string>;
+  /** Set a world flag (idempotent). Use namespaced keys (see `worldFlags`). */
+  setWorldFlag: (flag: string) => void;
+  /** Read a world flag. */
+  hasWorldFlag: (flag: string) => boolean;
+  /** Cutscene id queued by a trigger, awaiting the cutscene overlay (Этап 2).
+   *  null = nothing pending. */
+  pendingCutscene: string | null;
+  /** Dismiss the queued cutscene (overlay calls this when the player closes it). */
+  dismissCutscene: () => void;
   /** Active conversation, or null. `history` is the running transcript. */
   dialogue: {
     npcId: string;
@@ -265,6 +289,14 @@ let questToastSeq = 0;
 /** Monotonic id for the enemy-special banner so it remounts/replays. */
 let specialBannerSeq = 0;
 
+/** Telegraph (windup) mechanic for `heavy` enemy actions — DORMANT. When
+ *  enabled (alongside the planned windup animations), a heavy action will
+ *  announce on one turn and strike on the next, giving the party a counterplay
+ *  window. Until then specials resolve same-turn as before; the `telegraph`/
+ *  `heavy` data is laid in and ready. */
+const ENEMY_TELEGRAPH = false;
+void ENEMY_TELEGRAPH;
+
 /** Engagement radius² (squared euclid) shared with input.ts. ~5 tiles — pulls
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
  *  and raises the danger. */
@@ -332,6 +364,17 @@ export const useGame = create<GameState>((set, get) => {
     const c = get().combat;
     if (!c) return;
     set({ combat: { ...c, vfx: [...c.vfx, effect] } });
+  }
+
+  /** Add a floating number/text. `seq` staggers multi-hit on the same target. */
+  function pushFloater(f: Omit<Floater, 'id' | 't0' | 'seq'> & { seq?: number; t0?: number }) {
+    const floater: Floater = {
+      ...f,
+      id: floaterId(),
+      seq: f.seq ?? 0,
+      t0: f.t0 ?? performance.now(),
+    };
+    set({ floaters: [...get().floaters, floater] });
   }
 
   function pruneVfx(now: number) {
@@ -468,12 +511,26 @@ export const useGame = create<GameState>((set, get) => {
     return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
   }
 
+  /** Fire a trigger event: match the registry, apply effects, mark fired.
+   *  Effects that set flags re-enter via setWorldFlag → flag-set events, so
+   *  trigger chains resolve naturally (terminating via the once-guard). */
+  function runTriggers(ev: TriggerEvent) {
+    const matched = matchTriggers(ev, { has: (f) => get().worldFlags.has(f) });
+    for (const t of matched) {
+      for (const e of t.effects) {
+        if (e.setFlag) get().setWorldFlag(e.setFlag);
+        if (e.cutscene) set({ pendingCutscene: e.cutscene });
+      }
+      if (t.once ?? true) get().setWorldFlag(firedKey(t.id));
+    }
+  }
+
   /** Condition-evaluation context for dialogue (quests / flags / inventory). */
   function dialogueCtx() {
     const cs = get();
     return {
       quests: cs.quests,
-      flags: cs.dialogueFlags,
+      flags: cs.worldFlags,
       hasItem: (id: ItemId) => cs.inventory.some((st) => st.itemId === id && st.count > 0),
     };
   }
@@ -491,7 +548,7 @@ export const useGame = create<GameState>((set, get) => {
           if (e.item) for (let i = 0; i < (e.count ?? 1); i++) consumeOneItem(e.item);
           break;
         case 'set-flag':
-          if (e.flag) set({ dialogueFlags: new Set(get().dialogueFlags).add(e.flag) });
+          if (e.flag) get().setWorldFlag(e.flag);
           break;
         case 'leave':
           set({ npcs: get().npcs.map((n) => (n.id === npcId ? { ...n, gone: true } : n)) });
@@ -573,7 +630,16 @@ export const useGame = create<GameState>((set, get) => {
       ko,
       t0: performance.now(),
     };
+    // DamageFx now drives only the vignette + KO banner (severity); the number
+    // itself goes through the unified floater channel.
     set({ party, damageFx: [...s.damageFx, fx] });
+    pushFloater({
+      kind: 'damage',
+      dtype,
+      crit,
+      text: crit ? `−${toHp} КРИТ!` : `−${toHp}`,
+      target: { kind: 'hero', partyIdx: idx },
+    });
     if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
     return resistPct;
   }
@@ -694,8 +760,9 @@ export const useGame = create<GameState>((set, get) => {
       // World flags: boss deaths drive Bayun's quest (golem → fang-key, necro → reward).
       const killedType = (killedEnemy as Enemy).type;
       if (killedType === 'golem' || killedType === 'necromancer') {
-        const flag = killedType === 'golem' ? 'golem-slain' : 'necro-slain';
-        set({ dialogueFlags: new Set(get().dialogueFlags).add(flag) });
+        // NB: legacy bare keys (predate the dotted convention); kept as-is so
+        // existing dialogue conditions & saves keep matching.
+        get().setWorldFlag(killedType === 'golem' ? 'golem-slain' : 'necro-slain');
       }
       // A slain thief drops whatever it pilfered — returned to the party.
       const stolen = (killedEnemy as Enemy).stolenItems;
@@ -911,7 +978,7 @@ export const useGame = create<GameState>((set, get) => {
       });
       const { final } = damageEnemyTyped(enemy.id, dmg, 'poison');
       appendLog({ kind: 'damage', text: `${ENEMIES[enemy.type].name} страдает от яда: ${final}.` });
-      pushVfx({ kind: 'number', id: vfxId(), text: `−${final}`, tone: 'dmg', target: { kind: 'enemy', enemyId: enemy.id }, t0: now });
+      pushFloater({ kind: 'damage', dtype: 'poison', text: `−${final}`, target: { kind: 'enemy', enemyId: enemy.id }, t0: now });
       const after = get().enemies.find((e) => e.id === enemy.id);
       if (!after || after.hp <= 0) {
         advanceTurn();
@@ -930,19 +997,18 @@ export const useGame = create<GameState>((set, get) => {
       advanceTurn();
       return;
     }
-    // The golem mixes in two special attacks: a sweeping blow that hits the
-    // whole party, and a stunning strike that may skip a hero's turn. The
-    // necromancer conjures skeletons when there's room, else strikes (poison).
-    let attackKind: 'normal' | 'swing' | 'stun' | 'summon' | 'steal' = 'normal';
-    if (enemy.type === 'golem') {
-      const r = Math.random();
-      if (r < 0.35) attackKind = 'swing';
-      else if (r < 0.5) attackKind = 'stun';
-    } else if (enemy.type === 'necromancer') {
-      if (necroSummonSlots().length > 0 && Math.random() < 0.5) attackKind = 'summon';
-    } else if (enemy.type === 'goblin') {
-      // Tries to pickpocket when there's something to steal.
-      if (get().inventory.some((st) => st.count > 0) && Math.random() < 0.4) attackKind = 'steal';
+    // Special-attack selection is data-driven: walk EnemyDef.actions in order,
+    // honouring each action's eligibility guard, and take the first that rolls
+    // its chance — else fall through to a plain melee attack. (NB: the windup
+    // telegraph for `heavy` actions is laid into the data but not yet active;
+    // see EnemyAction.heavy / ENEMY_TELEGRAPH.)
+    const guardOk = (g?: EnemyActionGuard) =>
+      g === 'summon-space' ? necroSummonSlots().length > 0
+      : g === 'has-loot' ? get().inventory.some((st) => st.count > 0)
+      : true;
+    let attackKind: 'normal' | EnemyActionKind = 'normal';
+    for (const a of ENEMIES[enemy.type].actions ?? []) {
+      if (guardOk(a.requires) && Math.random() < a.chance) { attackKind = a.kind; break; }
     }
     setEnemyState(enemy.id, 'attack');
     const pending: PendingAction = {
@@ -1048,7 +1114,7 @@ export const useGame = create<GameState>((set, get) => {
           const { final, resistPct } = damageEnemyTyped(e.id, result.amount, element);
           const critTag = result.crit ? ' КРИТ!' : '';
           appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${final}.${critTag}${resistSuffix(element, resistPct)}` });
-          pushVfx({ kind: 'number', id: vfxId(), text: result.crit ? `−${final} КРИТ!` : `−${final}`, tone: result.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: e.id }, t0: now });
+          pushFloater({ kind: 'damage', dtype: element, crit: result.crit, text: result.crit ? `−${final} КРИТ!` : `−${final}`, target: { kind: 'enemy', enemyId: e.id }, t0: now });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: result.crit ? 0.6 : 0.4, t0: now });
           pushVfx({ kind: 'world-flash', id: vfxId(), x: e.x + 0.5, y: e.y + 0.5, r: flash.r, g: flash.g, b: flash.b, radius: flash.radius, strength: 1.3, t0: now });
           // Status rider (frost stun / venom) — only on a target still alive.
@@ -1070,7 +1136,7 @@ export const useGame = create<GameState>((set, get) => {
         for (const c of heroTargets(false)) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
           appendLog({ kind: 'heal', text: `  → ${c.name}: +${result.amount} HP.` });
-          pushVfx({ kind: 'number', id: vfxId(), text: `+${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+          pushFloater({ kind: 'heal', text: `+${result.amount}`, target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
           applyHealToHero(c.id, result.amount);
         }
         break;
@@ -1080,7 +1146,7 @@ export const useGame = create<GameState>((set, get) => {
           const result = rollSpellEffect(def, castStatVal, spellPower);
           set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, shield: Math.max(x.shield, result.amount) } : x)) });
           appendLog({ kind: 'info', text: `  → ${c.name}: щит ${result.amount}.` });
-          pushVfx({ kind: 'number', id: vfxId(), text: `⛨${result.amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+          pushFloater({ kind: 'shield', text: `⛨${result.amount}`, target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
         }
         break;
       }
@@ -1089,7 +1155,7 @@ export const useGame = create<GameState>((set, get) => {
         const turns = def.duration ?? 3;
         for (const c of heroTargets(false)) {
           set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, atkBuff: { amount, turns } } : x)) });
-          pushVfx({ kind: 'number', id: vfxId(), text: `+${amount} атк`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+          pushFloater({ kind: 'status', text: `+${amount} атк`, target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
         }
         appendLog({ kind: 'info', text: `  Партия благословлена (+${amount} к атаке, ${turns} р.).` });
         break;
@@ -1101,7 +1167,7 @@ export const useGame = create<GameState>((set, get) => {
           const hp = Math.min(c.hpMax, Math.max(1, result.amount));
           set({ party: get().party!.map((x) => (x.id === c.id ? { ...x, status: 'ok' as const, hp, stunned: 0 } : x)) });
           appendLog({ kind: 'heal', text: `  ${c.name} возвращается в строй (+${hp} HP).` });
-          pushVfx({ kind: 'number', id: vfxId(), text: `+${hp}`, tone: 'dmg', target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
+          pushFloater({ kind: 'heal', text: `+${hp}`, target: { kind: 'hero', partyIdx: heroIdx(c.id) }, t0: now });
         }
         break;
       }
@@ -1116,7 +1182,8 @@ export const useGame = create<GameState>((set, get) => {
     const now = performance.now();
     const nm = ENEMIES[enemy.type].name.toUpperCase();
     // Big, noticeable announcement of what the enemy is pulling off.
-    const announce = (text: string) => set({ specialBanner: { id: ++specialBannerSeq, text } });
+    const announce = (text: string) =>
+      set({ specialBanners: [...get().specialBanners, { id: ++specialBannerSeq, text }] });
 
     // Goblin pickpocket — steals a random un-equipped item from the bag.
     if (p.attackKind === 'steal') {
@@ -1202,7 +1269,7 @@ export const useGame = create<GameState>((set, get) => {
         set({ party: get().party!.map((c) => (c.id === target.id ? { ...c, stunned: 1 } : c)) });
         appendLog({ kind: 'info', text: `${target.name} оглушён!` });
         const idx = get().party!.findIndex((c) => c.id === target.id);
-        pushVfx({ kind: 'number', id: vfxId(), text: 'ОГЛУШЁН', tone: 'miss', target: { kind: 'hero', partyIdx: idx }, t0: performance.now() });
+        pushFloater({ kind: 'status', text: 'ОГЛУШЁН', target: { kind: 'hero', partyIdx: idx }, t0: performance.now() });
       }
     }
   }
@@ -1290,11 +1357,9 @@ export const useGame = create<GameState>((set, get) => {
 
     if (outcome.miss) {
       appendLog({ kind: 'miss', text: `${actorName} → ${targetName}: промах.` });
-      pushVfx({
-        kind: 'number',
-        id: vfxId(),
+      pushFloater({
+        kind: 'miss',
         text: 'мимо',
-        tone: 'miss',
         target: targetIsHero ? { kind: 'hero', partyIdx } : { kind: 'enemy', enemyId: p.target!.id },
         t0: now,
       });
@@ -1311,11 +1376,11 @@ export const useGame = create<GameState>((set, get) => {
           kind: outcome.crit ? 'crit' : 'damage',
           text: `${actorName} → ${targetName}: ${final}.${critTag}${resistSuffix(outcome.dtype, resistPct)}`,
         });
-        pushVfx({
-          kind: 'number',
-          id: vfxId(),
+        pushFloater({
+          kind: 'damage',
+          dtype: outcome.dtype,
+          crit: outcome.crit,
           text: outcome.crit ? `−${final} КРИТ!` : `−${final}`,
-          tone: outcome.crit ? 'crit' : 'dmg',
           target: { kind: 'enemy', enemyId: p.target!.id },
           t0: now,
         });
@@ -1376,7 +1441,7 @@ export const useGame = create<GameState>((set, get) => {
         const now2 = performance.now();
         if (off.miss) {
           appendLog({ kind: 'miss', text: `${actorName} (вторая рука) → ${targetName}: промах.` });
-          pushVfx({ kind: 'number', id: vfxId(), text: 'мимо', tone: 'miss', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2 });
+          pushFloater({ kind: 'miss', text: 'мимо', target: { kind: 'enemy', enemyId: p.target!.id }, seq: 1, t0: now2 });
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
           const { final, resistPct } = damageEnemyTyped(p.target!.id, off.damage, off.dtype);
@@ -1384,10 +1449,10 @@ export const useGame = create<GameState>((set, get) => {
             kind: off.crit ? 'crit' : 'damage',
             text: `${actorName} (вторая рука) → ${targetName}: ${final}.${critTag}${resistSuffix(off.dtype, resistPct)}`,
           });
-          pushVfx({
-            kind: 'number', id: vfxId(),
+          pushFloater({
+            kind: 'damage', dtype: off.dtype, crit: off.crit,
             text: off.crit ? `−${final} КРИТ!` : `−${final}`,
-            tone: off.crit ? 'crit' : 'dmg', target: { kind: 'enemy', enemyId: p.target!.id }, t0: now2,
+            target: { kind: 'enemy', enemyId: p.target!.id }, seq: 1, t0: now2,
           });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
           fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
@@ -1678,6 +1743,13 @@ export const useGame = create<GameState>((set, get) => {
       const fresh = fx.filter((d) => now - d.t0 < DAMAGE_FX_MS);
       if (fresh.length !== fx.length) set({ damageFx: fresh });
     },
+    floaters: [],
+    pruneFloaters: (now) => {
+      const fl = get().floaters;
+      if (fl.length === 0) return;
+      const fresh = fl.filter((f) => now - f.t0 < floaterLifetime(f));
+      if (fresh.length !== fl.length) set({ floaters: fresh });
+    },
     quests: {},
     trackedQuestId: null,
     questToasts: [],
@@ -1744,15 +1816,25 @@ export const useGame = create<GameState>((set, get) => {
     campfirePromptId: null,
     currentMapId: 'm1-dungeon',
     mapStates: {},
-    specialBanner: null,
+    specialBanners: [],
+    dismissSpecialBanner: (id) =>
+      set({ specialBanners: get().specialBanners.filter((b) => b.id !== id) }),
     npcs: [],
-    dialogueFlags: new Set<string>(),
+    worldFlags: new Set<string>(),
     dialogue: null,
 
     setScene: (scene) => set({ scene }),
     setParty: (party) => set({ party }),
     setMap: (map) => set({ map }),
     setOverlay: (overlay) => set({ overlay }),
+    setWorldFlag: (flag) => {
+      if (get().worldFlags.has(flag)) return;
+      set({ worldFlags: new Set(get().worldFlags).add(flag) });
+      runTriggers({ kind: 'flag-set', flag });
+    },
+    hasWorldFlag: (flag) => get().worldFlags.has(flag),
+    pendingCutscene: null,
+    dismissCutscene: () => set({ pendingCutscene: null }),
     setActiveHeroIdx: (idx) => set({ activeHeroIdx: idx }),
     openOverlayForHero: (overlay, heroIdx) => set({ overlay, activeHeroIdx: heroIdx }),
 
@@ -2095,7 +2177,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         currentMapId: 'm1-dungeon',
         mapStates: {},
-        dialogueFlags: new Set<string>(),
+        worldFlags: new Set<string>(),
         dialogue: null,
         map,
         enemies,
@@ -2126,10 +2208,12 @@ export const useGame = create<GameState>((set, get) => {
         quests: {},
         trackedQuestId: null,
         questToasts: [],
+        pendingCutscene: null,
       });
       // The dungeon's through-line (golem → fang-key → necromancer) is driven
       // by Bayun's quest, taken in conversation. The cache side-quest is ambient.
       get().startQuest('hidden-cache');
+      runTriggers({ kind: 'game-start' });
     },
 
     enemyAggroStep: (tickWeight = 1) => {
@@ -2350,7 +2434,7 @@ export const useGame = create<GameState>((set, get) => {
         enemies: curSnap ? fixEnemies(curSnap.enemies) : map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
         npcs: curSnap ? (curSnap.npcs ?? []) : map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y)),
         props: curSnap ? curSnap.props : map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId })),
-        dialogueFlags: new Set(save.flags ?? []),
+        worldFlags: new Set(save.flags ?? []),
         dialogue: null,
         logical: save.logical,
         visual: {
@@ -2381,16 +2465,18 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpName: null,
         lastLevelUpLevel: 0,
         doorPropId: null,
+        pendingCutscene: null,
       });
       return true;
     },
 
     setLogical: (next) => {
-      const { map, visited } = get();
+      const { map, visited, currentMapId } = get();
       if (!map) return;
       const nextVisited = new Set(visited);
       markVisited(nextVisited, map, next.x, next.y);
       set({ logical: next, visited: nextVisited });
+      runTriggers({ kind: 'enter-tile', mapId: currentMapId, x: next.x, y: next.y });
     },
 
     startAnim: (toX, toY, toAngle, duration) => {
@@ -2438,7 +2524,7 @@ export const useGame = create<GameState>((set, get) => {
         gold,
         inventory: nextInv,
         quests: get().quests,
-        flags: Array.from(get().dialogueFlags),
+        flags: Array.from(get().worldFlags),
       });
       return true;
     },
@@ -2564,7 +2650,7 @@ export const useGame = create<GameState>((set, get) => {
         pendingEngage: null,
         // Clear any leftover combat statuses from a previous fight.
         party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null, poison: null })),
-        specialBanner: null,
+        specialBanners: [],
         logical: { ...logical, facing },
         enemies: nextEnemies.map((e) => ({ ...e, stunned: 0, poison: null })),
         anim: {
@@ -2612,10 +2698,11 @@ export const useGame = create<GameState>((set, get) => {
         defending: new Set(),
         guarding: {},
         hoveredEnemyId: null,
-        specialBanner: null,
+        specialBanners: [],
         party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, stunned: 0, poison: null })) : party,
         enemies: get().enemies.map((e) => ({ ...e, stunned: 0, poison: null })),
       });
+      runTriggers({ kind: 'combat-end', mapId: get().currentMapId });
     },
 
     spendCharacteristicPoint: (heroId, attr) => {
@@ -2894,7 +2981,7 @@ export const useGame = create<GameState>((set, get) => {
       if (kind === 'heal-hp') {
         applyHealToHero(targetHeroId, amount);
         appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} HP.` });
-        pushVfx({ kind: 'number', id: vfxId(), text: `+${amount}`, tone: 'dmg', target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+        pushFloater({ kind: 'heal', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
       } else if (kind === 'heal-mana') {
         set((cur) => ({
           party: cur.party!.map((c) =>
@@ -2902,7 +2989,7 @@ export const useGame = create<GameState>((set, get) => {
           ),
         }));
         appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} маны.` });
-        pushVfx({ kind: 'number', id: vfxId(), text: `+${amount}M`, tone: 'dmg', target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
+        pushFloater({ kind: 'mana', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
       }
 
       // Item use costs the turn (instant, no animation)

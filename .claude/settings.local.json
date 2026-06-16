@@ -38,7 +38,10 @@
       "Bash(\"/c/Program Files/nodejs/node.exe\" -e \"const fs=require\\('fs'\\);const p='src/engine/state.ts';let s=fs.readFileSync\\(p,'utf8'\\);s=s.replace\\(/kind: 'started' }\\\\]/g,\\\\\"kind: 'started' as const }]\\\\\"\\).replace\\(/kind: 'completed' }\\\\]/g,\\\\\"kind: 'completed' as const }]\\\\\"\\).replace\\(/kind: 'failed' }\\\\]/g,\\\\\"kind: 'failed' as const }]\\\\\"\\);fs.writeFileSync\\(p,s\\);console.log\\('done'\\);\")",
       "Bash(\"/c/Program Files/nodejs/node.exe\" ./node_modules/typescript/bin/tsc --noEmit)",
       "Bash(echo \"EXIT: $?\")",
-      "Bash(\"/c/Program Files/nodejs/node.exe\" tmp/gen-maps.cjs)"
+      "Bash(\"/c/Program Files/nodejs/node.exe\" tmp/gen-maps.cjs)",
+      "Bash(npm run *)",
+      "Bash(git check-ignore *)",
+      "Bash(echo \"exit: $?\")"
     ]
   }
 }

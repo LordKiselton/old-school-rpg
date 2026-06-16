@@ -1,9 +1,37 @@
 import type { Attribute, ClassId } from './classes';
 import { SPELLS, type SpellId } from './spells';
 import type { DamageType, Resists } from '../combat/damage';
-import type { Dice } from '../combat/dice';
+import { type Dice, avgDice } from '../combat/dice';
 
 export type ItemType = 'weapon' | 'armor' | 'shield' | 'accessory' | 'consumable' | 'misc';
+
+/** Loot rarity ladder. Authoring guide (stats are hand-set, NOT auto-budgeted):
+ *  common — a plain base bonus; fine — base + 1 thematic bonus; rare — base + 2;
+ *  unique — carries an `aspect` (build-defining trait). Rarity drives colour,
+ *  price and drop-weight. (legendary — post-demo, deliberately omitted.) */
+export type Rarity = 'common' | 'fine' | 'rare' | 'unique';
+
+export const RARITY_LABEL: Record<Rarity, string> = {
+  common: 'Обычный', fine: 'Добротный', rare: 'Редкий', unique: 'Уникальный',
+};
+export const RARITY_COLOR: Record<Rarity, string> = {
+  common: '#cfc09a', fine: '#79c66b', rare: '#5aa9e6', unique: '#c77dff',
+};
+
+/** A status applied on a successful hit (interesting weapons / unique aspects).
+ *  Mirrors the spell rider shape. NOTE: combat application is wired with item
+ *  content (Этап 4) — the field is the authoring seam. */
+export interface OnHitRider {
+  status: 'poison' | 'stun';
+  chance: number; // 0-1
+  turns: number;
+  power?: number; // poison damage per tick
+}
+
+/** Unique-item aspect id (a build-defining trait, e.g. vampirism). The aspect
+ *  catalog + drop generator are designed in a dedicated session; this is the
+ *  typed seam so `unique` items can already reference one. */
+export type AspectId = string;
 
 /** Spell-scroll item ids — one per spell, generated as `scroll-<spellId>`. */
 export type ScrollId = `scroll-${SpellId}`;
@@ -90,6 +118,43 @@ export interface ItemDef {
   /** Reading this scroll teaches the spell to an eligible caster (then it's
    *  consumed). Only a class listed on the spell can learn it. */
   teachesSpell?: SpellId;
+  /** Loot rarity (default 'common'). Drives colour / price / drop-weight. */
+  rarity?: Rarity;
+  /** Explicit gold value override; otherwise derived (see `itemValue`). */
+  value?: number;
+  /** Status applied on a successful hit (interesting / unique weapons). */
+  onHitRider?: OnHitRider;
+  /** Unique-item aspect (rarity 'unique'). Catalog designed separately. */
+  aspect?: AspectId;
+}
+
+/** Rough mechanical "power" of an item — feeds value & loot ranking. */
+export function itemPower(def: ItemDef): number {
+  let p = 0;
+  if (def.damage) p += avgDice(def.damage) * 3;
+  if (def.armorDefense) p += def.armorDefense * 4;
+  if (def.spellPower) p += def.spellPower * 4;
+  if (def.attrBonus) p += Object.values(def.attrBonus).reduce((a, b) => a + (b ?? 0), 0) * 3;
+  if (def.resists) p += Object.values(def.resists).reduce((a, b) => a + (b ?? 0), 0) * 0.2;
+  if (def.consumeEffect) p += def.consumeEffect.amount * 0.5;
+  if (def.onHitRider) p += 6;
+  if (def.aspect) p += 10;
+  return p;
+}
+
+const RARITY_VALUE_MULT: Record<Rarity, number> = { common: 1, fine: 1.8, rare: 3, unique: 6 };
+
+/** Gold buy-price of an item: explicit override, else power × rarity multiplier. */
+export function itemValue(def: ItemDef): number {
+  if (def.value != null) return def.value;
+  const base = 4 + itemPower(def);
+  return Math.max(1, Math.round(base * RARITY_VALUE_MULT[def.rarity ?? 'common']));
+}
+
+/** Fraction of buy-price a vendor pays when the party sells. */
+export const SELL_FRACTION = 0.4;
+export function sellValue(def: ItemDef): number {
+  return Math.max(1, Math.floor(itemValue(def) * SELL_FRACTION));
 }
 
 /** Default scaling attribute for a weapon category. */

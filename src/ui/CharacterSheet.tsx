@@ -70,10 +70,6 @@ const DERIVED_HINT: Record<string, Hint> = {
     title: 'Сила заклинаний',
     body: 'Дар, усиленный посохами, жезлами и святынями. Плоской добавкой усиливает урон и лечение каждого заклинания.',
   },
-  dualWield: {
-    title: 'Парные атаки',
-    body: 'Два лёгких клинка в обеих руках позволяют нанести второй удар за ход — слабее основного, но опасный в умелых руках.',
-  },
   init: {
     title: 'Инициатива',
     body: 'Очерёдность хода в бою (d20 + Ловкость). Проворные бойцы действуют первыми и могут ударить, пока враг ещё медлит.',
@@ -237,12 +233,6 @@ export function CharacterSheet() {
                 <span>Уклонение</span>
                 <span className="val">{dodgePct}%</span>
               </li>
-              {stats.dualWield && (
-                <li className="hint-row" {...hov(DERIVED_HINT.dualWield)}>
-                  <span>Парные атаки</span>
-                  <span className="val">⚔⚔</span>
-                </li>
-              )}
               <li className="hint-row" {...hov(DERIVED_HINT.init)}>
                 <span>Инициатива</span>
                 <span className="val">+{effDex}</span>

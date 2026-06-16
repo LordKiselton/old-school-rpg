@@ -1,11 +1,13 @@
 /**
  * Player settings — small global, persisted to localStorage so they survive
  * across sessions (separate from the game save). Read by the relevant systems
- * (Viewport shake, DustOverlay, DamageOverlay …). Start minimal; extend freely.
+ * (Viewport shake, DustOverlay, DamageOverlay, i18n …). Start minimal; extend freely.
  */
 import { create } from 'zustand';
+import type { Lang } from '../i18n';
 
-export interface Settings {
+/** Boolean toggles (driven by `toggle`). */
+export interface BoolSettings {
   /** Screen shake on combat hits. */
   shake: boolean;
   /** Ambient floating dust motes in the dungeon. */
@@ -14,10 +16,16 @@ export interface Settings {
   damageNumbers: boolean;
 }
 
+export interface Settings extends BoolSettings {
+  /** UI language. */
+  lang: Lang;
+}
+
 const DEFAULTS: Settings = {
   shake: true,
   dust: true,
   damageNumbers: true,
+  lang: 'ru',
 };
 
 const KEY = 'vk-rpg.settings.v1';
@@ -33,18 +41,28 @@ function load(): Settings {
 }
 
 interface SettingsStore extends Settings {
-  toggle: (key: keyof Settings) => void;
+  toggle: (key: keyof BoolSettings) => void;
+  setLang: (lang: Lang) => void;
+}
+
+function persist(s: Settings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      shake: s.shake, dust: s.dust, damageNumbers: s.damageNumbers, lang: s.lang,
+    }));
+  } catch {
+    /* ignore */
+  }
 }
 
 export const useSettings = create<SettingsStore>((set, get) => ({
   ...load(),
   toggle: (key) => {
     set({ [key]: !get()[key] } as Partial<SettingsStore>);
-    const { shake, dust, damageNumbers } = get();
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ shake, dust, damageNumbers }));
-    } catch {
-      /* ignore */
-    }
+    persist(get());
+  },
+  setLang: (lang) => {
+    set({ lang });
+    persist(get());
   },
 }));
