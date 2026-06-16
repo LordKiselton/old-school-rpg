@@ -72,6 +72,7 @@ export function CharacterCreation() {
       game.setParty(next.map(withStarterGear));
       game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
       game.setScene('dungeon');
+      game.playCutscene('intro'); // intro plays over the freshly-loaded dungeon
     } else {
       setMembers(next);
       setDraft(freshDraft());

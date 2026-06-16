@@ -24,6 +24,7 @@ import { LevelUpModal } from './ui/LevelUpModal';
 import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { FloatersOverlay } from './ui/FloatersOverlay';
+import { CutsceneOverlay } from './ui/CutsceneOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
 import { CharacterCreation } from './ui/CharacterCreation';
 import { StartMenu } from './ui/StartMenu';
@@ -95,6 +96,7 @@ export function App() {
       {scene === 'dungeon' && (
         <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
       )}
+      <CutsceneOverlay />
     </div>
   );
 }

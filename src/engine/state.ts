@@ -197,6 +197,8 @@ export interface GameState extends UiSlice {
   /** Cutscene id queued by a trigger, awaiting the cutscene overlay (Этап 2).
    *  null = nothing pending. */
   pendingCutscene: string | null;
+  /** Queue a cutscene by id (intro, region beats, …) for the overlay to play. */
+  playCutscene: (id: string) => void;
   /** Dismiss the queued cutscene (overlay calls this when the player closes it). */
   dismissCutscene: () => void;
   /** Active conversation, or null. `history` is the running transcript. */
@@ -1942,6 +1944,7 @@ export const useGame = create<GameState>((set, get) => {
     },
     hasWorldFlag: (flag) => get().worldFlags.has(flag),
     pendingCutscene: null,
+    playCutscene: (id) => set({ pendingCutscene: id }),
     dismissCutscene: () => set({ pendingCutscene: null }),
 
     addItems: (stacks) => {

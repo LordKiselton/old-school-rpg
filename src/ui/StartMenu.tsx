@@ -57,6 +57,7 @@ export function StartMenu() {
     game.setParty(buildReferenceParty());
     game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
     game.setScene('dungeon');
+    game.playCutscene('intro'); // intro plays over the freshly-loaded dungeon
   };
   const onCreate = () => useGame.getState().setScene('creation');
   const onLoad = () => {
