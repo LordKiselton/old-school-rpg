@@ -87,8 +87,6 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'archmage-staff', count: 1, chance: 0.08 },
       { itemId: 'scroll-disintegrate', count: 1, chance: 0.1 },
       { itemId: 'scroll-resurrection', count: 1, chance: 0.1 },
-      // Guaranteed: the fang-key that opens the necromancer's quest door.
-      { itemId: 'monster-door-key', count: 1, chance: 1 },
     ],
     spritePaths: {
       idle: '/sprites/golem-idle.png',

@@ -49,6 +49,11 @@ export function initInput(): () => void {
       if (action === 'cancel') state.closeCampfirePrompt();
       return;
     }
+    // A conversation is an interrupt too — Esc ends it, everything else waits.
+    if (state.dialogue) {
+      if (action === 'cancel') state.closeDialogue();
+      return;
+    }
 
     // Overlay-aware shortcuts. I and C toggle their respective overlays
     // (and switch between them if the other is open). Esc always closes.
@@ -212,6 +217,12 @@ function tryMove(nx: number, ny: number) {
   );
   if (onTile) {
     tryEngage(nx, ny, nx, ny);
+    return;
+  }
+  // Walking into an NPC — talk on contact (NPCs block the tile, like enemies).
+  const npcOnTile = game.npcs.find((n) => !n.gone && n.x === nx && n.y === ny);
+  if (npcOnTile) {
+    game.interactNpc(npcOnTile.id);
     return;
   }
   // Move first, then check post-move adjacency. The combat scene transition

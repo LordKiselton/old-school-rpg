@@ -3360,3 +3360,102 @@ body {
 .member-badge.buff { color: #c9a64a; border-color: #6a5320; }
 .member-badge.ko { color: #c8443a; border-color: #5a2420; }
 .cast-target-empty { padding: 8px 10px; color: var(--ink-dim, #9a8f7a); font-size: 13px; }
+
+/* ── Dialogue ─────────────────────────────────────────────────────────────── */
+.dialogue-root {
+  align-items: flex-end;          /* panel sits at the bottom, NPC visible above */
+  justify-content: center;
+  pointer-events: none;            /* only the panel catches clicks */
+  background: transparent;         /* no screen dim — keep the NPC fully visible */
+}
+.dialogue-panel {
+  pointer-events: auto;
+  width: min(760px, 94vw);
+  /* Bottom edge level with the bottom of the portrait cards (party HUD sits
+     10px up). Covers the HP-bar / name clutter that's irrelevant mid-talk. */
+  margin-bottom: 12px;
+  /* Fixed overall height → the window never jumps as options/lines change;
+     only the transcript inside flexes. */
+  height: 46vh;
+  background: #0a0a08;
+  border: 1px solid #ffd76b;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+}
+.dialogue-name {
+  color: #ffd76b;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #2a2618;
+  background: #14130d;
+}
+.dialogue-scroll {
+  /* Flexes within the fixed-height panel — absorbs option-count changes so the
+     window itself stays put; new lines scroll inside. */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;       /* child offsetTop is measured against this box */
+  padding: 12px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #6a5320 #14130d;
+}
+.dialogue-scroll::-webkit-scrollbar { width: 10px; }
+.dialogue-scroll::-webkit-scrollbar-track { background: #14130d; border: 1px solid #2a2618; }
+.dialogue-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(#7a5f24, #4a3a16);
+  border: 1px solid #2a2618;
+}
+.dialogue-line { margin: 0 0 10px; line-height: 1.5; font-size: 16px; transition: opacity 0.25s; }
+.dialogue-line.npc { color: #e3d4a6; }
+.dialogue-line.player { color: #7fb0d8; font-style: italic; }
+/* Older lines recede so the eye lands on the current reply. */
+.dialogue-line.dim { opacity: 0.42; }
+.dialogue-caret {
+  color: #ffd76b;
+  margin-left: 1px;
+  animation: dialogue-caret 0.7s steps(1) infinite;
+}
+@keyframes dialogue-caret { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
+.dialogue-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Fixed answer area → the transcript above never resizes when options
+     appear/disappear, so text doesn't jump while reading. Sized to fit four
+     options without scrolling; a fifth+ scrolls. */
+  height: 184px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-top: 1px solid #2a2618;
+  background: #100f0a;
+  scrollbar-width: thin;
+  scrollbar-color: #6a5320 #100f0a;
+}
+.dialogue-options::-webkit-scrollbar { width: 8px; }
+.dialogue-options::-webkit-scrollbar-thumb { background: #4a3a16; }
+.dialogue-option {
+  text-align: left;
+  background: #14130d;
+  border: 1px solid #2a2618;
+  color: #cfc09a;
+  font-size: 15px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: border-color 0.1s, background 0.1s, color 0.1s;
+}
+.dialogue-option:hover { border-color: #ffd76b; background: #1c1a10; color: #ffe9a0; }
+.dialogue-option.check { color: #b98bd8; }
+.dialogue-check { color: #b98bd8; font-weight: bold; margin-right: 6px; }
+.dialogue-hint {
+  color: #6a6346;
+  font-size: 14px;
+  font-style: italic;
+  text-align: center;
+  padding: 8px 0;
+  animation: dialogue-hint-pulse 1.1s ease-in-out infinite;
+}
+@keyframes dialogue-hint-pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 0.9; } }

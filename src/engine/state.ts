@@ -8,6 +8,11 @@ import { ENEMIES, rollEnemyLoot } from '../data/enemies';
 import { makeEnemy } from '../world/enemy';
 import type { Prop } from '../world/prop';
 import { makeProp } from '../world/prop';
+import type { Npc } from '../world/npc';
+import { makeNpc } from '../world/npc';
+import { NPCS } from '../data/npcs';
+import type { DialogueSpeaker, DialogueEffect } from '../data/dialogues';
+import { DIALOGUES, condMet } from '../data/dialogues';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS } from '../data/items';
 import { rollChestLoot } from '../data/props';
@@ -150,6 +155,9 @@ interface GameState {
   hoveredEnemyId: string | null;
   /** Prop (chest) currently hovered in the dungeon — silhouette highlight. */
   hoveredPropId: string | null;
+  /** NPC currently hovered in the dungeon — silhouette highlight. */
+  hoveredNpcId: string | null;
+  setHoveredNpc: (id: string | null) => void;
   /** When non-null, a door prompt modal is open. Movement is blocked. */
   doorPropId: string | null;
   /** Which map is currently loaded — used by door logic to look up
@@ -158,10 +166,25 @@ interface GameState {
   /** Per-map world snapshots (enemies / props / explored tiles) cached when the
    *  party leaves a room, so killed enemies stay dead and opened chests stay
    *  open on return. Session-only (not persisted to disk). */
-  mapStates: Record<string, { enemies: Enemy[]; props: Prop[]; visited: Set<number> }>;
+  mapStates: Record<string, { enemies: Enemy[]; props: Prop[]; npcs: Npc[]; visited: Set<number> }>;
   /** Big on-screen announcement when an enemy uses a special ability. Keyed by
    *  `id` so the banner component remounts and replays its animation. */
   specialBanner: { id: number; text: string } | null;
+  /** World NPCs on the current map. */
+  npcs: Npc[];
+  /** Persistent world flags set by dialogue/events (drives reactivity & once). */
+  dialogueFlags: Set<string>;
+  /** Active conversation, or null. `history` is the running transcript. */
+  dialogue: {
+    npcId: string;
+    nodeId: string;
+    history: { speaker: DialogueSpeaker | 'player'; text: string }[];
+  } | null;
+  /** Open a conversation with an NPC (tap / contact / proximity). */
+  interactNpc: (npcId: string) => void;
+  /** Pick option `idx` of the current dialogue node (original index). */
+  chooseDialogueOption: (idx: number) => void;
+  closeDialogue: () => void;
 
   setScene: (scene: Scene) => void;
   setParty: (party: Character[]) => void;
@@ -370,21 +393,24 @@ export const useGame = create<GameState>((set, get) => {
     // (killed enemies stay dead, opened/looted chests stay open).
     const mapStates = {
       ...cur.mapStates,
-      [currentMapId]: { enemies: cur.enemies, props: cur.props, visited: cur.visited },
+      [currentMapId]: { enemies: cur.enemies, props: cur.props, npcs: cur.npcs, visited: cur.visited },
     };
 
     const newMap = buildMap(target.mapId);
     const cached = mapStates[target.mapId];
     let enemies: Enemy[];
     let newProps: Prop[];
+    let npcs: Npc[];
     let visited: Set<number>;
     if (cached) {
       // Returning to a visited room — restore its remembered state.
       enemies = cached.enemies;
       newProps = cached.props;
+      npcs = cached.npcs;
       visited = new Set(cached.visited);
     } else {
       enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+      npcs = newMap.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y));
       newProps = newMap.propSpawns.map((s) =>
         makeProp(s.type, s.x, s.y, {
           locked: s.locked,
@@ -402,6 +428,7 @@ export const useGame = create<GameState>((set, get) => {
       mapStates,
       map: newMap,
       enemies,
+      npcs,
       props: newProps,
       logical: { x: target.exitX, y: target.exitY, facing: target.exitFacing },
       visual: {
@@ -416,6 +443,7 @@ export const useGame = create<GameState>((set, get) => {
       defending: new Set(),
       guarding: {},
       doorPropId: null,
+      dialogue: null,
     });
   }
 
@@ -430,6 +458,55 @@ export const useGame = create<GameState>((set, get) => {
 
   function inventoryCount(itemId: ItemId): number {
     return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
+  }
+
+  /** Condition-evaluation context for dialogue (quests / flags / inventory). */
+  function dialogueCtx() {
+    const cs = get();
+    return {
+      quests: cs.quests,
+      flags: cs.dialogueFlags,
+      hasItem: (id: ItemId) => cs.inventory.some((st) => st.itemId === id && st.count > 0),
+    };
+  }
+
+  /** Apply a dialogue node/option's effects to the world. */
+  function applyDialogueEffects(effects: DialogueEffect[], npcId: string) {
+    for (const e of effects) {
+      switch (e.kind) {
+        case 'quest-start': if (e.quest) get().startQuest(e.quest); break;
+        case 'quest-advance': if (e.quest) get().advanceQuest(e.quest, e.stage); break;
+        case 'quest-complete': if (e.quest) get().completeQuest(e.quest); break;
+        case 'quest-fail': if (e.quest) get().failQuest(e.quest); break;
+        case 'give-item': if (e.item) get().addItems([{ itemId: e.item, count: e.count ?? 1 }]); break;
+        case 'take-item':
+          if (e.item) for (let i = 0; i < (e.count ?? 1); i++) consumeOneItem(e.item);
+          break;
+        case 'set-flag':
+          if (e.flag) set({ dialogueFlags: new Set(get().dialogueFlags).add(e.flag) });
+          break;
+        case 'leave':
+          set({ npcs: get().npcs.map((n) => (n.id === npcId ? { ...n, gone: true } : n)) });
+          break;
+        case 'go-hostile': {
+          const npc = get().npcs.find((n) => n.id === npcId);
+          const def = npc ? NPCS[npc.type] : null;
+          if (npc && def?.enemyType) {
+            const foe = makeEnemy(def.enemyType, npc.x, npc.y);
+            set({
+              npcs: get().npcs.map((n) => (n.id === npcId ? { ...n, gone: true, hostile: true } : n)),
+              enemies: [...get().enemies, foe],
+              dialogue: null,
+            });
+            get().startCombat([foe.id], npc.x, npc.y);
+          }
+          break;
+        }
+        case 'open-trade':
+          // Phase 3 — trading UI. For now a no-op hook.
+          break;
+      }
+    }
   }
 
   /** Permanently unlock a door prop once it's been opened (key spent / lock
@@ -592,6 +669,12 @@ export const useGame = create<GameState>((set, get) => {
       if (itemDrops.length > 0) {
         get().addItems(itemDrops);
       }
+      // World flags: boss deaths drive Bayun's quest (golem → fang-key, necro → reward).
+      const killedType = (killedEnemy as Enemy).type;
+      if (killedType === 'golem' || killedType === 'necromancer') {
+        const flag = killedType === 'golem' ? 'golem-slain' : 'necro-slain';
+        set({ dialogueFlags: new Set(get().dialogueFlags).add(flag) });
+      }
       // A slain thief drops whatever it pilfered — returned to the party.
       const stolen = (killedEnemy as Enemy).stolenItems;
       if (stolen && stolen.length > 0) {
@@ -630,10 +713,6 @@ export const useGame = create<GameState>((set, get) => {
           kind: 'info',
           text: `${promo.name} получает уровень ${promo.level}!`,
         });
-      }
-      // Quest hook: the Iron Golem is the main quest's boss.
-      if ((killedEnemy as Enemy).type === 'golem') {
-        get().completeQuest('iron-heart');
       }
     }
   }
@@ -1633,12 +1712,16 @@ export const useGame = create<GameState>((set, get) => {
     },
     hoveredEnemyId: null,
     hoveredPropId: null,
+    hoveredNpcId: null,
     doorPropId: null,
     chestPromptId: null,
     campfirePromptId: null,
     currentMapId: 'm1-dungeon',
     mapStates: {},
     specialBanner: null,
+    npcs: [],
+    dialogueFlags: new Set<string>(),
+    dialogue: null,
 
     setScene: (scene) => set({ scene }),
     setParty: (party) => set({ party }),
@@ -1744,6 +1827,73 @@ export const useGame = create<GameState>((set, get) => {
       next.add(itemId);
       set({ seenItems: next });
     },
+
+    // ── NPC dialogue ─────────────────────────────────────────────────────
+    interactNpc: (npcId) => {
+      const s = get();
+      if (s.combat || s.dialogue) return;
+      const npc = s.npcs.find((n) => n.id === npcId && !n.gone && !n.hostile);
+      if (!npc) return;
+      const def = NPCS[npc.type];
+      const dlg = DIALOGUES[def.dialogueId];
+      if (!dlg) return;
+      // Greeting stops the proximity auto-trigger from firing every step.
+      set({ npcs: s.npcs.map((n) => (n.id === npcId ? { ...n, talkedTo: true } : n)) });
+      // Choose the opening node by world state (first matching entry wins).
+      const ctx = dialogueCtx();
+      let nodeId = dlg.start;
+      for (const e of dlg.entries ?? []) {
+        if (condMet(e.cond, ctx)) { nodeId = e.node; break; }
+      }
+      const node = dlg.nodes[nodeId];
+      if (!node) return;
+      set({ dialogue: { npcId, nodeId, history: [{ speaker: node.speaker ?? 'npc', text: node.text }] } });
+      applyDialogueEffects(node.onEnter ?? [], npcId);
+    },
+
+    chooseDialogueOption: (idx) => {
+      const s = get();
+      const d = s.dialogue;
+      if (!d) return;
+      const npc = s.npcs.find((n) => n.id === d.npcId);
+      const def = npc ? NPCS[npc.type] : null;
+      const dlg = def ? DIALOGUES[def.dialogueId] : null;
+      const node = dlg?.nodes[d.nodeId];
+      if (!dlg || !node) return;
+      const opt = node.options[idx];
+      if (!opt || !condMet(opt.cond, dialogueCtx())) return;
+
+      // Record the player's line.
+      set({ dialogue: { ...d, history: [...d.history, { speaker: 'player', text: opt.text }] } });
+      applyDialogueEffects(opt.effects ?? [], d.npcId);
+      // An effect (go-hostile) may have torn down the conversation.
+      if (!get().dialogue) return;
+
+      // Resolve where we go next (skill checks route success/fail; UI for the
+      // odds is Phase 2 — the roll itself is live).
+      let toId: string | 'end' | undefined = opt.to;
+      if (opt.check) {
+        const party = get().party ?? [];
+        const attrVal = party.reduce((m, c) => Math.max(m, c.attributes[opt.check!.attr]), 0);
+        const r = rollSkill(attrVal, opt.check.dc);
+        toId = r.success ? opt.check.success : opt.check.fail;
+      }
+      if (!toId || toId === 'end') { get().closeDialogue(); return; }
+      const nextNode = dlg.nodes[toId];
+      if (!nextNode) { get().closeDialogue(); return; }
+      applyDialogueEffects(nextNode.onEnter ?? [], d.npcId);
+      if (!get().dialogue) return;
+      const cur = get().dialogue!;
+      set({
+        dialogue: {
+          npcId: d.npcId,
+          nodeId: toId,
+          history: [...cur.history, { speaker: nextNode.speaker ?? 'npc', text: nextNode.text }],
+        },
+      });
+    },
+
+    closeDialogue: () => set({ dialogue: null }),
 
     promptDoor: (propId) => set({ doorPropId: propId }),
     closeDoorPrompt: () => set({ doorPropId: null }),
@@ -1913,13 +2063,17 @@ export const useGame = create<GameState>((set, get) => {
       const visited = new Set<number>();
       markVisited(visited, map, map.startX, map.startY);
       const enemies = map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
+      const npcs = map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y));
       const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId }));
       clearSave();
       set({
         currentMapId: 'm1-dungeon',
         mapStates: {},
+        dialogueFlags: new Set<string>(),
+        dialogue: null,
         map,
         enemies,
+        npcs,
         props,
         logical,
         visual: { x: map.startX + 0.5, y: map.startY + 0.5, angle: angleForFacing(facing) },
@@ -1947,17 +2101,29 @@ export const useGame = create<GameState>((set, get) => {
         trackedQuestId: null,
         questToasts: [],
       });
-      get().startQuest('iron-heart');
+      // The dungeon's through-line (golem → fang-key → necromancer) is driven
+      // by Bayun's quest, taken in conversation. The cache side-quest is ambient.
       get().startQuest('hidden-cache');
     },
 
     enemyAggroStep: (tickWeight = 1) => {
       const s = get();
-      if (s.combat || s.pendingEngage || !s.map || !s.party) return;
+      if (s.combat || s.pendingEngage || s.dialogue || !s.map || !s.party) return;
       const map = s.map;
       const px = s.logical.x;
       const py = s.logical.y;
       const now = performance.now();
+
+      // Story/quest NPCs greet the party when it steps alongside them (so they
+      // aren't walked past unnoticed). Friendly — no aggro, just opens talk.
+      for (const n of s.npcs) {
+        if (n.gone || n.hostile || n.talkedTo) continue;
+        if (NPCS[n.type].behavior !== 'approach') continue;
+        if (Math.max(Math.abs(px - n.x), Math.abs(py - n.y)) <= 1) {
+          get().interactNpc(n.id);
+          return;
+        }
+      }
 
       // 1. Engagement is checked from CURRENT positions — an enemy already in
       //    range engages from where it stands and does NOT take a pursuit step
@@ -2146,7 +2312,7 @@ export const useGame = create<GameState>((set, get) => {
       const mapStates: GameState['mapStates'] = {};
       for (const [id, snap] of Object.entries(save.maps)) {
         if (id === currentMapId) continue;
-        mapStates[id] = { enemies: fixEnemies(snap.enemies), props: snap.props, visited: new Set(snap.visited) };
+        mapStates[id] = { enemies: fixEnemies(snap.enemies), npcs: snap.npcs ?? [], props: snap.props, visited: new Set(snap.visited) };
       }
       set({
         currentMapId,
@@ -2154,7 +2320,10 @@ export const useGame = create<GameState>((set, get) => {
         map,
         party: restoredParty,
         enemies: curSnap ? fixEnemies(curSnap.enemies) : map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
+        npcs: curSnap ? (curSnap.npcs ?? []) : map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y)),
         props: curSnap ? curSnap.props : map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId })),
+        dialogueFlags: new Set(save.flags ?? []),
+        dialogue: null,
         logical: save.logical,
         visual: {
           x: save.logical.x + 0.5,
@@ -2212,7 +2381,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     restParty: () => {
-      const { party, enemies, props, logical, visited, gold, inventory } = get();
+      const { party, enemies, npcs, props, logical, visited, gold, inventory } = get();
       if (!party) return false;
       // A camp costs one ration — no food, no rest/save.
       const rIdx = inventory.findIndex((s) => s.itemId === 'rations' && s.count > 0);
@@ -2228,11 +2397,11 @@ export const useGame = create<GameState>((set, get) => {
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
-      const maps: Record<string, { enemies: Enemy[]; props: Prop[]; visited: number[] }> = {};
+      const maps: Record<string, { enemies: Enemy[]; npcs: Npc[]; props: Prop[]; visited: number[] }> = {};
       for (const [id, snap] of Object.entries(mapStates)) {
-        maps[id] = { enemies: snap.enemies, props: snap.props, visited: Array.from(snap.visited) };
+        maps[id] = { enemies: snap.enemies, npcs: snap.npcs, props: snap.props, visited: Array.from(snap.visited) };
       }
-      maps[currentMapId] = { enemies, props, visited: Array.from(visited) };
+      maps[currentMapId] = { enemies, npcs, props, visited: Array.from(visited) };
       writeSave({
         party: nextParty,
         logical,
@@ -2241,6 +2410,7 @@ export const useGame = create<GameState>((set, get) => {
         gold,
         inventory: nextInv,
         quests: get().quests,
+        flags: Array.from(get().dialogueFlags),
       });
       return true;
     },
@@ -2276,7 +2446,6 @@ export const useGame = create<GameState>((set, get) => {
       if (inFight.length === 0) return;
 
       // Quest: facing the golem advances the main quest to its boss stage.
-      if (inFight.some((e) => e.type === 'golem')) get().advanceQuest('iron-heart', 1);
 
       const dx = faceX - logical.x;
       const dy = faceY - logical.y;
@@ -2423,6 +2592,7 @@ export const useGame = create<GameState>((set, get) => {
 
     setHoveredEnemy: (id) => set({ hoveredEnemyId: id }),
     setHoveredProp: (id) => set({ hoveredPropId: id }),
+    setHoveredNpc: (id) => set({ hoveredNpcId: id }),
 
     /** Abandon the current run and return to the main menu (used after a
      *  party wipe). Combat state is cleared; the save on disk is untouched so

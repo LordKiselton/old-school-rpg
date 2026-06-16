@@ -1,11 +1,18 @@
 import type { EnemyType } from '../data/enemies';
 import type { PropType, ChestTier } from '../data/props';
 import type { ItemId } from '../data/items';
+import type { NpcId } from '../data/npcs';
 
 export type Tile = 'wall' | 'floor' | 'door';
 
 export interface EnemySpawn {
   type: EnemyType;
+  x: number;
+  y: number;
+}
+
+export interface NpcSpawn {
+  type: NpcId;
   x: number;
   y: number;
 }
@@ -29,6 +36,7 @@ export interface GameMap {
   startX: number;
   startY: number;
   enemySpawns: EnemySpawn[];
+  npcSpawns: NpcSpawn[];
   propSpawns: PropSpawn[];
   /** Wall-tile indices (y*width+x) that carry a lit torch — rendered with the
    *  biome's torch wall texture and emitting light. */
@@ -43,6 +51,10 @@ const ENEMY_GLYPHS: Record<string, EnemyType> = {
   G: 'golem',
   N: 'necromancer',
   g: 'goblin',
+};
+
+const NPC_GLYPHS: Record<string, NpcId> = {
+  B: 'bayun',
 };
 
 const PROP_GLYPHS: Record<string, PropType> = {
@@ -80,6 +92,7 @@ export function loadMap(text: string): GameMap {
   const width = Math.max(...lines.map((l) => l.length));
   const tiles: Tile[] = new Array(width * height).fill('wall');
   const enemySpawns: EnemySpawn[] = [];
+  const npcSpawns: NpcSpawn[] = [];
   const propSpawns: PropSpawn[] = [];
   const torchWalls = new Set<number>();
   const questDoors = new Set<number>();
@@ -94,6 +107,12 @@ export function loadMap(text: string): GameMap {
       if (enemyType) {
         tiles[i] = 'floor';
         enemySpawns.push({ type: enemyType, x, y });
+        continue;
+      }
+      const npcType = NPC_GLYPHS[ch];
+      if (npcType) {
+        tiles[i] = 'floor';
+        npcSpawns.push({ type: npcType, x, y });
         continue;
       }
       const propType = PROP_GLYPHS[ch];
@@ -142,7 +161,7 @@ export function loadMap(text: string): GameMap {
       }
     }
   }
-  return { width, height, tiles, startX, startY, enemySpawns, propSpawns, torchWalls, questDoors };
+  return { width, height, tiles, startX, startY, enemySpawns, npcSpawns, propSpawns, torchWalls, questDoors };
 }
 
 export function tileAt(map: GameMap, x: number, y: number): Tile {

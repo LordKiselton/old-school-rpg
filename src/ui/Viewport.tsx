@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { render as raycastRender, type SpriteRender } from '../engine/raycaster';
 import { useGame } from '../engine/state';
 import { ENEMIES } from '../data/enemies';
+import { NPCS } from '../data/npcs';
 import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
 import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
@@ -72,7 +73,7 @@ export function Viewport() {
     const renderLoop = () => {
       const now = performance.now();
       const fullState = useGame.getState();
-      const { map, visual, logical, enemies, combat, props, hoveredEnemyId, hoveredPropId } = fullState;
+      const { map, visual, logical, enemies, combat, props, npcs, hoveredEnemyId, hoveredPropId, hoveredNpcId } = fullState;
 
       const dt = lastPropNow ? Math.min(64, now - lastPropNow) : 16;
       lastPropNow = now;
@@ -177,6 +178,26 @@ export function Viewport() {
             highlight: !combat && p.id === hoveredPropId,
           });
         }
+        // NPCs — billboards like enemies (slide tween when they approach).
+        for (const n of npcs) {
+          if (n.gone || n.hostile) continue; // hostile ones render as enemies
+          const url = NPCS[n.type].sprite;
+          let rx = n.x, ry = n.y;
+          if (n.move) {
+            const t = Math.min(1, (now - n.move.t0) / n.move.duration);
+            rx = n.move.fromX + (n.x - n.move.fromX) * t;
+            ry = n.move.fromY + (n.y - n.move.fromY) * t;
+          }
+          sprites.push({
+            x: rx,
+            y: ry,
+            image: getImage(url),
+            feetFrac: getMeta(url).feetFrac,
+            alpha: 1,
+            highlight: !combat && n.id === hoveredNpcId,
+          });
+        }
+
         // Collect light sources: campfires + wall torches + active spell flashes
         const lights: LightSource[] = [];
         for (const p of props) {

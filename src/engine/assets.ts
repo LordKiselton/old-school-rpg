@@ -8,6 +8,7 @@
  */
 import { BIOMES } from '../world/maps';
 import { ENEMIES } from '../data/enemies';
+import { NPCS } from '../data/npcs';
 import { PROPS } from '../data/props';
 import { ITEMS } from '../data/items';
 import { SPELLS } from '../data/spells';
@@ -29,6 +30,7 @@ export function collectAssetUrls(): string[] {
   for (const def of Object.values(ENEMIES)) {
     for (const path of Object.values(def.spritePaths)) urls.add(path);
   }
+  for (const def of Object.values(NPCS)) urls.add(def.sprite);
   for (const def of Object.values(PROPS)) {
     urls.add(def.spritePath);
     if (def.spritePathOpen) urls.add(def.spritePathOpen);

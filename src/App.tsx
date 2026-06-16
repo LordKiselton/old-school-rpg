@@ -19,6 +19,8 @@ import { DoorPrompt } from './ui/DoorPrompt';
 import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
 import { ChestOverlay } from './ui/ChestOverlay';
+import { NpcOverlay } from './ui/NpcOverlay';
+import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
 import { CharacterCreation } from './ui/CharacterCreation';
@@ -67,6 +69,7 @@ export function App() {
       <Hud />
       <div className="hud-bottom-bar" />
       {scene === 'dungeon' && <ChestOverlay />}
+      {scene === 'dungeon' && <NpcOverlay />}
       {scene === 'dungeon' && <QuestTracker />}
       {scene === 'combat' && <CombatHud />}
       <PartyHud />
@@ -83,6 +86,7 @@ export function App() {
       {scene === 'dungeon' && <NavBar />}
       <DoorPrompt />
       <ChestPrompt />
+      <DialogueOverlay />
       <CampfirePrompt />
       {scene === 'dungeon' && (
         <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>

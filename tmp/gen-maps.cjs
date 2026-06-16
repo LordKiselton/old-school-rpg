@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const OUT = path.join(__dirname, '..', 'src', 'world', 'maps');
-const WALKABLE = new Set(['.', 'S', 'K', 'G', 'N', 'g', 'C', 'L', 'T', 'X', 'F']);
+const WALKABLE = new Set(['.', 'S', 'K', 'G', 'N', 'g', 'B', 'C', 'L', 'T', 'X', 'F']);
 const DOORS = new Set(['D', '=', 'Q']);
 
 function mk(W, H) { return Array.from({ length: H }, () => Array(W).fill('#')); }
@@ -56,10 +56,12 @@ function validate(name, g) {
 // ───────────────────────── MAIN DUNGEON (24x16) ─────────────────────────────
 function mainDungeon() {
   const W = 24, H = 16, g = mk(W, H);
-  // Start alcove + tunnel down into the skeleton room.
-  rect(g, 1, 1, 3, 2); put(g, 1, 1, 'S');
-  vcorr(g, 2, 2, 5);
-  // Skeleton room (entry hall).
+  // Start corridor → Bayun's chamber (walled off from the chest hall) → a
+  // single corridor down into the skeleton hall.
+  hcorr(g, 1, 1, 3); put(g, 1, 1, 'S');
+  rect(g, 3, 1, 7, 3); put(g, 5, 2, 'B'); // Bayun the cat — antechamber
+  vcorr(g, 5, 3, 5);                       // corridor through the wall row (y4)
+  // Skeleton hall (first real room).
   rect(g, 1, 5, 8, 9);
   put(g, 2, 6, 'K'); put(g, 4, 6, 'K'); put(g, 6, 6, 'K'); put(g, 3, 8, 'K'); put(g, 6, 8, 'g');
   // East corridor → junction.
