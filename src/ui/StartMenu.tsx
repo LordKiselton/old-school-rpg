@@ -33,6 +33,7 @@ export function StartMenu() {
   const [panel, setPanel] = useState<Panel>('main');
   const [tagline] = useState(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)]);
   const [bgOk, setBgOk] = useState(true);
+  const [logoOk, setLogoOk] = useState(true);
   const [par, setPar] = useState({ x: 0, y: 0 });
   const t = useT();
 
@@ -75,7 +76,9 @@ export function StartMenu() {
       <div className="start-frame" />
 
       <div className="start-inner">
-        <h1 className="start-title">{GAME_TITLE}</h1>
+        {logoOk
+          ? <img className="start-logo" src="/ui/logo.png" alt={GAME_TITLE} onError={() => setLogoOk(false)} />
+          : <h1 className="start-title">{GAME_TITLE}</h1>}
         <div className="start-tagline">{tagline}</div>
 
         {panel === 'main' && saveNotice === 'outdated' && (
