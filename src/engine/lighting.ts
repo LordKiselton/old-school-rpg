@@ -15,9 +15,10 @@ export function campfireLight(x: number, y: number): LightSource {
   return { x: x + 0.5, y: y + 0.5, radius: 5, r: 255, g: 130, b: 40, intensity: 0.36, flicker: true };
 }
 
-/** Wall-torch glow — a bright warm pool that fades out smoothly. */
+/** Wall-torch glow — a bright warm pool that fades out smoothly. Tighter radius
+ *  so the torch pool sits closer and the dark closes in around it. */
 export function torchLight(x: number, y: number): LightSource {
-  return { x: x + 0.5, y: y + 0.5, radius: 4.6, r: 255, g: 140, b: 55, intensity: 0.46, flicker: true };
+  return { x: x + 0.5, y: y + 0.5, radius: 3.0, r: 255, g: 140, b: 55, intensity: 0.5, flicker: true };
 }
 
 /** Brief white flash when a spell fires, placed at a screen fraction offset */

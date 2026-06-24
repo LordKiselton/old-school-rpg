@@ -172,6 +172,9 @@ export function Viewport() {
             feetFrac: getMeta(url).feetFrac,
             alpha,
             highlight: !combat && p.id === hoveredPropId,
+            // The campfire is a light source — it lights itself, so it never
+            // reads as a dark blob on the far horizon.
+            minBright: p.type === 'campfire' ? 0.9 : undefined,
           });
         }
         // NPCs — billboards like enemies (slide tween when they approach).

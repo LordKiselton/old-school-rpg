@@ -4,14 +4,17 @@ import type { LightSource } from './lighting';
 
 const FOV = (75 * Math.PI) / 180;
 const MAX_STEPS = 96;
+/** Max ceiling-height spans tracked per column (low/high/low… transitions). */
+const MAX_CEIL_SPANS = 8;
 /** Darkness "fog" brightness, 1 (near) → FOG_MIN (far), via a smoothstep over
  *  [FOG_NEAR, FOG_FAR]. Decouples "how CLOSE the dark starts" (FOG_NEAR) from
  *  "how SOFT the reveal is" (the width FOG_FAR − FOG_NEAR): small near + wide
  *  band = dark closes in early but unveils gently, with no hard edge. FOG_MIN
- *  keeps far surfaces a faint haze, not an absolute black void. */
-const FOG_NEAR = 1.5;
-const FOG_FAR = 9;
-const FOG_MIN = 0.1;
+ *  keeps far surfaces a faint haze, not an absolute black void.
+ *  TUNING: dark closes in at ~3-4 tiles so objects loom out of black. */
+const FOG_NEAR = 1.0;
+const FOG_FAR = 4.0;
+const FOG_MIN = 0.04;
 function fog(dist: number): number {
   if (dist <= FOG_NEAR) return 1;
   if (dist >= FOG_FAR) return FOG_MIN;
@@ -19,6 +22,22 @@ function fog(dist: number): number {
   const s = t * t * (3 - 2 * t); // smoothstep
   return 1 - (1 - FOG_MIN) * s;
 }
+
+/** Vertical (height) light falloff: the party's light sits LOW (floor level),
+ *  so brightness is full at the floor (h=0) and fades toward the ceiling. h is
+ *  in tile-units. This makes the ceiling darker than the floor, a tall ceiling
+ *  darker than a low one, and walls fade bright→dark bottom→top.
+ *  TUNING: V_SLOPE = how fast it darkens with height; V_MIN = darkest (ceiling).*/
+const V_SLOPE = 0.5;
+const V_MIN = 0.12;
+function vLight(h: number): number {
+  const v = 1 - V_SLOPE * h;
+  return v < V_MIN ? V_MIN : v;
+}
+/** Assumed height (tile-units) of a light source above the floor — used to give
+ *  torch/campfire light a vertical falloff up a wall (the base is closer to the
+ *  flame than the top). Lower = stronger upward fade. */
+const LIGHT_H = 0.4;
 
 /** Lively flame flicker (torch / campfire) — layered HIGH-frequency sines give
  *  a fast, irregular dance instead of a slow pulse. Per-flame phase from (x,y)
@@ -48,6 +67,10 @@ export interface SpriteRender {
    *  1 = normal man-height billboard. Feet stay anchored to the floor line;
    *  the figure grows UPWARD. Width scales with it (aspect preserved). */
   scale?: number;
+  /** Minimum self-brightness 0..1 — the sprite never darkens below this. Used
+   *  for emissive props (a campfire lights itself, so it isn't a black blob far
+   *  from the party). Default 0 (fully subject to distance/ambient darkening). */
+  minBright?: number;
 }
 
 export interface RaycastInput {
@@ -159,6 +182,14 @@ function getOcclLine(w: number): Int32Array {
   return occlLine;
 }
 
+// Per-column ray length |rayDir| — converts perpendicular depth to EUCLIDEAN
+// distance (euclid = perpDist · rayLen) for radial fog on the floor plane.
+let rayLenBuf: Float64Array | null = null;
+function getRayLenBuf(w: number): Float64Array {
+  if (!rayLenBuf || rayLenBuf.length !== w) rayLenBuf = new Float64Array(w);
+  return rayLenBuf;
+}
+
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const { map, px, py, angle, width, height, sprites, tileset, lights, now = 0 } = input;
 
@@ -235,7 +266,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const ceilTex = tileset?.ceiling ? getTileTex(tileset.ceiling) : null;
     if (ceilTex) {
       const wallTexData = tileset?.wall ? getTileTex(tileset.wall) : null;
-      renderCeiling(ctx, ceilTex, wallTexData, map, px, py, dirX, dirY, planeX, planeY, width, height, roomH, occl);
+      renderCeiling(ctx, ceilTex, wallTexData, map, px, py, dirX, dirY, planeX, planeY, width, height, roomH, occl, lights, now);
       ceilingActive = true;
     } else {
       ctx.fillStyle = '#090910';
@@ -246,15 +277,10 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   // Floor
   const floorTex = tileset?.floor ? getTileTex(tileset.floor) : null;
   if (floorTex) {
-    renderFloor(ctx, floorTex, px, py, dirX, dirY, planeX, planeY, width, height);
+    renderFloor(ctx, floorTex, px, py, dirX, dirY, planeX, planeY, width, height, lights, now);
   } else {
     ctx.fillStyle = '#2a2018';
     ctx.fillRect(0, height / 2, width, height / 2);
-  }
-
-  // Light overlays on floor and ceiling (projected radial gradients)
-  if (lights && lights.length > 0) {
-    renderLightOverlays(ctx, px, py, dirX, dirY, planeX, planeY, width, height, lights, now);
   }
 
   // Wall + door textures
@@ -384,7 +410,13 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const occlTop = ceilingActive ? occl[x] : 0;
 
     const sideShade = side === 1 ? 0.65 : 1.0;
-    const fade = fog(perpDist);
+    // Ambient "light from the party" falls off by EUCLIDEAN distance, not the
+    // perpendicular depth used for projection — otherwise a flat wall is lit
+    // uniformly and far room corners read as bright as the wall right in front.
+    // euclid = perpDist · |rayDir| (rayDir is not normalised). perpDist still
+    // drives the height projection above (no fisheye).
+    const rayLen = Math.sqrt(rayDirX * rayDirX + rayDirY * rayDirY);
+    const fade = fog(perpDist * rayLen);
     const darkness = 1 - fade * sideShade * AMBIENT;
 
     // Torch walls render with the biome's lit-torch texture twin.
@@ -479,43 +511,57 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const shadeEnd = floorLineF > height ? height : Math.floor(floorLineF);
     const shadeH = shadeEnd - shadeY;
     if (shadeH > 0) {
-      // Compute light influence at the hit tile
-      let lightBoost = 0;
-      let tintR = 0, tintG = 0, tintB = 0;
+      // Torch/campfire light at the wall's actual HIT POINT — varies smoothly
+      // per column (not stepped per tile like the old tile-centre lookup), so
+      // the source light reads as smooth on walls as it does on the floor. It's
+      // evaluated at the wall BASE (h≈0, near the floor-level flame) and at the
+      // TOP (h=wallHeight) so the light also fades UP the wall.
+      let lbB = 0, lbT = 0, tintR = 0, tintG = 0, tintB = 0;
       if (lights && lights.length > 0) {
-        const hwx = mapX + 0.5;
-        const hwy = mapY + 0.5;
+        const hx = px + rayDirX * perpDist;
+        const hy = py + rayDirY * perpDist;
+        const topDz = wallHeight - LIGHT_H;
+        const baseDz2 = LIGHT_H * LIGHT_H;
+        const topDz2 = topDz * topDz;
         for (const light of lights) {
-          const dx = hwx - light.x;
-          const dy = hwy - light.y;
-          const distSq = dx * dx + dy * dy;
-          const radSq = light.radius * light.radius;
-          if (distSq >= radSq) continue;
-          // Linear (distance-based) falloff → light spreads gradually and
-          // tapers softly to the edge, instead of a t² ring that fills evenly
-          // then drops off within a tile.
-          const t = 1 - Math.sqrt(distSq) / light.radius;
-          const flicker = light.flicker
-            ? flickerFlame(now, light.x, light.y)
-            : 1;
-          const influence = t * light.intensity * flicker;
-          if (influence > lightBoost) {
-            lightBoost = influence;
-            tintR = light.r;
-            tintG = light.g;
-            tintB = light.b;
+          const dx = hx - light.x;
+          const dy = hy - light.y;
+          const horiz2 = dx * dx + dy * dy;
+          if (horiz2 >= light.radius * light.radius) continue; // 3D dist only larger
+          const flicker = light.flicker ? flickerFlame(now, light.x, light.y) : 1;
+          const eff = light.intensity * flicker;
+          const dBase = Math.sqrt(horiz2 + baseDz2);
+          if (dBase < light.radius) {
+            const inf = (1 - dBase / light.radius) * eff;
+            if (inf > lbB) { lbB = inf; tintR = light.r; tintG = light.g; tintB = light.b; }
+          }
+          const dTop = Math.sqrt(horiz2 + topDz2);
+          if (dTop < light.radius) {
+            const inf = (1 - dTop / light.radius) * eff;
+            if (inf > lbT) lbT = inf;
           }
         }
       }
 
-      const adjustedDarkness = Math.max(0, darkness - lightBoost * 0.75);
-      if (adjustedDarkness > 0.01) {
-        ctx.fillStyle = `rgba(0,0,0,${adjustedDarkness.toFixed(3)})`;
+      // Vertical darkness gradient: bright at the base (floor light + full
+      // ambient), dark at the top (ambient × vLight(height), less source light).
+      // Per-column hit point + linear interpolation = smooth in both axes.
+      const baseBright = 1 - darkness; // = fade*sideShade*AMBIENT at the floor
+      const darkBottom = Math.max(0, darkness - lbB * 0.75);
+      const darkTop = Math.max(0, 1 - baseBright * vLight(wallHeight) - lbT * 0.75);
+      if (darkBottom > 0.01 || darkTop > 0.01) {
+        const g = ctx.createLinearGradient(0, wallTopF, 0, floorLineF);
+        g.addColorStop(0, `rgba(0,0,0,${darkTop.toFixed(3)})`);
+        g.addColorStop(1, `rgba(0,0,0,${darkBottom.toFixed(3)})`);
+        ctx.fillStyle = g;
         ctx.fillRect(x, shadeY, 1, shadeH);
       }
-      if (lightBoost > 0.04) {
-        const tintAlpha = lightBoost * 0.18;
-        ctx.fillStyle = `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${tintAlpha.toFixed(3)})`;
+      // Warm light tint — also a vertical gradient (brighter at the base).
+      if (lbB > 0.04 || lbT > 0.04) {
+        const g2 = ctx.createLinearGradient(0, wallTopF, 0, floorLineF);
+        g2.addColorStop(0, `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${(lbT * 0.18).toFixed(3)})`);
+        g2.addColorStop(1, `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${(lbB * 0.18).toFixed(3)})`);
+        ctx.fillStyle = g2;
         ctx.fillRect(x, shadeY, 1, shadeH);
       }
     }
@@ -529,88 +575,23 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       return db - da;
     });
     for (const s of sorted) {
-      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights);
+      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights, now);
     }
   }
 }
 
-function renderLightOverlays(
-  ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
-  dirX: number,
-  dirY: number,
-  planeX: number,
-  planeY: number,
-  w: number,
-  h: number,
-  lights: LightSource[],
-  now: number,
-) {
-  const halfH = h / 2;
-  const det = planeX * dirY - dirX * planeY;
-  if (Math.abs(det) < 1e-9) return;
-  const invDet = 1 / det;
-  const prevOp = ctx.globalCompositeOperation;
-  ctx.globalCompositeOperation = 'lighter';
-
-  for (const light of lights) {
-    const sprX = light.x - px;
-    const sprY = light.y - py;
-    const transformX = invDet * (dirY * sprX - dirX * sprY);
-    const transformY = invDet * (-planeY * sprX + planeX * sprY);
-    if (transformY <= 0.1) continue;
-
-    const flicker = light.flicker
-      ? flickerFlame(now, light.x, light.y)
-      : 1;
-
-    const screenX = (w / 2) * (1 + transformX / transformY);
-    const floorScreenY = halfH + halfH / transformY;  // projected floor position
-    const ceilScreenY = halfH - halfH / transformY;   // projected ceiling position
-    const gradRadius = (light.radius / transformY) * halfH * 1.4 * flicker;
-
-    const alpha = (0.14 * light.intensity * flicker).toFixed(3);
-    const { r, g, b } = light;
-
-    // Floor glow — extra mid stops give a soft, gradual rolloff instead of a
-    // hard-edged disc.
-    const midA = (0.14 * light.intensity * flicker * 0.45).toFixed(3);
-    const fg = ctx.createRadialGradient(screenX, floorScreenY, 0, screenX, floorScreenY, gradRadius);
-    fg.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
-    fg.addColorStop(0.5, `rgba(${r},${g},${b},${midA})`);
-    fg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = fg;
-    ctx.fillRect(Math.max(0, screenX - gradRadius), halfH, Math.min(w, gradRadius * 2), halfH);
-
-    // Subtle ceiling warm glow (very faint)
-    const ceilAlpha = (0.05 * light.intensity * flicker).toFixed(3);
-    const cg = ctx.createRadialGradient(screenX, Math.max(0, ceilScreenY), 0, screenX, Math.max(0, ceilScreenY), gradRadius * 0.6);
-    cg.addColorStop(0, `rgba(${r},${g},${b},${ceilAlpha})`);
-    cg.addColorStop(0.55, `rgba(${r},${g},${b},${(Number(ceilAlpha) * 0.45).toFixed(3)})`);
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = cg;
-    ctx.fillRect(Math.max(0, screenX - gradRadius), 0, Math.min(w, gradRadius * 2), halfH);
-  }
-
-  ctx.globalCompositeOperation = prevOp;
-}
-
-// Perspective-textured ceiling with up to THREE segments per column, so the
-// party room can see into a room of a different ceiling height through a
-// doorway. Per column we DDA to the first wall, recording `dB` = the distance
-// at which the ray leaves the party's room (first cell whose ceiling height
-// differs from roomH) and the grid side of that crossing. With roomH the near
-// ceiling and hitWallH the far room's height, the segments are:
-//   • NEAR  [0, aHigh): the party-room ceiling at roomH (occlusion line aHigh
-//     = roomH projected at dB; written to occl[x] so the wall loop clips a tall
-//     far wall to it — no see-through on low→high).
-//   • RISER [aHigh, rLow): only when the far room is LOWER (high→low). A
-//     vertical WALL face — the front of the step where the ceiling drops —
-//     drawn with the wall texture so the low passage gets a framed header
-//     instead of the ceiling silently dropping. (Empty on low→high.)
-//   • FAR   [rLow, C): the far room's ceiling at hitWallH (C = far wall top).
-// distScale = (2·H − 1)·halfH makes height-1 the exact mirror of the floor.
+// Perspective-textured ceiling rendered as MULTIPLE height SPANS per column, so
+// a sightline crossing rooms of different ceiling heights (low→high→low, …)
+// shows each room's ceiling at its true height. Per column we DDA to the first
+// wall, recording every ceiling-height transition (end distance + side). Then
+// we walk the spans near→far, filling the ceiling top-down with occlusion:
+//   • a HIGHER ceiling behind a lower one is occluded above the near ceiling's
+//     edge (clamping each span's bottom ≥ the frontier) — revealed only below;
+//   • a step DOWN draws a vertical WALL RISER (the framed header above a lower
+//     passage), textured from the wall.
+// The final frontier is written to occl[x] so the wall loop clips a tall far
+// wall to it. Per pixel: euclidean fog × vLight(height) + torch/campfire light.
+// distScale(h) = (2h − 1)·halfH makes height-1 the exact mirror of the floor.
 function renderCeiling(
   ctx: CanvasRenderingContext2D,
   ceilTex: TileTexture,
@@ -626,19 +607,38 @@ function renderCeiling(
   h: number,
   roomH: number,
   occl: Int32Array,
+  lights: LightSource[] | undefined,
+  now: number,
 ) {
   const halfH = Math.floor(h / 2);
-  const distScaleRoom = (2 * roomH - 1) * halfH;
   const buf = getCeilBuf(ctx, w, halfH);
   const out = buf.data;
   const cd = ceilTex.data;
   const cw = ceilTex.w;
   const chh = ceilTex.h;
+  const wtw = wallTex ? wallTex.w : 0;
+  const wth = wallTex ? wallTex.h : 0;
+  const wdata = wallTex ? wallTex.data : null;
+
+  // Bake flicker into each light's effective intensity once per frame.
+  const nL = lights ? lights.length : 0;
+  const lEff = nL ? new Float64Array(nL) : null;
+  for (let i = 0; i < nL; i++) {
+    const L = lights![i];
+    lEff![i] = L.intensity * (L.flicker ? flickerFlame(now, L.x, L.y) : 1);
+  }
+
+  // Reused per-column span buffers: ceiling height, far-edge distance, and the
+  // grid side crossed at that edge (for riser texturing).
+  const sH = new Float64Array(MAX_CEIL_SPANS);
+  const sD1 = new Float64Array(MAX_CEIL_SPANS);
+  const sSide = new Int8Array(MAX_CEIL_SPANS);
 
   for (let x = 0; x < w; x++) {
     const cameraX = (2 * x) / w - 1;
     const rayDirX = dirX + planeX * cameraX;
     const rayDirY = dirY + planeY * cameraX;
+    const rayLen = Math.sqrt(rayDirX * rayDirX + rayDirY * rayDirY); // perp→euclid
 
     // DDA — mirrors the wall loop so the ceiling meets the wall exactly. Also
     // records the room-exit distance dB and the side crossed there.
@@ -651,97 +651,116 @@ function renderCeiling(
     else { stepX = 1; sideDistX = (mapX + 1 - px) * deltaDistX; }
     if (rayDirY < 0) { stepY = -1; sideDistY = (py - mapY) * deltaDistY; }
     else { stepY = 1; sideDistY = (mapY + 1 - py) * deltaDistY; }
-    let hit = false, side = 0, oob = false;
-    let dB = Infinity, sideExit = 0;
-    let perpDist = 0;
-    for (let i = 0; i < MAX_STEPS && !hit; i++) {
+    let perpDist = 64, side = 0;
+    let curH = roomH, nSpan = 0;
+    for (let i = 0; i < MAX_STEPS; i++) {
       if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
       else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
-      if (mapX < 0 || mapY < 0 || mapX >= map.width || mapY >= map.height) { oob = true; break; }
+      if (mapX < 0 || mapY < 0 || mapX >= map.width || mapY >= map.height) break;
       const idx = mapY * map.width + mapX;
       const entry = side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY;
-      if (dB === Infinity && (map.ceilingHeights?.[idx] ?? roomH) !== roomH) { dB = entry; sideExit = side; }
+      const cellCeil = map.ceilingHeights?.[idx] ?? curH;
+      if (cellCeil !== curH && nSpan < MAX_CEIL_SPANS - 1) {
+        sH[nSpan] = curH; sD1[nSpan] = entry; sSide[nSpan] = side; nSpan++;
+        curH = cellCeil;
+      }
       const t = map.tiles[idx];
-      if (t === 'wall' || t === 'door') { hit = true; perpDist = entry; }
+      if (t === 'wall' || t === 'door') { perpDist = entry; break; }
     }
+    if (perpDist <= 0.0001) perpDist = 64;
+    sH[nSpan] = curH; sD1[nSpan] = perpDist; sSide[nSpan] = side; nSpan++;
 
-    let hitWallH = roomH;
-    let cWall = halfH;                       // full wall top (far ceiling end)
-    if (hit && !oob && perpDist > 0.0001) {
-      hitWallH = map.wallHeights?.[mapY * map.width + mapX] ?? 1;
-      const lineHeightF = h / perpDist;
-      cWall = h / 2 + lineHeightF / 2 - lineHeightF * hitWallH;
+    // Walk spans near→far, filling the ceiling top-down. Each span's bottom is
+    // clamped ≥ the frontier, so a higher ceiling behind a lower one is occluded
+    // above the near edge; a step DOWN draws a wall riser between them.
+    let filledY = 0;
+    for (let s = 0; s < nSpan; s++) {
+      const hgt = sH[s];
+      const d1 = sD1[s];
+      const distScale = (2 * hgt - 1) * halfH;
+      const vseg = vLight(hgt);
+      let botI = Math.floor(halfH - distScale / d1);
+      if (botI > halfH) botI = halfH;
+      if (botI < filledY) botI = filledY;
+      for (let y = filledY; y < botI; y++) {
+        const dstIdx = (y * w + x) * 4;
+        const dist = distScale / (halfH - y);
+        const wx = px + dist * rayDirX;
+        const wy = py + dist * rayDirY;
+        let tx = ((wx - Math.floor(wx)) * cw) | 0;
+        let ty = ((wy - Math.floor(wy)) * chh) | 0;
+        if (tx < 0) tx += cw; if (tx >= cw) tx = cw - 1;
+        if (ty < 0) ty += chh; if (ty >= chh) ty = chh - 1;
+        const src = (ty * cw + tx) * 4;
+        let bright = fog(dist * rayLen) * AMBIENT * vseg;
+        let lb = 0, lcr = 0, lcg = 0, lcb = 0;
+        for (let i = 0; i < nL; i++) {
+          const L = lights![i];
+          const dx = wx - L.x, dy = wy - L.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= L.radius * L.radius) continue;
+          const inf = (1 - Math.sqrt(d2) / L.radius) * lEff![i];
+          if (inf > lb) { lb = inf; lcr = L.r; lcg = L.g; lcb = L.b; }
+        }
+        if (lb > 0) bright += lb * 0.75;
+        const fr = ((bright > 1 ? 1 : bright) * 256) | 0;
+        let r = (cd[src] * fr) >> 8;
+        let g = (cd[src + 1] * fr) >> 8;
+        let b = (cd[src + 2] * fr) >> 8;
+        if (lb > 0.04) { const ta = lb * 0.18; r += lcr * ta; g += lcg * ta; b += lcb * ta; }
+        out[dstIdx] = r; out[dstIdx + 1] = g; out[dstIdx + 2] = b; out[dstIdx + 3] = 255;
+      }
+      filledY = botI;
+
+      // Down-step riser: a vertical wall face from the next (lower) ceiling up
+      // to this one, at the transition distance — the framed header over a lower
+      // passage. Without a wall texture, the next span fills it as ceiling.
+      if (s < nSpan - 1 && wdata) {
+        const hNext = sH[s + 1];
+        if (hNext < hgt) {
+          let rbI = Math.floor(halfH - ((2 * hNext - 1) * halfH) / d1);
+          if (rbI > halfH) rbI = halfH;
+          if (rbI > filledY) {
+            const wxB = px + d1 * rayDirX;
+            const wyB = py + d1 * rayDirY;
+            const u = sSide[s] === 0 ? wyB - Math.floor(wyB) : wxB - Math.floor(wxB);
+            let rtx = (u * wtw) | 0;
+            if (rtx < 0) rtx += wtw; if (rtx >= wtw) rtx = wtw - 1;
+            const rBase = fog(d1 * rayLen) * AMBIENT * (sSide[s] === 1 ? 0.65 : 1.0);
+            let lb = 0, lcr = 0, lcg = 0, lcb = 0;
+            for (let i = 0; i < nL; i++) {
+              const L = lights![i];
+              const dx = wxB - L.x, dy = wyB - L.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 >= L.radius * L.radius) continue;
+              const inf = (1 - Math.sqrt(d2) / L.radius) * lEff![i];
+              if (inf > lb) { lb = inf; lcr = L.r; lcg = L.g; lcb = L.b; }
+            }
+            for (let y = filledY; y < rbI; y++) {
+              const dstIdx = (y * w + x) * 4;
+              const hp = 0.5 + (d1 * (halfH - y)) / (2 * halfH);
+              let v = hgt - hp; v -= Math.floor(v);
+              let tyv = (v * wth) | 0; if (tyv >= wth) tyv = wth - 1;
+              const src = (tyv * wtw + rtx) * 4;
+              let bright = rBase * vLight(hp);
+              if (lb > 0) bright += lb * 0.75;
+              const fr = ((bright > 1 ? 1 : bright) * 256) | 0;
+              let r = (wdata[src] * fr) >> 8;
+              let g = (wdata[src + 1] * fr) >> 8;
+              let b = (wdata[src + 2] * fr) >> 8;
+              if (lb > 0.04) { const ta = lb * 0.18; r += lcr * ta; g += lcg * ta; b += lcb * ta; }
+              out[dstIdx] = r; out[dstIdx + 1] = g; out[dstIdx + 2] = b; out[dstIdx + 3] = 255;
+            }
+            filledY = rbI;
+          }
+        }
+      }
     }
-    const distScaleFar = (2 * hitWallH - 1) * halfH;
-
-    const twoSeg = hitWallH !== roomH && dB !== Infinity;
-    // Near-ceiling end (occlusion line) and the riser bottom (high→low only).
-    const aHigh = twoSeg ? halfH - distScaleRoom / dB : cWall;
-    const rLow = twoSeg ? halfH - distScaleFar / dB : aHigh;
-    const nearEnd = aHigh < 0 ? 0 : aHigh > halfH ? halfH : Math.floor(aHigh);
-    // Riser exists only when the far room is lower (rLow below aHigh) and we
-    // have a wall texture to draw its front face with.
-    const hasRiser = twoSeg && rLow > aHigh && !!wallTex;
-    let riserEnd = rLow < nearEnd ? nearEnd : rLow > halfH ? halfH : Math.floor(rLow);
-    if (!twoSeg || rLow <= aHigh) riserEnd = nearEnd; // no riser (low→high / none)
-    const cClamp = cWall < 0 ? 0 : cWall > halfH ? halfH : Math.floor(cWall);
-    const farEnd = twoSeg ? (cClamp < riserEnd ? riserEnd : cClamp) : nearEnd;
-    occl[x] = nearEnd;
-
-    // Precompute riser (wall-face) sampling — constant across the column.
-    let riserTxBase = 0, riserShade = 1, riserFogFr = 0;
-    let wtw = 0, wth = 0, wdata: Uint8ClampedArray | null = null;
-    if (hasRiser && wallTex) {
-      wtw = wallTex.w; wth = wallTex.h; wdata = wallTex.data;
-      const wxB = px + dB * rayDirX;
-      const wyB = py + dB * rayDirY;
-      const u = sideExit === 0 ? wyB - Math.floor(wyB) : wxB - Math.floor(wxB);
-      riserTxBase = (u * wtw) | 0;
-      if (riserTxBase < 0) riserTxBase += wtw;
-      if (riserTxBase >= wtw) riserTxBase = wtw - 1;
-      riserShade = sideExit === 1 ? 0.65 : 1.0;
-      riserFogFr = (fog(dB) * AMBIENT * riserShade * 256) | 0;
-    }
-
-    for (let y = 0; y < halfH; y++) {
+    occl[x] = filledY;
+    // Remaining below the last ceiling/riser is wall — fill dark (wall paints over).
+    for (let y = filledY; y < halfH; y++) {
       const dstIdx = (y * w + x) * 4;
-      if (y >= nearEnd && y < riserEnd && hasRiser && wdata) {
-        // Riser: vertical wall face from height hitWallH (bottom) to roomH (top)
-        // at distance dB. World height at this pixel → texture V; U is fixed.
-        const hgt = 0.5 + (dB * (halfH - y)) / (2 * halfH);
-        let v = roomH - hgt; // 0 at the top of the step, increases downward
-        v -= Math.floor(v);
-        let tyv = (v * wth) | 0;
-        if (tyv >= wth) tyv = wth - 1;
-        const src = (tyv * wtw + riserTxBase) * 4;
-        out[dstIdx] = (wdata[src] * riserFogFr) >> 8;
-        out[dstIdx + 1] = (wdata[src + 1] * riserFogFr) >> 8;
-        out[dstIdx + 2] = (wdata[src + 2] * riserFogFr) >> 8;
-        out[dstIdx + 3] = 255;
-        continue;
-      }
-      let ds: number; // distance scale for this pixel's ceiling segment
-      if (y < nearEnd) ds = distScaleRoom;
-      else if (y < riserEnd) ds = distScaleRoom; // riser fallback (no wall tex)
-      else if (y < farEnd) ds = distScaleFar;
-      else {
-        // Below the ceiling/wall seam — the wall column paints over this.
-        out[dstIdx] = 9; out[dstIdx + 1] = 9; out[dstIdx + 2] = 16; out[dstIdx + 3] = 255;
-        continue;
-      }
-      const dist = ds / (halfH - y);
-      const wx = px + dist * rayDirX;
-      const wy = py + dist * rayDirY;
-      let tx = ((wx - Math.floor(wx)) * cw) | 0;
-      let ty = ((wy - Math.floor(wy)) * chh) | 0;
-      if (tx < 0) tx += cw; if (tx >= cw) tx = cw - 1;
-      if (ty < 0) ty += chh; if (ty >= chh) ty = chh - 1;
-      const src = (ty * cw + tx) * 4;
-      const fr = (fog(dist) * AMBIENT * 256) | 0;
-      out[dstIdx] = (cd[src] * fr) >> 8;
-      out[dstIdx + 1] = (cd[src + 1] * fr) >> 8;
-      out[dstIdx + 2] = (cd[src + 2] * fr) >> 8;
-      out[dstIdx + 3] = 255;
+      out[dstIdx] = 9; out[dstIdx + 1] = 9; out[dstIdx + 2] = 16; out[dstIdx + 3] = 255;
     }
   }
   ctx.putImageData(buf, 0, 0);
@@ -758,6 +777,8 @@ function renderFloor(
   planeY: number,
   w: number,
   h: number,
+  lights: LightSource[] | undefined,
+  now: number,
 ) {
   const halfH = Math.floor(h / 2);
   const buf = getFloorBuf(ctx, w, halfH);
@@ -774,6 +795,22 @@ function renderFloor(
   const dRayDirX = (rayDirX1 - rayDirX0) / w;
   const dRayDirY = (rayDirY1 - rayDirY0) / w;
 
+  // Per-column ray length for radial (euclidean) fog.
+  const rayLen = getRayLenBuf(w);
+  for (let x = 0; x < w; x++) {
+    const rx = rayDirX0 + dRayDirX * x;
+    const ry = rayDirY0 + dRayDirY * x;
+    rayLen[x] = Math.sqrt(rx * rx + ry * ry);
+  }
+
+  // Bake flicker into each light's effective intensity once per frame.
+  const nL = lights ? lights.length : 0;
+  const lEff = nL ? new Float64Array(nL) : null;
+  for (let i = 0; i < nL; i++) {
+    const L = lights![i];
+    lEff![i] = L.intensity * (L.flicker ? flickerFlame(now, L.x, L.y) : 1);
+  }
+
   for (let y = 0; y < halfH; y++) {
     const p = y + 1;
     const rowDistance = halfH / p;
@@ -783,9 +820,6 @@ function renderFloor(
 
     let floorX = px + rowDistance * rayDirX0;
     let floorY = py + rowDistance * rayDirY0;
-
-    const fade = fog(rowDistance) * AMBIENT;
-    const fr = (fade * 256) | 0;
 
     let dstIdx = y * w * 4;
 
@@ -799,10 +833,31 @@ function renderFloor(
       if (tx >= fw) tx = fw - 1;
       if (ty >= fh) ty = fh - 1;
 
+      // Radial ambient + per-pixel torch/campfire light (same falloff as walls).
+      let bright = fog(rowDistance * rayLen[x]) * AMBIENT;
+      let lb = 0, lcr = 0, lcg = 0, lcb = 0;
+      for (let i = 0; i < nL; i++) {
+        const L = lights![i];
+        const dx = floorX - L.x, dy = floorY - L.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= L.radius * L.radius) continue;
+        const inf = (1 - Math.sqrt(d2) / L.radius) * lEff![i];
+        if (inf > lb) { lb = inf; lcr = L.r; lcg = L.g; lcb = L.b; }
+      }
+      if (lb > 0) bright += lb * 0.75;
+      const fr = ((bright > 1 ? 1 : bright) * 256) | 0;
+
       const srcIdx = (ty * fw + tx) * 4;
-      out[dstIdx] = (fd[srcIdx] * fr) >> 8;
-      out[dstIdx + 1] = (fd[srcIdx + 1] * fr) >> 8;
-      out[dstIdx + 2] = (fd[srcIdx + 2] * fr) >> 8;
+      let r = (fd[srcIdx] * fr) >> 8;
+      let g = (fd[srcIdx + 1] * fr) >> 8;
+      let b = (fd[srcIdx + 2] * fr) >> 8;
+      if (lb > 0.04) {
+        const ta = lb * 0.18;
+        r += lcr * ta; g += lcg * ta; b += lcb * ta;
+      }
+      out[dstIdx] = r;
+      out[dstIdx + 1] = g;
+      out[dstIdx + 2] = b;
       out[dstIdx + 3] = 255;
 
       dstIdx += 4;
@@ -841,7 +896,8 @@ function drawSprite(
   zbuffer: number[],
   w: number,
   h: number,
-  lights?: LightSource[],
+  lights: LightSource[] | undefined,
+  now: number,
 ) {
   if (!imageReady(s.image)) return;
 
@@ -913,7 +969,23 @@ function drawSprite(
   // Distance fog DARKENS the sprite (black overlay below) rather than making
   // it transparent — alpha is reserved for genuine transparency (combat prop
   // fade, death fade) via `spriteAlpha`. This keeps chests/enemies opaque.
-  const fogB = fog(transformY);
+  // Radial (euclidean) ambient, so it matches the floor the sprite stands on.
+  const fogB = fog(Math.sqrt(sprX * sprX + sprY * sprY));
+  // Torch/campfire light at the sprite's tile — same falloff as walls/floor,
+  // INCLUDING flicker lights (a chest in a torch pool but far from the party
+  // must not be a black blob; the floor under it is already lit).
+  let lightBoost = 0, tintR = 0, tintG = 0, tintB = 0;
+  if (lights) {
+    const sxw = s.x + 0.5, syw = s.y + 0.5;
+    for (const L of lights) {
+      const dx = sxw - L.x, dy = syw - L.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= L.radius * L.radius) continue;
+      const fl = L.flicker ? flickerFlame(now, L.x, L.y) : 1;
+      const inf = (1 - Math.sqrt(d2) / L.radius) * L.intensity * fl;
+      if (inf > lightBoost) { lightBoost = inf; tintR = L.r; tintG = L.g; tintB = L.b; }
+    }
+  }
   const spriteAlpha = s.alpha ?? 1;
   const useAlpha = spriteAlpha < 0.99;
   if (useAlpha) ctx.globalAlpha = spriteAlpha;
@@ -939,8 +1011,14 @@ function drawSprite(
   if (useAlpha) ctx.globalAlpha = 1;
 
   // Distance darkening — black, clipped to the sprite's shape (source-atop),
-  // composited over the sprite so it tints toward black with distance.
-  const darkA = 1 - fogB;
+  // composited over the sprite so it tints toward black with distance. Nearby
+  // light lifts it out of the dark; an emissive sprite (minBright) floors it.
+  // Source light (lightBoost) is scaled to 0.75 (−25%) — torch/campfire glow on
+  // sprites was too strong up close. The party's ambient (fogB) stays at full.
+  let darkA = 1 - fogB - lightBoost * 0.6375;
+  const minB = s.minBright ?? 0;
+  if (darkA > 1 - minB) darkA = 1 - minB;
+  if (darkA < 0) darkA = 0;
   if (darkA > 0.02) {
     const offW = visEndX - visStartX;
     const offH = Math.max(1, drawEndY - drawStartY);
@@ -965,31 +1043,9 @@ function drawSprite(
     }
   }
 
-  // Light tint overlay on sprite
-  if (lights && lights.length > 0) {
-    const sx = s.x + 0.5;
-    const sy = s.y + 0.5;
-    let lightBoost = 0;
-    let tintR = 0;
-    let tintG = 0;
-    let tintB = 0;
-    for (const light of lights) {
-      if (light.flicker) continue; // campfire: affects walls/floor only, not sprites
-      const dx = sx - light.x;
-      const dy = sy - light.y;
-      const distSq = dx * dx + dy * dy;
-      const radSq = light.radius * light.radius;
-      if (distSq >= radSq) continue;
-      const t = 1 - distSq / radSq;
-      const influence = t * t * light.intensity;
-      if (influence > lightBoost) {
-        lightBoost = influence;
-        tintR = light.r;
-        tintG = light.g;
-        tintB = light.b;
-      }
-    }
-    if (lightBoost > 0.008) {
+  // Warm light tint overlay — reuses the lightBoost/color computed above.
+  if (lightBoost > 0.008) {
+    {
       const offW = visEndX - visStartX;
       const offH = Math.max(1, drawEndY - drawStartY);
       const tctx = getTintCanvas(offW, offH);
