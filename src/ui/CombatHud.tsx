@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
@@ -9,6 +9,7 @@ import { ENEMIES } from '../data/enemies';
 import { projectToView, enemyVisualPos } from '../engine/projection';
 import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
+import { Portrait } from '../party/portraits';
 
 const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
 
@@ -51,6 +52,14 @@ export function CombatHud() {
   const setScene = useGame((s) => s.setScene);
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the combat log pinned to the newest entry as lines stream in.
+  const logLen = combat?.log.length ?? 0;
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [logLen]);
 
   const hasSave = loadSave() != null;
   const onLoadSave = () => {
@@ -64,8 +73,11 @@ export function CombatHud() {
   const activeHero =
     activeRef?.kind === 'hero' ? party.find((c) => c.id === activeRef.id) : null;
   const showActionMenu = combat.awaitingHero && !!activeHero && !combat.ended;
-  const enemyTurn = !combat.awaitingHero && activeRef?.kind === 'enemy' && !combat.ended;
   const ended = combat.ended;
+  // True ONLY when the current actor is an enemy — not during the brief gap
+  // between two heroes' turns (action resolving), so the panel doesn't flash
+  // "Ход врага" on a hero→hero handover.
+  const activeIsEnemy = !ended && activeRef?.kind === 'enemy';
 
   // Reset cast flow when it's no longer hero's turn
   if (!combat.awaitingHero && castFlow) {
@@ -174,58 +186,88 @@ export function CombatHud() {
         })}
       </div>
 
-      <div className="combat-log">
-        {combat.log.slice(-12).map((entry, i) => (
-          <div key={i} className={`log-entry log-${entry.kind}`}>
-            {entry.text}
+      {!ended && (
+        <div className="combat-controls">
+          <div className="combat-log" ref={logRef}>
+            {combat.log.slice(-80).map((entry, i) => (
+              <div key={i} className={`log-entry log-${entry.kind}`}>
+                {entry.text}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      {showActionMenu && activeHero && !castFlow && (
-        <div className="action-menu">
-          <div className="action-active">
-            Ход: <b>{activeHero.name}</b>
-            {activeHero.manaMax > 0 && (
-              <span className="action-mana"> · мана {activeHero.mana}/{activeHero.manaMax}</span>
-            )}
-          </div>
-          <div className="action-buttons">
-            <button className="act-btn act-attack" onClick={() => performAction('attack', targetId ?? undefined)}>
-              <span className="act-icon">{ACTION_ICON.attack}</span>
-              <span>Атаковать</span>
-            </button>
-            <button className="act-btn act-defend" onClick={() => setCastFlow({ phase: 'guard-target' })}>
-              <span className="act-icon">{ACTION_ICON.defend}</span>
-              <span>Защита</span>
-            </button>
-            <button
-              className="act-btn act-cast"
-              disabled={!canCast}
-              title={
-                heroSpells.length === 0
-                  ? 'У этого героя нет заклинаний'
-                  : !canCast
-                    ? 'Не хватает маны'
-                    : 'Выбрать заклинание'
-              }
-              onClick={() => setCastFlow({ phase: 'spell-list' })}
-            >
-              <span className="act-icon">{ACTION_ICON.cast}</span>
-              <span>Каст</span>
-            </button>
-            <button
-              className="act-btn act-item"
-              disabled={!canUseItem}
-              title={canUseItem ? 'Использовать предмет' : 'Нет расходников'}
-              onClick={() => setCastFlow({ phase: 'item-list' })}
-            >
-              <span className="act-icon">{ACTION_ICON.item}</span>
-              <span>Предмет</span>
-            </button>
+          {/* Action panel — always present; on the enemy's turn the buttons
+              disable (panel stays put). Active hero's portrait sits on the left;
+              spell/item lists fly out to the RIGHT (see .cast-flyout). */}
+          <div className={`action-menu${activeIsEnemy ? ' enemy-turn' : ''}`}>
+            <div className="action-head">
+              <div className="action-portrait">
+                {activeHero ? (
+                  <Portrait
+                    classId={activeHero.classId}
+                    gender={activeHero.gender}
+                    portraitId={activeHero.portraitId}
+                    size={54}
+                  />
+                ) : (
+                  <span className="action-portrait-enemy">⚔</span>
+                )}
+              </div>
+              <div className="action-active">
+                {activeIsEnemy ? (
+                  'Ход врага…'
+                ) : activeHero ? (
+                  <>
+                    Ход: <b>{activeHero.name}</b>
+                    {activeHero.manaMax > 0 && (
+                      <span className="action-mana"> · мана {activeHero.mana}/{activeHero.manaMax}</span>
+                    )}
+                  </>
+                ) : (
+                  '…'
+                )}
+              </div>
+            </div>
+            <div className="action-buttons">
+              <button className="act-btn act-attack" disabled={!showActionMenu} onClick={() => performAction('attack', targetId ?? undefined)}>
+                <span className="act-icon">{ACTION_ICON.attack}</span>
+                <span>Атаковать</span>
+              </button>
+              <button className={`act-btn act-defend${castFlow?.phase === 'guard-target' ? ' open' : ''}`} disabled={!showActionMenu} onClick={() => setCastFlow({ phase: 'guard-target' })}>
+                <span className="act-icon">{ACTION_ICON.defend}</span>
+                <span>Защита</span>
+              </button>
+              <button
+                className={`act-btn act-cast${castFlow?.phase === 'spell-list' || castFlow?.phase === 'pick-target' ? ' open' : ''}`}
+                disabled={!showActionMenu || !canCast}
+                title={
+                  heroSpells.length === 0
+                    ? 'У этого героя нет заклинаний'
+                    : !canCast
+                      ? 'Не хватает маны'
+                      : 'Выбрать заклинание'
+                }
+                onClick={() => setCastFlow({ phase: 'spell-list' })}
+              >
+                <span className="act-icon">{ACTION_ICON.cast}</span>
+                <span>Каст</span>
+              </button>
+              <button
+                className={`act-btn act-item${castFlow?.phase === 'item-list' || castFlow?.phase === 'item-target' ? ' open' : ''}`}
+                disabled={!showActionMenu || !canUseItem}
+                title={canUseItem ? 'Использовать предмет' : 'Нет расходников'}
+                onClick={() => setCastFlow({ phase: 'item-list' })}
+              >
+                <span className="act-icon">{ACTION_ICON.item}</span>
+                <span>Предмет</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
+
+      {!ended && castFlow && (
+      <div className="cast-flyout">
 
       {castFlow?.phase === 'guard-target' && activeHero && (
         <div className="action-menu cast-menu">
@@ -417,10 +459,7 @@ export function CombatHud() {
         );
       })()}
 
-      {enemyTurn && (
-        <div className="action-menu enemy-turn">
-          <div className="action-active">Ход врага…</div>
-        </div>
+      </div>
       )}
 
       {ended && (

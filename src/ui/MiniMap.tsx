@@ -2,8 +2,9 @@ import { useGame } from '../engine/state';
 
 const ARROWS = ['^', '>', 'v', '<'];
 
-/** How many tiles around the party the HUD minimap shows (window radius). */
-const MINI_RADIUS = 6;
+/** How many tiles around the party the HUD minimap shows (window radius).
+ *  Compact — keeps the top-right block small. */
+const MINI_RADIUS = 4;
 
 /**
  * Renders a rectangular window of the map [x0..x1, y0..y1] (inclusive) with

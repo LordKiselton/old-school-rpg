@@ -10,9 +10,11 @@ import { useGame } from '../engine/state';
 import { PROPS } from '../data/props';
 import { ITEMS } from '../data/items';
 import { bestRogue, bestBruiser, successChance, DOOR_LOCK_DC, FORCE_DC } from '../data/skills';
+import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 export function DoorPrompt() {
-  const doorPropId = useGame((s) => s.doorPropId);
+  const liveDoorId = useGame((s) => s.doorPropId);
+  const { shown: doorPropId, phase } = usePresence(liveDoorId, OVERLAY_EXIT_MS);
   const props = useGame((s) => s.props);
   const party = useGame((s) => s.party);
   const inventory = useGame((s) => s.inventory);
@@ -63,7 +65,7 @@ export function DoorPrompt() {
       : 'Тяжёлая дубовая дверь. Не заперта.';
 
   return (
-    <div className="overlay-root" onClick={closeDoorPrompt}>
+    <div className={`overlay-root ${phase}`} onClick={closeDoorPrompt}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={artSrc} alt="" />

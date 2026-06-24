@@ -86,17 +86,22 @@ body {
   image-rendering: crisp-edges;
 }
 
+/* Right column, top block: compass + compact minimap. Shares its width (300)
+   with the combat log / action panel below, so nothing jumps between states. */
 .hud {
   position: absolute;
   top: 12px;
   right: 12px;
+  width: 300px;
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  pointer-events: none;
+  gap: 6px;
+  align-items: stretch;
   font-size: 16px;
-  z-index: 10;
+  pointer-events: none;
 }
+.hud > * { pointer-events: auto; align-self: stretch; }
 
 .compass {
   background: rgba(0, 0, 0, 0.75);
@@ -113,8 +118,9 @@ body {
   background: rgba(0, 0, 0, 0.75);
   border: 1px solid #555;
   padding: 6px 8px;
+  text-align: center;
   font-family: 'Courier New', monospace;
-  font-size: 17px;
+  font-size: 15px;
   line-height: 1;
   color: #aa9966;
 }
@@ -175,7 +181,8 @@ body {
 .help {
   position: absolute;
   bottom: 12px;
-  left: 12px;
+  left: 50%;
+  transform: translateX(-50%);
   font-size: 15px;
   opacity: 0.55;
   pointer-events: none;
@@ -183,9 +190,6 @@ body {
 }
 
 .gold-hud {
-  position: absolute;
-  top: 12px;
-  left: 12px;
   background: rgba(0, 0, 0, 0.75);
   border: 1px solid #555;
   padding: 4px 12px;
@@ -255,6 +259,47 @@ body {
   justify-content: center;
   padding: 24px;
 }
+
+/* Retro "pop" — a discrete stepped reveal (no smooth easing, no glow), in the
+   spirit of old menus snapping open in a few frames. Used by panels/overlays
+   that appear during play. */
+@keyframes ui-pop-in {
+  from { transform: scale(0.82); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@keyframes ui-pop-out {
+  from { transform: scale(1); opacity: 1; }
+  to   { transform: scale(0.82); opacity: 0; }
+}
+/* Backdrop dim — stepped fade (smoother than instant, still retro). */
+@keyframes backdrop-in  { from { background: rgba(0, 0, 0, 0); }    to { background: rgba(0, 0, 0, 0.78); } }
+@keyframes backdrop-out { from { background: rgba(0, 0, 0, 0.78); } to { background: rgba(0, 0, 0, 0); } }
+/* Tab switch — light reveal of the new panel (backdrop already up). */
+@keyframes panel-swap-in { from { opacity: 0; } to { opacity: 1; } }
+
+.combat-end,
+.cast-flyout,
+.combat-controls {
+  animation: ui-pop-in 110ms steps(3, jump-end);
+}
+
+/* Overlay host (display:contents) drives enter / exit / tab-switch of the
+   active overlay's backdrop (.overlay-root) and panel (.overlay-panel). */
+.overlay-host { display: contents; }
+.overlay-host.in .overlay-root   { animation: backdrop-in 160ms steps(5, jump-end); }
+.overlay-host.in .overlay-panel  { animation: ui-pop-in 120ms steps(3, jump-end); }
+.overlay-host.out .overlay-root  { animation: backdrop-out 160ms steps(5, jump-end) forwards; pointer-events: none; }
+.overlay-host.out .overlay-panel { animation: ui-pop-out 130ms steps(3, jump-end) forwards; }
+.overlay-host.swap .overlay-root  { animation: none; }
+.overlay-host.swap .overlay-panel { animation: panel-swap-in 100ms steps(3, jump-end); }
+
+/* Self-gating modals (door / chest / campfire prompts, dialogue) carry the
+   phase class directly on their .overlay-root via usePresence. The panel is the
+   direct child, whatever its class. Same keyframes as the overlay system. */
+.overlay-root.in  { animation: backdrop-in 160ms steps(5, jump-end); }
+.overlay-root.in  > * { animation: ui-pop-in 120ms steps(3, jump-end); }
+.overlay-root.out { animation: backdrop-out 160ms steps(5, jump-end) forwards; pointer-events: none; }
+.overlay-root.out > * { animation: ui-pop-out 130ms steps(3, jump-end) forwards; }
 
 .overlay-panel {
   /* Chunky gold-banded metal frame (not a thin web border) + faint depth. */
@@ -737,10 +782,10 @@ body {
 /* On-screen tracked-quest readout (top-left of the adventure screen). */
 .quest-tracker {
   position: absolute;
-  top: 52px;
   left: 12px;
+  bottom: 12px;
   z-index: 10;
-  max-width: 280px;
+  max-width: 230px;
   text-align: left;
   background: rgba(8, 7, 4, 0.82);
   border: 1px solid #2a2618;
@@ -2022,10 +2067,9 @@ body {
 
 .hero-popup {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 6px;
+  left: 100%;
+  top: 0;
+  margin-left: 8px;
   background: #0d0d0d;
   border: 2px solid #ffd76b;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.7);
@@ -2088,7 +2132,7 @@ body {
 
 .cast-menu {
   border-color: #5a8db5;
-  min-width: 320px;
+  min-width: 0;
 }
 
 .cast-spell-list,
@@ -2097,8 +2141,25 @@ body {
   flex-direction: column;
   gap: 3px;
   margin-bottom: 6px;
-  max-height: 240px;
+  max-height: 58vh;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4636 #14130d;
+}
+.cast-spell-list::-webkit-scrollbar,
+.cast-target-list::-webkit-scrollbar { width: 8px; }
+.cast-spell-list::-webkit-scrollbar-track,
+.cast-target-list::-webkit-scrollbar-track { background: #14130d; border-left: 1px solid #2a2618; }
+.cast-spell-list::-webkit-scrollbar-thumb,
+.cast-target-list::-webkit-scrollbar-thumb { background: #4a4636; border-left: 1px solid #6a6346; border-right: 1px solid #2a2618; }
+.cast-spell-list::-webkit-scrollbar-thumb:hover,
+.cast-target-list::-webkit-scrollbar-thumb:hover { background: #6a6346; }
+
+/* Highlight the action button whose fly-out is currently open. */
+.action-buttons .act-btn.open {
+  border-color: #ffd76b;
+  border-left-color: var(--act-accent, #ffd76b);
+  background: #2a2616;
 }
 
 .cast-spell-row {
@@ -2735,10 +2796,10 @@ body {
 
 .party-hud {
   position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 12px;
+  top: 12px;
   display: flex;
+  flex-direction: column;
   gap: 6px;
   pointer-events: none;
   z-index: 10;
@@ -2747,12 +2808,22 @@ body {
 .member-card {
   background: rgba(8, 8, 8, 0.92);
   border: 2px solid #555;
-  padding: 4px 4px 5px;
+  padding: 4px 7px 4px 4px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 200px;
+  pointer-events: auto;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+/* Right side of a party row: name on top, HP/mana bars below. */
+.member-side {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  width: 120px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  gap: 3px;
 }
 
 .member-card.status-unconscious {
@@ -2790,9 +2861,9 @@ body {
 
 .member-frame {
   position: relative;
-  width: 100%;
-  height: 0;
-  padding-bottom: 120%;
+  flex: 0 0 auto;
+  width: 58px;
+  height: 58px;
   background: #0a0a0a;
   box-shadow: inset 0 0 0 1px #2a2a2a;
 }
@@ -2808,7 +2879,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .bar {
@@ -2864,10 +2935,10 @@ body {
 .member-meta {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  margin-top: 4px;
-  font-size: 16px;
-  line-height: 1.25;
+  align-items: flex-start;
+  margin-top: 0;
+  font-size: 14px;
+  line-height: 1.2;
 }
 .member-name {
   color: #ffd76b;
@@ -2897,24 +2968,83 @@ body {
 
 /* === Combat HUD === */
 
-.combat-log {
+/* Bottom-left combat controls: a short log above the action panel. The
+   spell/item lists fly out to the RIGHT (.cast-flyout), keeping the log clear.
+   Clear of the center so objects stay full-height. */
+.combat-controls {
   position: absolute;
-  left: 12px;
-  bottom: 168px;
-  width: 320px;
-  max-height: 220px;
-  overflow: hidden;
+  right: 12px;
+  bottom: 12px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 11;
+  pointer-events: none;
+}
+.combat-controls > * { pointer-events: auto; }
+.combat-controls .combat-log { flex: 0 0 auto; height: 150px; }
+.combat-controls .action-menu { flex: 0 0 auto; }
+
+/* Active-hero portrait + turn header at the top of the action panel. */
+.action-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 7px;
+}
+.action-portrait {
+  position: relative;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  background: #0a0a0a;
+  box-shadow: inset 0 0 0 1px #2a2a2a;
+}
+.action-portrait .portrait {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+.action-portrait-enemy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 28px;
+  color: #c8443a;
+}
+.action-head .action-active { flex: 1 1 auto; margin: 0; }
+
+/* Fly-out list (spells / items / targets) to the LEFT of the action panel
+   (toward the center), so it never covers the log above it. */
+.cast-flyout {
+  position: absolute;
+  right: 324px;
+  bottom: 12px;
+  width: 290px;
+  z-index: 12;
+}
+
+.combat-log {
   background: rgba(8, 8, 8, 0.9);
   border: 1px solid #4a4636;
   padding: 6px 10px;
   font-size: 15px;
   line-height: 1.45;
-  pointer-events: none;
-  z-index: 11;
   display: flex;
   flex-direction: column;
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4636 #14130d;
 }
+.combat-log::-webkit-scrollbar { width: 8px; }
+.combat-log::-webkit-scrollbar-track { background: #14130d; border-left: 1px solid #2a2618; }
+.combat-log::-webkit-scrollbar-thumb { background: #4a4636; border-left: 1px solid #6a6346; border-right: 1px solid #2a2618; }
+.combat-log::-webkit-scrollbar-thumb:hover { background: #6a6346; }
 
 .log-entry { color: #ddd; }
 .log-info { color: #aaa; }
@@ -2925,10 +3055,6 @@ body {
 .log-death { color: #c8443a; font-weight: bold; }
 
 .action-menu {
-  position: absolute;
-  right: 12px;
-  bottom: 168px;
-  width: 280px;
   background: rgba(8, 8, 8, 0.92);
   border: 2px solid #ffd76b;
   padding: 8px 10px;
@@ -3459,10 +3585,9 @@ body {
 .member-card { position: relative; }
 .status-tip {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 6px;
+  left: 100%;
+  top: 0;
+  margin-left: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3503,22 +3628,6 @@ body {
   background: #1d1730;
 }
 
-/* === HUD direction D: unified bottom band + portrait status badges === */
-.hud-bottom-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 168px;
-  pointer-events: none;
-  z-index: 8;
-  background: linear-gradient(
-    to top,
-    rgba(6, 5, 10, 0.62) 0%,
-    rgba(6, 5, 10, 0.34) 45%,
-    rgba(6, 5, 10, 0) 100%
-  );
-}
 
 /* Status badges shown directly on a hero portrait (always visible). */
 .member-badges {

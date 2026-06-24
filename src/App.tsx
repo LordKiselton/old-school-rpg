@@ -5,16 +5,10 @@ import { loadAllAssets } from './engine/assets';
 import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
 import { CombatHud } from './ui/CombatHud';
-import { GoldHud } from './ui/GoldHud';
-import { Inventory } from './ui/Inventory';
-import { CharacterSheet } from './ui/CharacterSheet';
-import { SpellsSheet } from './ui/SpellsSheet';
-import { Journal } from './ui/Journal';
+import { OverlayLayer } from './ui/OverlayLayer';
 import { QuestTracker } from './ui/QuestTracker';
 import { ToastHost } from './ui/ToastHost';
-import { FullMap } from './ui/FullMap';
 import { NavBar } from './ui/NavBar';
-import { Settings } from './ui/Settings';
 import { DoorPrompt } from './ui/DoorPrompt';
 import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
@@ -33,7 +27,6 @@ import { useGame } from './engine/state';
 
 export function App() {
   const scene = useGame((s) => s.scene);
-  const overlay = useGame((s) => s.overlay);
   const [loadProgress, setLoadProgress] = useState(0);
   const [assetsReady, setAssetsReady] = useState(false);
 
@@ -69,24 +62,20 @@ export function App() {
   return (
     <div className="app">
       <Viewport />
+      {/* Layout: party (+ tracked quest) on the LEFT; the RIGHT column —
+          minimap on top, combat log + actions (or nav in the dungeon) at the
+          bottom — shares one width so nothing jumps. Center stays clear. */}
       <Hud />
-      <div className="hud-bottom-bar" />
+      {(scene === 'dungeon' || scene === 'combat') && <QuestTracker />}
       {scene === 'dungeon' && <ChestOverlay />}
       {scene === 'dungeon' && <NpcOverlay />}
-      {scene === 'dungeon' && <QuestTracker />}
       {scene === 'combat' && <CombatHud />}
       <PartyHud />
       <DamageOverlay />
       <FloatersOverlay />
-      <GoldHud />
       <ParticleOverlay />
       <ToastHost />
-      {overlay === 'inventory' && <Inventory />}
-      {overlay === 'character' && <CharacterSheet />}
-      {overlay === 'spells' && <SpellsSheet />}
-      {overlay === 'quests' && <Journal />}
-      {overlay === 'settings' && <Settings />}
-      {overlay === 'map' && <FullMap />}
+      <OverlayLayer />
       {scene === 'dungeon' && <NavBar />}
       <DoorPrompt />
       <ChestPrompt />

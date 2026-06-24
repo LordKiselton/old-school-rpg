@@ -11,11 +11,14 @@ import { useGame } from '../engine/state';
 import { NPCS } from '../data/npcs';
 import { DIALOGUES, condMet } from '../data/dialogues';
 import type { ItemId } from '../data/items';
+import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 const TYPE_MS = 18; // per character
 
 export function DialogueOverlay() {
-  const dialogue = useGame((s) => s.dialogue);
+  const liveDialogue = useGame((s) => s.dialogue);
+  // Snapshot kept through the exit animation (so closing fades out, not snaps).
+  const { shown: dialogue, phase } = usePresence(liveDialogue, OVERLAY_EXIT_MS);
   const npcs = useGame((s) => s.npcs);
   const quests = useGame((s) => s.quests);
   const flags = useGame((s) => s.worldFlags);
@@ -86,7 +89,7 @@ export function DialogueOverlay() {
   };
 
   return (
-    <div className="overlay-root dialogue-root">
+    <div className={`overlay-root dialogue-root ${phase}`}>
       <div className="dialogue-panel" onClick={(e) => { e.stopPropagation(); skip(); }}>
         <div className="dialogue-name">{def.name}</div>
 

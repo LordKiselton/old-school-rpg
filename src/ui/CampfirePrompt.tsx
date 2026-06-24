@@ -5,9 +5,11 @@
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { PROPS } from '../data/props';
+import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 export function CampfirePrompt() {
-  const campfirePromptId = useGame((s) => s.campfirePromptId);
+  const liveCampfireId = useGame((s) => s.campfirePromptId);
+  const { shown: campfirePromptId, phase } = usePresence(liveCampfireId, OVERLAY_EXIT_MS);
   const props = useGame((s) => s.props);
   const inventory = useGame((s) => s.inventory);
   const restParty = useGame((s) => s.restParty);
@@ -29,7 +31,7 @@ export function CampfirePrompt() {
   const rations = inventory.find((s) => s.itemId === 'rations')?.count ?? 0;
 
   return (
-    <div className="overlay-root" onClick={close}>
+    <div className={`overlay-root ${phase}`} onClick={close}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={PROPS.campfire.spritePath} alt="" />

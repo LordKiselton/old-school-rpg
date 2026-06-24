@@ -7,9 +7,11 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
 import { PROPS } from '../data/props';
 import { bestRogue, bestBruiser, successChance, LOCK_DC, TRAP_DC, FORCE_DC } from '../data/skills';
+import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 export function ChestPrompt() {
-  const chestPromptId = useGame((s) => s.chestPromptId);
+  const liveChestId = useGame((s) => s.chestPromptId);
+  const { shown: chestPromptId, phase } = usePresence(liveChestId, OVERLAY_EXIT_MS);
   const props = useGame((s) => s.props);
   const party = useGame((s) => s.party);
   const close = useGame((s) => s.closeChestPrompt);
@@ -49,7 +51,7 @@ export function ChestPrompt() {
   const sealed = locked || broken;
 
   return (
-    <div className="overlay-root" onClick={close}>
+    <div className={`overlay-root ${phase}`} onClick={close}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={def.spritePath} alt="" />
