@@ -11,6 +11,7 @@ import { hitChance, getCritChance } from '../combat/engine';
 import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
+import { ViewportPicker } from './ViewportPicker';
 
 const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
 
@@ -61,6 +62,13 @@ export function CombatHud() {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [logLen]);
+
+  // Drop the hover silhouette when it's no longer the player's decision phase
+  // (the picker layer goes inert on the enemy's turn, so it can't clear it).
+  const awaitingHero = combat?.awaitingHero;
+  useEffect(() => {
+    if (!awaitingHero) setHoveredEnemy(null);
+  }, [awaitingHero, setHoveredEnemy]);
 
   const hasSave = loadSave() != null;
   const onLoadSave = () => {
@@ -152,10 +160,6 @@ export function CombatHud() {
             ? { hit: Math.round(hitChance(activeHero, e) * 100), crit: getCritChance(activeHero) }
             : null;
           const leftPct = proj.fracX * 100;
-          // Hit box: ~30% narrower than the sprite footprint (sprite width =
-          // height; width as a fraction of the wider view ≈ sizeFrac*0.625).
-          const hitWpct = proj.sizeFrac * 0.625 * 0.6 * 100;
-          const hitHpct = proj.sizeFrac * 0.92 * 100;
           // HP bar sits just above the head; clamp so a huge near sprite's bar
           // doesn't fly off the top of the screen.
           const barTopPct = Math.max(3, 50 - proj.sizeFrac * 50 - 2);
@@ -179,23 +183,20 @@ export function CombatHud() {
                   </div>
                 )}
               </div>
-              <button
-                className="enemy-hit"
-                style={{
-                  left: `${leftPct}%`,
-                  width: `${hitWpct}%`,
-                  height: `${hitHpct}%`,
-                }}
-                onClick={() => onEnemyClick(e.id)}
-                onMouseEnter={() => enemiesClickable && setHoveredEnemy(e.id)}
-                onMouseLeave={() => setHoveredEnemy(null)}
-                disabled={!enemiesClickable}
-                aria-label={`Цель: ${ENEMIES[e.type].name}`}
-              />
             </div>
           );
         })}
       </div>
+
+      {/* Alpha-accurate hover/click over the enemy sprites (replaces the old
+          per-enemy rectangle). Only front-slot enemies are targetable; the
+          picker reports whatever sprite is under the cursor and we filter. */}
+      <ViewportPicker
+        kinds={['enemy']}
+        disabled={!heroDeciding}
+        onHover={(p) => setHoveredEnemy(p && slottedIds.includes(p.id) ? p.id : null)}
+        onActivate={(p) => { if (p && slottedIds.includes(p.id)) onEnemyClick(p.id); }}
+      />
 
       {!ended && (
         <div className="combat-controls">

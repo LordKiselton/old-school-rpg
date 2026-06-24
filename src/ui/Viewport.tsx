@@ -151,6 +151,10 @@ export function Viewport() {
             feetFrac: getMeta(url).feetFrac,
             alpha,
             highlight: combat != null && e.hp > 0 && e.id === hoveredEnemyId,
+            // Living enemies are pickable (alpha-accurate hover/click); the
+            // consumer (CombatHud) decides which are targetable.
+            pickId: e.hp > 0 ? e.id : undefined,
+            pickKind: 'enemy',
           });
         }
         // Props within this squared radius of the party can be overlapped by
@@ -175,6 +179,8 @@ export function Viewport() {
             // The campfire is a light source — it lights itself, so it never
             // reads as a dark blob on the far horizon.
             minBright: p.type === 'campfire' ? 0.9 : undefined,
+            pickId: p.id,
+            pickKind: 'prop',
           });
         }
         // NPCs — billboards like enemies (slide tween when they approach).
@@ -194,6 +200,8 @@ export function Viewport() {
             feetFrac: getMeta(url).feetFrac,
             alpha: 1,
             highlight: !combat && n.id === hoveredNpcId,
+            pickId: n.id,
+            pickKind: 'npc',
           });
         }
 

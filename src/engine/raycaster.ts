@@ -76,7 +76,14 @@ export interface SpriteRender {
    *  for emissive props (a campfire lights itself, so it isn't a black blob far
    *  from the party). Default 0 (fully subject to distance/ambient darkening). */
   minBright?: number;
+  /** If set, this sprite is interactive: it's recorded into the frame's pick
+   *  model so `pickSpriteAt` can return this id (alpha-tested, see below). */
+  pickId?: string;
+  pickKind?: PickKind;
 }
+
+export type PickKind = 'enemy' | 'prop' | 'npc';
+export interface PickResult { kind: PickKind; id: string; }
 
 export interface RaycastInput {
   map: GameMap;
@@ -193,6 +200,77 @@ let rayLenBuf: Float64Array | null = null;
 function getRayLenBuf(w: number): Float64Array {
   if (!rayLenBuf || rayLenBuf.length !== w) rayLenBuf = new Float64Array(w);
   return rayLenBuf;
+}
+
+// ─── Sprite picking (alpha-accurate hover / click) ──────────────────────────
+// Each frame the renderer records the on-screen geometry of every interactive
+// sprite (+ a reference to the frame's zbuffer) into `lastPick`. `pickSpriteAt`
+// then mirrors drawSprite's projection and wall-occlusion test and samples the
+// sprite's actual alpha, so hovering/clicking follows the figure's silhouette
+// and overlapping sprites resolve to the nearest one. Picking runs only on
+// pointer events (not per frame), so the cost is negligible.
+interface PickEntry {
+  id: string;
+  kind: PickKind;
+  transformY: number;
+  drawStartX: number;
+  spriteWidth: number;
+  drawStartY: number;
+  drawEndY: number;
+  alpha: Uint8Array;
+  aw: number;
+  ah: number;
+}
+interface PickModel { w: number; h: number; zbuffer: number[]; entries: PickEntry[]; }
+let lastPick: PickModel | null = null;
+
+// Alpha channel per sprite texture, extracted once (sprites are same-origin
+// PNGs, so getImageData doesn't taint the canvas). `null` = decode failed
+// (cached so we don't retry); absent = not ready yet (retried next frame).
+const alphaCache = new Map<string, { w: number; h: number; a: Uint8Array } | null>();
+function getAlphaMap(img: HTMLImageElement): { w: number; h: number; a: Uint8Array } | null {
+  const key = img.src;
+  const cached = alphaCache.get(key);
+  if (cached !== undefined) return cached;
+  if (!imageReady(img)) return null; // not decoded yet — don't cache, try later
+  const w = imageWidth(img), h = imageHeight(img);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const cctx = c.getContext('2d', { willReadFrequently: true });
+  if (!cctx) { alphaCache.set(key, null); return null; }
+  cctx.drawImage(img, 0, 0);
+  const data = cctx.getImageData(0, 0, w, h).data;
+  const a = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3];
+  const entry = { w, h, a };
+  alphaCache.set(key, entry);
+  return entry;
+}
+
+const PICK_ALPHA_MIN = 64; // ignore faint anti-aliased edge pixels
+/** The topmost interactive sprite whose opaque pixels lie under the given view
+ *  fraction (0..1 across the rendered canvas), or null. Reflects the LAST
+ *  rendered frame. */
+export function pickSpriteAt(fracX: number, fracY: number): PickResult | null {
+  const m = lastPick;
+  if (!m) return null;
+  const lx = fracX * m.w, ly = fracY * m.h;
+  const col = Math.floor(lx);
+  if (col < 0 || col >= m.w) return null;
+  let best: PickEntry | null = null;
+  for (const e of m.entries) {
+    if (ly < e.drawStartY || ly >= e.drawEndY) continue;
+    if (lx < e.drawStartX || lx >= e.drawStartX + e.spriteWidth) continue;
+    if (e.transformY >= m.zbuffer[col]) continue;            // occluded by a wall
+    if (best && e.transformY >= best.transformY) continue;   // farther than best
+    const u = (lx - e.drawStartX) / e.spriteWidth;
+    const texX = Math.min(e.aw - 1, Math.floor(u * e.aw));
+    const v = (ly - e.drawStartY) / (e.drawEndY - e.drawStartY);
+    const texY = Math.min(e.ah - 1, Math.floor(v * e.ah));
+    if (e.alpha[texY * e.aw + texX] < PICK_ALPHA_MIN) continue;
+    best = e;
+  }
+  return best ? { kind: best.kind, id: best.id } : null;
 }
 
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
@@ -573,6 +651,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   }
 
   // Sprites
+  const pickOut: PickEntry[] = [];
   if (sprites.length > 0) {
     const sorted = sprites.slice().sort((a, b) => {
       const da = (a.x + 0.5 - px) ** 2 + (a.y + 0.5 - py) ** 2;
@@ -580,9 +659,11 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       return db - da;
     });
     for (const s of sorted) {
-      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights, now);
+      drawSprite(ctx, s, px, py, dirX, dirY, planeX, planeY, zbuffer, width, height, lights, now, pickOut);
     }
   }
+  // Publish this frame's pick model (empty entries = nothing interactive).
+  lastPick = { w: width, h: height, zbuffer, entries: pickOut };
 }
 
 // Perspective-textured ceiling rendered as MULTIPLE height SPANS per column, so
@@ -903,6 +984,7 @@ function drawSprite(
   h: number,
   lights: LightSource[] | undefined,
   now: number,
+  pickOut?: PickEntry[],
 ) {
   if (!imageReady(s.image)) return;
 
@@ -943,6 +1025,27 @@ function drawSprite(
 
   const imgW = imageWidth(s.image);
   const imgH = imageHeight(s.image);
+
+  // Record this sprite into the frame's pick model (it's on-screen and its
+  // geometry is now known). Alpha-tested hit detection happens later in
+  // pickSpriteAt, on pointer events.
+  if (s.pickId && pickOut) {
+    const amap = getAlphaMap(s.image);
+    if (amap) {
+      pickOut.push({
+        id: s.pickId,
+        kind: s.pickKind ?? 'prop',
+        transformY,
+        drawStartX,
+        spriteWidth,
+        drawStartY,
+        drawEndY,
+        alpha: amap.a,
+        aw: amap.w,
+        ah: amap.h,
+      });
+    }
+  }
 
   // Hover highlight — crisp gold silhouette outline drawn BEHIND the sprite,
   // so the sprite columns below cover the centre and leave only a thin ring

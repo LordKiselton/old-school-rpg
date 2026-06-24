@@ -12,8 +12,7 @@ import { NavBar } from './ui/NavBar';
 import { DoorPrompt } from './ui/DoorPrompt';
 import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
-import { ChestOverlay } from './ui/ChestOverlay';
-import { NpcOverlay } from './ui/NpcOverlay';
+import { DungeonPicker } from './ui/DungeonPicker';
 import { LevelUpModal } from './ui/LevelUpModal';
 import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
@@ -67,8 +66,7 @@ export function App() {
           bottom — shares one width so nothing jumps. Center stays clear. */}
       <Hud />
       {(scene === 'dungeon' || scene === 'combat') && <QuestTracker />}
-      {scene === 'dungeon' && <ChestOverlay />}
-      {scene === 'dungeon' && <NpcOverlay />}
+      {scene === 'dungeon' && <DungeonPicker />}
       {scene === 'combat' && <CombatHud />}
       <PartyHud />
       <DamageOverlay />
