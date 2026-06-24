@@ -53,7 +53,7 @@ function flickerFlame(now: number, x: number, y: number): number {
 }
 /** Base light level of an unlit dungeon (0..1). < 1 keeps even near surfaces
  *  a bit dim, so torch/campfire light reads as bright pools in the dark. */
-const AMBIENT = 0.78;
+const AMBIENT = 0.55;
 
 export interface SpriteRender {
   x: number;
@@ -1010,12 +1010,11 @@ function drawSprite(
 
   if (useAlpha) ctx.globalAlpha = 1;
 
-  // Distance darkening — black, clipped to the sprite's shape (source-atop),
-  // composited over the sprite so it tints toward black with distance. Nearby
-  // light lifts it out of the dark; an emissive sprite (minBright) floors it.
-  // Source light (lightBoost) is scaled to 0.75 (−25%) — torch/campfire glow on
-  // sprites was too strong up close. The party's ambient (fogB) stays at full.
-  let darkA = 1 - fogB - lightBoost * 0.6375;
+  // Distance darkening — same lighting formula as the floor/walls/ceiling so a
+  // sprite reads at the SAME brightness as the surface it stands on (no popping
+  // at a light/shadow edge): brightness = fog·AMBIENT + lightBoost·0.75. An
+  // emissive sprite (minBright) floors it; minBright won.
+  let darkA = 1 - fogB * AMBIENT - lightBoost * 0.75;
   const minB = s.minBright ?? 0;
   if (darkA > 1 - minB) darkA = 1 - minB;
   if (darkA < 0) darkA = 0;
@@ -1064,7 +1063,7 @@ function drawSprite(
 
         // Fill light color clipped to sprite alpha
         tctx.globalCompositeOperation = 'source-atop';
-        const tintAlpha = Math.min(0.22, lightBoost * 0.14);
+        const tintAlpha = Math.min(0.22, lightBoost * 0.18);
         tctx.fillStyle = `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${tintAlpha.toFixed(3)})`;
         tctx.fillRect(0, 0, offW, offH);
         tctx.globalCompositeOperation = 'source-over';
