@@ -42,7 +42,23 @@ export function enemyVisualPos(e: Enemy, now: number): { x: number; y: number } 
   if (e.lunge) {
     const t = (now - e.lunge.t0) / e.lunge.dur;
     if (t >= 0 && t <= 1) {
-      const pulse = Math.sin(Math.PI * t); // 0 → 1 (at t=0.5) → 0
+      // Aggressive strike: SNAP forward fast, hold a beat at full extension
+      // (the impact lands), then recoil back more slowly. Same endpoints
+      // (0 → peak → 0) and amplitude as the old sin pulse — only the timing is
+      // front-loaded, so the lunge out looks sharp and the pull-back relaxed
+      // (instead of the symmetric, mushy in-and-out).
+      const STRIKE = 0.22; // quick burst to full extension
+      const HOLD = 0.12;   // beat at the peak — the hit connects
+      let pulse: number;
+      if (t < STRIKE) {
+        const p = t / STRIKE;
+        pulse = 1 - (1 - p) * (1 - p) * (1 - p); // ease-out cubic: explosive out
+      } else if (t < STRIKE + HOLD) {
+        pulse = 1;
+      } else {
+        const p = (t - STRIKE - HOLD) / (1 - STRIKE - HOLD);
+        pulse = (1 - p) * (1 - p); // ease-out recoil, settling into rest
+      }
       x += e.lunge.dvx * pulse;
       y += e.lunge.dvy * pulse;
     }
