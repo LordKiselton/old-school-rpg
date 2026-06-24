@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type MouseEvent } from 'react';
 import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
@@ -6,10 +6,16 @@ import { buildReferenceParty } from '../data/reference-party';
 import { STARTER_PARTY_ITEMS } from '../party/character';
 import { useSettings, type BoolSettings } from '../engine/settings';
 import { useT, LANGS, LANG_LABEL } from '../i18n';
-import { MenuBackdrop } from './MenuBackdrop';
+import { GAME_TITLE } from '../meta';
 
-// TODO: pick the final name (see the options offered in chat) and swap here.
-const GAME_TITLE = 'Аркана';
+/** Wry narrator taglines under the title — one picked at random per visit.
+ *  Unattributed (the cat is NOT on the menu), but in the house voice. */
+const TAGLINES = [
+  'Опять кто-то решил, что он герой.',
+  'Бумаги говорят, башня пуста. Бумаги, как водится, врут.',
+  'Четверо входят. Сколько выйдет — зависит от тебя.',
+  'Не герои. Просто те, у кого кончились варианты получше.',
+];
 
 function formatSavedAt(ts: number): string {
   const d = new Date(ts);
@@ -31,8 +37,18 @@ export function StartMenu() {
   const [save] = useState(() => loadSave());
   const [saveNotice] = useState(() => consumeSaveNotice());
   const [panel, setPanel] = useState<Panel>('main');
+  const [tagline] = useState(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)]);
+  const [bgOk, setBgOk] = useState(true);
+  const [par, setPar] = useState({ x: 0, y: 0 });
   const settings = useSettings();
   const t = useT();
+
+  // Subtle parallax: nudge the key-art a few px toward the cursor.
+  const onParallax = (e: MouseEvent) => {
+    const cx = e.clientX / window.innerWidth - 0.5;
+    const cy = e.clientY / window.innerHeight - 0.5;
+    setPar({ x: -cx * 16, y: -cy * 12 });
+  };
   const cycleLang = () => {
     const i = LANGS.indexOf(settings.lang);
     settings.setLang(LANGS[(i + 1) % LANGS.length]);
@@ -71,10 +87,20 @@ export function StartMenu() {
   };
 
   return (
-    <div className="start-menu">
-      <MenuBackdrop />
+    <div className="start-menu" onMouseMove={onParallax}>
+      {/* Pixel key-art backdrop (drop public/ui/menu-bg.png). Falls back to the
+          dark dithered gradient if absent. */}
+      {bgOk && (
+        <div className="menu-bg-wrap" style={{ transform: `translate(${par.x}px, ${par.y}px)` }}>
+          <img className="menu-bg" src="/ui/menu-bg.png" alt="" onError={() => setBgOk(false)} />
+        </div>
+      )}
+      <div className="menu-scrim" />
+      <div className="start-frame" />
+
       <div className="start-inner">
         <h1 className="start-title">{GAME_TITLE}</h1>
+        <div className="start-tagline">{tagline}</div>
 
         {panel === 'main' && saveNotice === 'outdated' && (
           <div className="start-notice">{t('menu.saveOutdated')}</div>
@@ -138,6 +164,7 @@ export function StartMenu() {
           </div>
         )}
       </div>
+      <div className="start-version">v0.0.1</div>
     </div>
   );
 }

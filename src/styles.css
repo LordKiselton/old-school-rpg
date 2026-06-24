@@ -2294,7 +2294,58 @@ body {
     radial-gradient(120% 90% at 50% 40%, #161228 0%, #0b0916 55%, #060409 100%);
 }
 
-/* Magical particle-stream backdrop (menu + loading screen). */
+/* Pixel key-art backdrop layers (main menu) — HoMM/M&M-style title screen. */
+.menu-bg-wrap {
+  position: absolute;
+  inset: -24px;            /* bleed so parallax never shows an edge */
+  z-index: 0;
+  pointer-events: none;
+  transition: transform 120ms ease-out;
+}
+.menu-bg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;   /* keep the downscaled pixel key-art crisp */
+  display: block;
+  animation: menu-kenburns 30s ease-in-out infinite alternate;
+}
+@keyframes menu-kenburns {
+  from { transform: scale(1.04) translate(0, 0); }
+  to   { transform: scale(1.10) translate(-1.5%, -1%); }
+}
+.menu-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 50% 32%, rgba(0,0,0,0) 38%, rgba(5,4,10,0.6) 100%),
+    linear-gradient(180deg, rgba(5,4,10,0.55) 0%, rgba(5,4,10,0) 26%, rgba(5,4,10,0) 58%, rgba(5,4,10,0.78) 100%);
+}
+/* Layered hard-edged pixel frame around the screen. */
+.start-frame {
+  position: absolute;
+  inset: 12px;
+  z-index: 2;
+  pointer-events: none;
+  border: 3px solid #2a2415;
+  box-shadow:
+    inset 0 0 0 3px #0b0a06,
+    inset 0 0 0 6px #5a4a2a,
+    inset 0 0 0 8px #0b0a06;
+}
+.start-version {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  z-index: 3;
+  font-size: 13px;
+  color: #6a6346;
+  letter-spacing: 0.5px;
+}
+
+/* Magical particle-stream backdrop (loading screen). */
 .menu-backdrop {
   position: absolute;
   inset: 0;
@@ -2307,24 +2358,34 @@ body {
 
 .start-inner {
   position: relative;
-  z-index: 1;
+  z-index: 3;            /* above the pixel frame */
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 34px;
-  /* No frame — buttons float over the arcane backdrop. */
+  gap: 30px;
 }
 
 .start-title {
   font-size: 92px;
   letter-spacing: 12px;
-  color: #d9b6ff;
+  color: #e8d6a0;        /* pale battle-gold / bone */
   font-weight: bold;
-  /* Hard pixel shadow (no soft glow), violet-tinted to match the backdrop. */
+  /* Hard pixel shadow, cold-tinted — no soft glow (house style). */
   text-shadow:
-    0 0 1px #d9b6ff,
-    4px 4px 0 #1a0e2e,
-    8px 8px 0 rgba(0, 0, 0, 0.55);
+    4px 4px 0 #0b0a06,
+    8px 8px 0 rgba(0, 0, 0, 0.55),
+    0 0 1px #3a2e12;
+}
+
+.start-tagline {
+  margin-top: -20px;     /* tuck under the title (counter the column gap) */
+  max-width: 560px;
+  text-align: center;
+  font-size: 16px;
+  font-style: italic;
+  letter-spacing: 1px;
+  color: #b9a877;
+  text-shadow: 2px 2px 0 #000;
 }
 
 .start-sub {
@@ -2338,17 +2399,33 @@ body {
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  min-width: 300px;
+  min-width: 320px;
   /* Fixed height across panels (main / start / settings) so the title above
      doesn't jump when switching between them. Fits the tallest (5 rows). */
   min-height: 320px;
+  /* Carved stone panel over the key-art. */
+  padding: 18px 20px;
+  background: rgba(10, 9, 6, 0.78);
+  border: 2px solid #3a3420;
+  box-shadow: inset 0 0 0 2px #14130d, 4px 4px 0 rgba(0, 0, 0, 0.6);
 }
 
 .start-buttons .confirm {
+  position: relative;
   flex-direction: column;
   align-items: center;
   display: flex;
   gap: 4px;
+}
+/* Pixel selector cursor on hover/focus. */
+.start-buttons .confirm:hover::before,
+.start-buttons .confirm:focus-visible::before {
+  content: '►';
+  position: absolute;
+  left: 8px;
+  top: 12px;
+  color: var(--accent-gold);
+  font-size: 13px;
 }
 
 .start-meta {
@@ -3297,35 +3374,39 @@ body {
 }
 .loading-content {
   position: relative;
-  z-index: 1;
+  z-index: 3;            /* above the pixel frame */
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 22px;
 }
 .loading-title {
-  font-size: 56px;
-  letter-spacing: 8px;
-  color: #ffd76b;
+  font-size: 64px;
+  letter-spacing: 10px;
+  color: #e8d6a0;        /* match menu title — pale battle-gold */
   font-weight: bold;
-  text-shadow: 3px 3px 0 #2a1d05;
+  text-shadow: 4px 4px 0 #0b0a06, 8px 8px 0 rgba(0, 0, 0, 0.5);
 }
+/* Chunky pixel progress bar (hard edges, no gradient). */
 .loading-bar {
   width: 340px;
-  height: 16px;
-  background: #0a0814;
-  border: 1px solid #2a2440;
-  padding: 2px;
+  height: 18px;
+  background: #0a0a06;
+  border: 2px solid #3a3420;
+  box-shadow: inset 0 0 0 2px #14130d;
+  padding: 3px;
 }
 .loading-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #b48cff, #ffd76b);
-  transition: width 0.18s linear;
+  background: #d8b860;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.32);   /* chunky lip, no soft glow */
+  transition: width 0.18s steps(20);
 }
 .loading-label {
   font-size: 15px;
   letter-spacing: 1px;
-  color: #998a66;
+  color: #b9a877;
+  font-style: italic;
 }
 
 /* Status hover tip над карточкой героя */
@@ -3575,3 +3656,38 @@ body {
   animation: dialogue-hint-pulse 1.1s ease-in-out infinite;
 }
 @keyframes dialogue-hint-pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+
+/* ─── Game feel: no web-style text selection (+ future custom cursor) ──────── */
+
+/* CUSTOM PIXEL CURSOR — DISABLED until we have cursor art (using the normal web
+   cursor for now). To re-enable: uncomment the block below. `* { cursor: inherit }`
+   forces the root cursor everywhere (overriding scattered cursor:pointer/help),
+   then interactive selectors re-assert a brighter variant. The SVG versions need
+   no asset; or swap to the wizard-hand PNG (see art/menu.md):
+     cursor: url("/ui/cursor.png") <Hx> <Hy>, default;   (hotspot at fingertip)
+*/
+/*
+html {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'><polygon points='2,2 2,18 7,14 10,21 13,20 10,13 17,13' fill='%23e8e0c8' stroke='%23000000' stroke-width='1.5'/></svg>") 2 2, default;
+}
+* { cursor: inherit; }
+button, a, summary, [role="button"],
+.confirm, .bag-item, .equip-slot, .member-frame, .hero-tab, .setting-row,
+.cutscene-root, .cutscene-skip, .pb-btn, .bag-sort-btn,
+.cast-spell-row, .cast-target-row, .action-btn, .nav-btn {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'><polygon points='2,2 2,18 7,14 10,21 13,20 10,13 17,13' fill='%23ffd76b' stroke='%23000000' stroke-width='1.5'/></svg>") 2 2, pointer;
+}
+*/
+
+/* Kill the webpage feel: no text selection, no image drag-ghost. Inputs opt back in. */
+html, body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+img, canvas { -webkit-user-drag: none; user-select: none; }

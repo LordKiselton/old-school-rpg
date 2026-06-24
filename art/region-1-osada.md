@@ -102,3 +102,104 @@
 - **Голоса:** «Не по форме одеты…» / «Враг прорвал левый фланг! …опять.»
 > Концепт идентичен канонной версии (вымуштрованное мёртвое воинство, вечная война,
 > квест-разбор цепи команд) — отличается только эпоха/антураж.
+
+---
+
+# АРТ-ПРОМПТЫ (ChatGPT image gen)
+База есть; перегенерировать можно когда угодно. Интро-катсцена — отдельно в
+`art/cutscene-intro.md`. Стиль мира — холодный воинский фэнтези, палитра серо-синий +
+кость + ржавое железо + выцветший багрянец/золото. Тайлы/спрайты — ретро-пиксель;
+катсцены — рисованный box-art.
+
+## Ростер врагов (один лист, фронтально, скетч)
+```
+Concept character lineup sheet for an old-school dark-fantasy RPG. One wide image
+(16:9+). ALL figures FRONTAL, full-body, evenly-spaced row on a plain neutral
+parchment-grey background. Loose monochrome concept SKETCH — pencil/ink linework, light
+grey tonal shading, single muted accent (faded regimental crimson + tarnished gold). No
+text, no labels, no scenery.
+WORLD: an undead army frozen by a sorcerer into eternal, perfect military discipline — a
+never-ending knightly siege. DRILLED DEAD knights: gaunt/withered soldiers in cold
+grey-blue plate and mail, uniformed and orderly, NOT gory zombies. Horror = flawless
+discipline and dead-eyed stillness. Cold martial fantasy, frost-dusted.
+6 figures, left to right, distinct, correct relative scale:
+1 FOOTMAN — rank-and-file in worn grey plate, rigidly at attention, long pike upright.
+2 SHOOTER — dead archer/crossbowman, lighter armor, raising a crossbow mid-volley.
+3 STANDARD-BEARER — holds a tall faded war-banner, more decorated, a rallying figure.
+4 HEAVY LANCER — knight in full plate on a skeletal barded warhorse, couched lance; biggest troop.
+5 SERGEANT-AT-ARMS (mid-boss) — imposing drill-master, ornate grey armor, war-horn at belt,
+  commander's blade, harsh posture; larger/more elaborate.
+6 DEATHLESS WARLORD (final boss) — towering gaunt commander in cold regal plate, tattered
+  marshal's cloak, crown-like helm, greatsword; largest, most ornate, frozen authority.
+Same sketch style + same cold grey-blue/bone/rust palette with one faded crimson/gold accent.
+```
+Для догенеривания по одному: `figure N, frontal full-body, flat/transparent background,
+same design and style`.
+
+## Тайлы (по ОДНОМУ промпту на тайл — иначе делит квадрат)
+Каждый блок самодостаточен (стиль/тайлинг/палитра вшиты). Шли по одному.
+
+**Казармы — стена**
+```
+Single seamless TILEABLE texture, square 1:1, flat orthographic (no perspective), even flat
+lighting (no baked shadows), all 4 edges wrap. Retro pixel-art / low-detail. Palette: cold
+grey-blue stone, bone-white, rusted iron, faint faded crimson/gold accent. No text, no
+characters, no focal object. ONE texture only.
+SUBJECT — WALL: cold grey ashlar stone blocks with iron bands and rivets, clean and
+regimented, faint frost rime, a small faded crimson regimental mark.
+```
+**Казармы — пол**
+```
+[same header] SUBJECT — FLOOR: grey flagstone in a perfect grid, worn pale drill-paths and
+boot-scuffs, faint frost in the seams.
+```
+**Осадные валы — стена**
+```
+[same header] SUBJECT — WALL: a timber palisade rampart of frost-greyed logs lashed with
+iron and rope, packed earth between, sharpened stakes; rough and martial.
+```
+**Осадные валы — пол**
+```
+[same header] SUBJECT — FLOOR: frozen packed mud and trampled earth with wooden
+duckboards/planks and faint bootprints, cold and grey.
+```
+**Пролом — стена**
+```
+[same header] SUBJECT — WALL: massive battered fortress masonry, cracked and chipped grey
+stone, old arrow-slits and iron staples, faint scorch and rust; storm-worn but rigid.
+```
+**Пролом — пол**
+```
+[same header] SUBJECT — FLOOR: shattered flagstone and rubble, cracked stone with grit and
+bone-dust, cold grey with rust streaks.
+```
+*(«[same header]» = первые 4 строки блока «Казармы — стена».)*
+
+**Опц. стена с факелом** (тайлится по горизонтали; фича-вариант)
+```
+Single tileable WALL texture (tileable left-to-right only), square 1:1, flat orthographic.
+Retro pixel-art/low-detail, cold grey-blue + rusted iron. A lit iron wall-sconce on grey
+stone; small warm flame the only warm light, localized. No text. ONE texture only.
+```
+
+## Скайбокс (наружные секции — «замороженное небо»)
+```
+Seamless 360° panoramic SKYBOX for a retro first-person RPG, painted to wrap HORIZONTALLY
+(left edge meets right edge exactly). A frozen unnatural battlefield sky over an eternal
+siege: a heavy overcast dusk STOPPED in time — sky caught mid-storm, motionless pillars of
+smoke and frozen embers/ash hanging, a pale cold sun/moon that never moves. Cold grey-blue
+palette, faint sickly crimson + tarnished-gold battle-glow on the horizon that never fades.
+Oppressive, still, WRONG. ~2048x512 or 1536x384. Sky only — no ground, no characters, no
+text. Tiles seamlessly left-to-right; vertical need not tile.
+```
+
+## Опц. топпер горизонта (`wallTopper`)
+```
+Seamless horizontal silhouette band for the top of outdoor walls: jagged ruined battlements
+and tattered frozen war-banners against the sky. Opaque flush bottom edge, irregular
+strong-alpha top edge (horizon line). Tileable left-to-right, ~2:1–3:1. Cold, ruined, martial.
+```
+
+## Ещё нужно (промпты — на потом)
+Пропсы (стяги, стена павших, заповеди строя, застывший таран/лестницы, боевой рог,
+песочные часы, двери), портрет Дезертира, цветные финал-арты боссов.
