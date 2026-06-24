@@ -33,7 +33,9 @@ export function Viewport() {
     const urls: string[] = [];
     for (const biome of Object.values(BIOMES)) {
       urls.push(biome.wall, biome.floor, biome.door);
+      if (biome.ceiling) urls.push(biome.ceiling);
       if (biome.wallTorch) urls.push(biome.wallTorch);
+      if (biome.wallTall) urls.push(biome.wallTall);
       if (biome.sky) urls.push(biome.sky);
       if (biome.wallTopper) urls.push(biome.wallTopper.url);
     }

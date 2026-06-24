@@ -44,6 +44,10 @@ export interface SpriteRender {
   alpha?: number;
   /** Draw a crisp gold silhouette outline behind the sprite (hover highlight). */
   highlight?: boolean;
+  /** Size multiplier for oversized figures (big monsters / large objects).
+   *  1 = normal man-height billboard. Feet stay anchored to the floor line;
+   *  the figure grows UPWARD. Width scales with it (aspect preserved). */
+  scale?: number;
 }
 
 export interface RaycastInput {
@@ -57,9 +61,18 @@ export interface RaycastInput {
   tileset?: {
     wall?: string;
     floor?: string;
+    /** Indoor ceiling texture. When set (and no `sky`), the ceiling is
+     *  perspective-textured per column at the height of the wall the column's
+     *  ray hits — so one-tier rooms get a low ceiling and two-tier halls a high
+     *  one (relies on the level-design rule: each room is uniform height). */
+    ceiling?: string;
     door?: string;
     doorQuest?: string;
     wallTorch?: string;
+    /** Texture for tall walls (height > 1), mapped 1:1 over the wall's full
+     *  height — the slot for window / stained-glass / mural art on two-storey
+     *  walls. If absent, the base `wall` texture is tiled vertically instead. */
+    wallTall?: string;
     sky?: string;
     wallTopper?: { url: string; heightRatio: number };
   };
@@ -67,16 +80,18 @@ export interface RaycastInput {
   now?: number;
 }
 
-interface FloorTexture {
+interface TileTexture {
   data: Uint8ClampedArray;
   w: number;
   h: number;
 }
 
-const floorTexCache = new Map<string, FloorTexture>();
+const tileTexCache = new Map<string, TileTexture>();
 
-function getFloorTex(url: string): FloorTexture | null {
-  const cached = floorTexCache.get(url);
+// Decode a tile texture (floor / ceiling) to raw pixels for per-pixel
+// perspective sampling. Cached by URL.
+function getTileTex(url: string): TileTexture | null {
+  const cached = tileTexCache.get(url);
   if (cached) return cached;
   const img = getImage(url);
   if (!imageReady(img)) return null;
@@ -89,9 +104,33 @@ function getFloorTex(url: string): FloorTexture | null {
   if (!cctx) return null;
   cctx.drawImage(img, 0, 0);
   const id = cctx.getImageData(0, 0, w, h);
-  const fd: FloorTexture = { data: id.data, w, h };
-  floorTexCache.set(url, fd);
+  const fd: TileTexture = { data: id.data, w, h };
+  tileTexCache.set(url, fd);
   return fd;
+}
+
+// Vertically-tiled wall textures for tall walls. Stacking the base texture N
+// times into one canvas (built once, cached) lets a tall wall render as a
+// SINGLE drawImage — so there's no sub-pixel seam between stacked segments
+// (adjacent scaled drawImage calls don't tile cleanly on the canvas).
+const tiledWallCache = new Map<string, HTMLCanvasElement>();
+function getTiledWall(img: HTMLImageElement, units: number): HTMLCanvasElement | null {
+  const n = Math.max(1, Math.round(units));
+  const key = `${img.src}#${n}`;
+  const cached = tiledWallCache.get(key);
+  if (cached) return cached;
+  if (!imageReady(img)) return null;
+  const w = imageWidth(img);
+  const h = imageHeight(img);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h * n;
+  const cctx = c.getContext('2d');
+  if (!cctx) return null;
+  cctx.imageSmoothingEnabled = false;
+  for (let k = 0; k < n; k++) cctx.drawImage(img, 0, k * h);
+  tiledWallCache.set(key, c);
+  return c;
 }
 
 let floorBuf: ImageData | null = null;
@@ -100,6 +139,24 @@ function getFloorBuf(ctx: CanvasRenderingContext2D, w: number, h: number): Image
     floorBuf = ctx.createImageData(w, h);
   }
   return floorBuf;
+}
+
+let ceilBuf: ImageData | null = null;
+function getCeilBuf(ctx: CanvasRenderingContext2D, w: number, h: number): ImageData {
+  if (!ceilBuf || ceilBuf.width !== w || ceilBuf.height !== h) {
+    ceilBuf = ctx.createImageData(w, h);
+  }
+  return ceilBuf;
+}
+
+// Per-column ceiling occlusion line (screen y): the bottom of the party-room's
+// own ceiling. Walls/doors are clipped to not draw above it, so a taller room
+// seen through a doorway is occluded by the near ceiling. Filled by
+// renderCeiling, read by the wall loop. Reused across frames.
+let occlLine: Int32Array | null = null;
+function getOcclLine(w: number): Int32Array {
+  if (!occlLine || occlLine.length !== w) occlLine = new Int32Array(w);
+  return occlLine;
 }
 
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
@@ -121,6 +178,15 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const skyImg = tileset?.sky ? getImage(tileset.sky) : null;
   const skyReady = !!skyImg && imageReady(skyImg);
   const halfH = Math.floor(height / 2);
+
+  // Ceiling height of the room the PARTY stands in. The near ceiling is drawn
+  // at this height; through a doorway the taller room's ceiling shows below the
+  // occlusion line (see renderCeiling). Walls are clipped to that line so the
+  // near ceiling occludes the top of a tall far wall — no see-through.
+  const roomH = map.ceilingHeights?.[(Math.floor(py) * map.width + Math.floor(px))] ?? 1;
+  // Set true once the textured ceiling is drawn; gates the wall occlusion clip.
+  let ceilingActive = false;
+  const occl = getOcclLine(width);
 
   if (skyReady) {
     const skyW = imageWidth(skyImg!);
@@ -163,12 +229,22 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       remainSrc -= slice;
     }
   } else {
-    ctx.fillStyle = '#090910';
-    ctx.fillRect(0, 0, width, halfH);
+    // Indoor ceiling: perspective-textured per column at each column's hit-wall
+    // height (low rooms → low ceiling, tall halls → high ceiling). Falls back
+    // to a flat dark fill if the ceiling texture isn't ready.
+    const ceilTex = tileset?.ceiling ? getTileTex(tileset.ceiling) : null;
+    if (ceilTex) {
+      const wallTexData = tileset?.wall ? getTileTex(tileset.wall) : null;
+      renderCeiling(ctx, ceilTex, wallTexData, map, px, py, dirX, dirY, planeX, planeY, width, height, roomH, occl);
+      ceilingActive = true;
+    } else {
+      ctx.fillStyle = '#090910';
+      ctx.fillRect(0, 0, width, halfH);
+    }
   }
 
   // Floor
-  const floorTex = tileset?.floor ? getFloorTex(tileset.floor) : null;
+  const floorTex = tileset?.floor ? getTileTex(tileset.floor) : null;
   if (floorTex) {
     renderFloor(ctx, floorTex, px, py, dirX, dirY, planeX, planeY, width, height);
   } else {
@@ -199,6 +275,38 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const topperRatio = topperCfg ? topperCfg.heightRatio : 0;
 
   const zbuffer = new Array<number>(width).fill(Infinity);
+
+  // Draw one 1px-wide column of `img`, sampling its FULL height across the
+  // screen band [bandTopF, bandBotF], clipped to the viewport. Shared by the
+  // wall (one call per stacked unit-segment for tall walls), the door overlay,
+  // and the wall-topper. Defined once here so the per-column loop allocates no
+  // closures.
+  const drawTexCol = (
+    src: CanvasImageSource,
+    texX: number,
+    texH: number,
+    bandTopF: number,
+    bandBotF: number,
+    sx: number,
+    clipTop = 0,
+  ) => {
+    const projH = bandBotF - bandTopF;
+    if (projH <= 0) return;
+    // Clip the top at the ceiling occlusion line so a tall far wall seen
+    // through a doorway is hidden above where the near low ceiling cuts it off.
+    let y0 = bandTopF < 0 ? 0 : Math.floor(bandTopF);
+    if (clipTop > y0) y0 = clipTop;
+    const y1 = bandBotF > height ? height : Math.floor(bandBotF);
+    const h2 = y1 - y0;
+    if (h2 <= 0) return;
+    const sY = ((y0 - bandTopF) / projH) * texH;
+    const sH = ((y1 - y0) / projH) * texH;
+    if (sH > 0) ctx.drawImage(src, texX, sY, 1, sH, sx, y0, 1, h2);
+  };
+
+  // Tall-wall texture (used 1:1 over the full height of walls taller than 1).
+  const tallImg = tileset?.wallTall ? getImage(tileset.wallTall) : null;
+  const tallReady = !!tallImg && imageReady(tallImg);
 
   for (let x = 0; x < width; x++) {
     const cameraX = (2 * x) / width - 1;
@@ -260,11 +368,20 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     if (perpDist <= 0.0001) continue;
     zbuffer[x] = perpDist;
 
-    const lineHeightF = height / perpDist;
-    const unclippedStartF = height / 2 - lineHeightF / 2;
-    let drawStart = Math.floor(unclippedStartF);
-    let drawEnd = Math.floor(unclippedStartF + lineHeightF);
-    if (drawEnd <= drawStart) continue;
+    // Per-cell wall height (tile-units; 1 = normal, 2 = tall). The wall bottom
+    // is ANCHORED to the floor line and the column extends UPWARD by this
+    // factor — so floor/sprite projection is unchanged and a height-1 wall
+    // renders exactly as before.
+    const hitIdx = mapY * map.width + mapX;
+    const wallHeight = map.wallHeights?.[hitIdx] ?? 1;
+    const lineHeightF = height / perpDist;        // projected height of ONE unit
+    const floorLineF = height / 2 + lineHeightF / 2;       // wall→floor contact
+    const wallTopF = floorLineF - lineHeightF * wallHeight; // top of full wall
+
+    // Ceiling occlusion line: the party-room ceiling cuts off everything above
+    // it. A tall far wall/ceiling seen through a doorway is hidden above this
+    // line by the near low ceiling (drawn in renderCeiling). 0 = no clip.
+    const occlTop = ceilingActive ? occl[x] : 0;
 
     const sideShade = side === 1 ? 0.65 : 1.0;
     const fade = fog(perpDist);
@@ -272,114 +389,95 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
 
     // Torch walls render with the biome's lit-torch texture twin.
     const isTorchWall =
-      hitTile === 'wall' && torchReady && map.torchWalls.has(mapY * map.width + mapX);
+      hitTile === 'wall' && torchReady && map.torchWalls.has(hitIdx);
     const faceImg = isTorchWall ? torchImg! : wallImg;
     const faceReady = isTorchWall ? true : wallReady;
 
-    // wallHit (texture U-coord) and the visible-vertical fraction of the
-    // projected wall column — computed once so both the wall draw and the
-    // door overlay can reuse them. The door overlay must work independently
-    // of wallReady: if the biome wall texture hasn't loaded yet, we still
-    // want the door silhouette to show on top of the fallback fill.
+    // wallHit = texture U-coord at the hit point. The mirror flag matches the
+    // ray side so neighbouring columns sample left↔right coherently.
     let wallHit: number;
     if (side === 0) wallHit = py + perpDist * rayDirY;
     else wallHit = px + perpDist * rayDirX;
     wallHit -= Math.floor(wallHit);
+    const mirror = (side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0);
+    const uToTexX = (w: number): number => {
+      let tx = Math.floor(wallHit * w);
+      if (mirror) tx = w - tx - 1;
+      if (tx < 0) tx = 0;
+      if (tx >= w) tx = w - 1;
+      return tx;
+    };
 
-    const fracTop = drawStart < 0 ? (0 - unclippedStartF) / lineHeightF : 0;
-    const fracBotRaw = drawEnd > height ? (height - unclippedStartF) / lineHeightF : 1;
-    const fracBot = Math.max(fracTop, fracBotRaw);
-    const dstY = drawStart < 0 ? 0 : drawStart;
-    const dstEnd = drawEnd > height ? height : drawEnd;
-    const dstH = dstEnd - dstY;
+    // Clipped wall band — reused by the fallback fill and the distance shade.
+    // Top is clamped to the occlusion line so the near ceiling hides the part
+    // of a tall far wall that pokes above it.
+    let wallDstY = wallTopF < 0 ? 0 : Math.floor(wallTopF);
+    if (occlTop > wallDstY) wallDstY = occlTop;
+    const wallDstEnd = floorLineF > height ? height : Math.floor(floorLineF);
+    const wallDstH = wallDstEnd - wallDstY;
 
-    if (faceReady) {
-      const wallW = imageWidth(faceImg!);
-      const wallH = imageHeight(faceImg!);
-
-      let texX = Math.floor(wallHit * wallW);
-      if (side === 0 && rayDirX > 0) texX = wallW - texX - 1;
-      if (side === 1 && rayDirY < 0) texX = wallW - texX - 1;
-      if (texX < 0) texX = 0;
-      if (texX >= wallW) texX = wallW - 1;
-
-      const srcY = fracTop * wallH;
-      const srcH = (fracBot - fracTop) * wallH;
-
-      if (srcH > 0 && dstH > 0) {
-        ctx.drawImage(faceImg!, texX, srcY, 1, srcH, x, dstY, 1, dstH);
+    if (faceReady && wallDstH > 0) {
+      if (wallHeight > 1 && tallReady) {
+        // Dedicated tall-wall art mapped 1:1 over the full height (window /
+        // stained-glass / mural slot).
+        drawTexCol(tallImg!, uToTexX(imageWidth(tallImg!)), imageHeight(tallImg!), wallTopF, floorLineF, x, occlTop);
+      } else if (wallHeight > 1) {
+        // Tall plain wall: draw the pre-stacked vertically-tiled texture in ONE
+        // pass over the full height — no inter-segment seam. Falls back to the
+        // base texture if the tiled canvas isn't built yet.
+        const tiled = getTiledWall(faceImg!, wallHeight);
+        if (tiled) {
+          drawTexCol(tiled, uToTexX(tiled.width), tiled.height, wallTopF, floorLineF, x, occlTop);
+        } else {
+          drawTexCol(faceImg!, uToTexX(imageWidth(faceImg!)), imageHeight(faceImg!), wallTopF, floorLineF, x, occlTop);
+        }
+      } else {
+        // Normal height-1 wall — single texture copy over one unit (identical
+        // to the original draw).
+        drawTexCol(faceImg!, uToTexX(imageWidth(faceImg!)), imageHeight(faceImg!), wallTopF, floorLineF, x, occlTop);
       }
-    } else if (dstH > 0) {
+    } else if (wallDstH > 0) {
       // Fallback solid fill when biome wall texture isn't ready yet.
       const noise = ((mapX * 73 + mapY * 41) % 5) * 4;
       const r = Math.floor((110 + noise) * sideShade * fade);
       const g = Math.floor((90 + noise) * sideShade * fade);
       const b = Math.floor((65 + noise) * sideShade * fade);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(x, dstY, 1, dstH);
+      ctx.fillRect(x, wallDstY, 1, wallDstH);
     }
 
     // Door overlay — runs regardless of wallReady so doors stay visible
-    // even before the biome's wall texture lands. The door PNG has
-    // transparent margins so the wall (or fallback fill) shows through.
-    if (hitTile === 'door' && dstH > 0) {
+    // even before the biome's wall texture lands. Doors are always height 1,
+    // so the band is the bottom unit of the wall. The PNG has transparent
+    // margins so the wall (or fallback fill) shows through.
+    if (hitTile === 'door' && wallDstH > 0) {
       // Quest doors wear the monster-door texture; everything else the plain
       // door. Each falls back to the other if its image hasn't loaded yet.
-      const isQuestDoor = map.questDoors?.has(mapY * map.width + mapX);
+      const isQuestDoor = map.questDoors?.has(hitIdx);
       const useQuest = isQuestDoor && questDoorReady;
       const img = useQuest ? questDoorImg! : doorReady ? doorImg! : questDoorReady ? questDoorImg! : null;
       if (img) {
-        const dW = imageWidth(img);
-        const dH = imageHeight(img);
-        const dTexX = Math.max(0, Math.min(dW - 1, Math.floor(wallHit * dW)));
-        const dSrcY = fracTop * dH;
-        const dSrcH = (fracBot - fracTop) * dH;
-        if (dSrcH > 0) {
-          ctx.drawImage(img, dTexX, dSrcY, 1, dSrcH, x, dstY, 1, dstH);
-        }
+        drawTexCol(img, uToTexX(imageWidth(img)), imageHeight(img), floorLineF - lineHeightF, floorLineF, x, occlTop);
       }
     }
 
-    // Wall-topper silhouette — drawn ABOVE the wall column. Sits in the
-    // dst range [unclippedStartF - topperLineH, unclippedStartF] and is
-    // sampled with the same wallHit U-coord as the wall, so the silhouette
-    // tiles coherently. Clipped to viewport top when the topper extends
-    // off-screen on close walls. Texture has transparent margins above
-    // the silhouette peaks so the skybox shows through.
-    let topperDstY = dstY;
-    let topperDstH = 0;
+    // Wall-topper silhouette — drawn ABOVE the wall column, sampled with the
+    // same wallHit U-coord so it tiles coherently with the wall. (Outdoor
+    // biomes only; indoor dungeons leave wallTopper undefined.)
+    let shadeTopF = wallTopF;
     if (topperReady && topperRatio > 0) {
-      const topperLineH = lineHeightF * topperRatio;
-      const topperUnclippedTopF = unclippedStartF - topperLineH;
-      const topperUnclippedBotF = unclippedStartF;
-      const topperDrawTop = Math.max(0, Math.floor(topperUnclippedTopF));
-      const topperDrawBot = Math.min(height, Math.floor(topperUnclippedBotF));
-      const tDstH = topperDrawBot - topperDrawTop;
-      if (tDstH > 0) {
-        const tW = imageWidth(topperImg!);
-        const tH = imageHeight(topperImg!);
-        let tTexX = Math.floor(wallHit * tW);
-        if (side === 0 && rayDirX > 0) tTexX = tW - tTexX - 1;
-        if (side === 1 && rayDirY < 0) tTexX = tW - tTexX - 1;
-        if (tTexX < 0) tTexX = 0;
-        if (tTexX >= tW) tTexX = tW - 1;
-        const fracClipTop = Math.max(0, (topperDrawTop - topperUnclippedTopF) / topperLineH);
-        const fracClipBot = Math.min(1, (topperDrawBot - topperUnclippedTopF) / topperLineH);
-        const tSrcY = fracClipTop * tH;
-        const tSrcH = (fracClipBot - fracClipTop) * tH;
-        if (tSrcH > 0) {
-          ctx.drawImage(topperImg!, tTexX, tSrcY, 1, tSrcH, x, topperDrawTop, 1, tDstH);
-          topperDstY = topperDrawTop;
-          topperDstH = tDstH;
-        }
-      }
+      const topperBandTop = wallTopF - lineHeightF * topperRatio;
+      drawTexCol(topperImg!, uToTexX(imageWidth(topperImg!)), imageHeight(topperImg!), topperBandTop, wallTopF, x, occlTop);
+      shadeTopF = topperBandTop;
     }
 
     // Distance/side darkness shade — applied last so it tints wall, door
-    // overlay, and topper uniformly. Shaded rect spans union of wall +
-    // topper so the silhouette also fades with distance.
-    const shadeY = topperDstH > 0 ? topperDstY : dstY;
-    const shadeH = (topperDstH > 0 ? dstY - topperDstY : 0) + dstH;
+    // overlay, and topper uniformly. Spans the visible wall band (clamped to
+    // the occlusion line so it doesn't darken the near ceiling above it).
+    let shadeY = shadeTopF < 0 ? 0 : Math.floor(shadeTopF);
+    if (occlTop > shadeY) shadeY = occlTop;
+    const shadeEnd = floorLineF > height ? height : Math.floor(floorLineF);
+    const shadeH = shadeEnd - shadeY;
     if (shadeH > 0) {
       // Compute light influence at the hit tile
       let lightBoost = 0;
@@ -498,9 +596,160 @@ function renderLightOverlays(
   ctx.globalCompositeOperation = prevOp;
 }
 
+// Perspective-textured ceiling with up to THREE segments per column, so the
+// party room can see into a room of a different ceiling height through a
+// doorway. Per column we DDA to the first wall, recording `dB` = the distance
+// at which the ray leaves the party's room (first cell whose ceiling height
+// differs from roomH) and the grid side of that crossing. With roomH the near
+// ceiling and hitWallH the far room's height, the segments are:
+//   • NEAR  [0, aHigh): the party-room ceiling at roomH (occlusion line aHigh
+//     = roomH projected at dB; written to occl[x] so the wall loop clips a tall
+//     far wall to it — no see-through on low→high).
+//   • RISER [aHigh, rLow): only when the far room is LOWER (high→low). A
+//     vertical WALL face — the front of the step where the ceiling drops —
+//     drawn with the wall texture so the low passage gets a framed header
+//     instead of the ceiling silently dropping. (Empty on low→high.)
+//   • FAR   [rLow, C): the far room's ceiling at hitWallH (C = far wall top).
+// distScale = (2·H − 1)·halfH makes height-1 the exact mirror of the floor.
+function renderCeiling(
+  ctx: CanvasRenderingContext2D,
+  ceilTex: TileTexture,
+  wallTex: TileTexture | null,
+  map: GameMap,
+  px: number,
+  py: number,
+  dirX: number,
+  dirY: number,
+  planeX: number,
+  planeY: number,
+  w: number,
+  h: number,
+  roomH: number,
+  occl: Int32Array,
+) {
+  const halfH = Math.floor(h / 2);
+  const distScaleRoom = (2 * roomH - 1) * halfH;
+  const buf = getCeilBuf(ctx, w, halfH);
+  const out = buf.data;
+  const cd = ceilTex.data;
+  const cw = ceilTex.w;
+  const chh = ceilTex.h;
+
+  for (let x = 0; x < w; x++) {
+    const cameraX = (2 * x) / w - 1;
+    const rayDirX = dirX + planeX * cameraX;
+    const rayDirY = dirY + planeY * cameraX;
+
+    // DDA — mirrors the wall loop so the ceiling meets the wall exactly. Also
+    // records the room-exit distance dB and the side crossed there.
+    let mapX = Math.floor(px);
+    let mapY = Math.floor(py);
+    const deltaDistX = Math.abs(1 / rayDirX);
+    const deltaDistY = Math.abs(1 / rayDirY);
+    let stepX: number, stepY: number, sideDistX: number, sideDistY: number;
+    if (rayDirX < 0) { stepX = -1; sideDistX = (px - mapX) * deltaDistX; }
+    else { stepX = 1; sideDistX = (mapX + 1 - px) * deltaDistX; }
+    if (rayDirY < 0) { stepY = -1; sideDistY = (py - mapY) * deltaDistY; }
+    else { stepY = 1; sideDistY = (mapY + 1 - py) * deltaDistY; }
+    let hit = false, side = 0, oob = false;
+    let dB = Infinity, sideExit = 0;
+    let perpDist = 0;
+    for (let i = 0; i < MAX_STEPS && !hit; i++) {
+      if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+      else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+      if (mapX < 0 || mapY < 0 || mapX >= map.width || mapY >= map.height) { oob = true; break; }
+      const idx = mapY * map.width + mapX;
+      const entry = side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY;
+      if (dB === Infinity && (map.ceilingHeights?.[idx] ?? roomH) !== roomH) { dB = entry; sideExit = side; }
+      const t = map.tiles[idx];
+      if (t === 'wall' || t === 'door') { hit = true; perpDist = entry; }
+    }
+
+    let hitWallH = roomH;
+    let cWall = halfH;                       // full wall top (far ceiling end)
+    if (hit && !oob && perpDist > 0.0001) {
+      hitWallH = map.wallHeights?.[mapY * map.width + mapX] ?? 1;
+      const lineHeightF = h / perpDist;
+      cWall = h / 2 + lineHeightF / 2 - lineHeightF * hitWallH;
+    }
+    const distScaleFar = (2 * hitWallH - 1) * halfH;
+
+    const twoSeg = hitWallH !== roomH && dB !== Infinity;
+    // Near-ceiling end (occlusion line) and the riser bottom (high→low only).
+    const aHigh = twoSeg ? halfH - distScaleRoom / dB : cWall;
+    const rLow = twoSeg ? halfH - distScaleFar / dB : aHigh;
+    const nearEnd = aHigh < 0 ? 0 : aHigh > halfH ? halfH : Math.floor(aHigh);
+    // Riser exists only when the far room is lower (rLow below aHigh) and we
+    // have a wall texture to draw its front face with.
+    const hasRiser = twoSeg && rLow > aHigh && !!wallTex;
+    let riserEnd = rLow < nearEnd ? nearEnd : rLow > halfH ? halfH : Math.floor(rLow);
+    if (!twoSeg || rLow <= aHigh) riserEnd = nearEnd; // no riser (low→high / none)
+    const cClamp = cWall < 0 ? 0 : cWall > halfH ? halfH : Math.floor(cWall);
+    const farEnd = twoSeg ? (cClamp < riserEnd ? riserEnd : cClamp) : nearEnd;
+    occl[x] = nearEnd;
+
+    // Precompute riser (wall-face) sampling — constant across the column.
+    let riserTxBase = 0, riserShade = 1, riserFogFr = 0;
+    let wtw = 0, wth = 0, wdata: Uint8ClampedArray | null = null;
+    if (hasRiser && wallTex) {
+      wtw = wallTex.w; wth = wallTex.h; wdata = wallTex.data;
+      const wxB = px + dB * rayDirX;
+      const wyB = py + dB * rayDirY;
+      const u = sideExit === 0 ? wyB - Math.floor(wyB) : wxB - Math.floor(wxB);
+      riserTxBase = (u * wtw) | 0;
+      if (riserTxBase < 0) riserTxBase += wtw;
+      if (riserTxBase >= wtw) riserTxBase = wtw - 1;
+      riserShade = sideExit === 1 ? 0.65 : 1.0;
+      riserFogFr = (fog(dB) * AMBIENT * riserShade * 256) | 0;
+    }
+
+    for (let y = 0; y < halfH; y++) {
+      const dstIdx = (y * w + x) * 4;
+      if (y >= nearEnd && y < riserEnd && hasRiser && wdata) {
+        // Riser: vertical wall face from height hitWallH (bottom) to roomH (top)
+        // at distance dB. World height at this pixel → texture V; U is fixed.
+        const hgt = 0.5 + (dB * (halfH - y)) / (2 * halfH);
+        let v = roomH - hgt; // 0 at the top of the step, increases downward
+        v -= Math.floor(v);
+        let tyv = (v * wth) | 0;
+        if (tyv >= wth) tyv = wth - 1;
+        const src = (tyv * wtw + riserTxBase) * 4;
+        out[dstIdx] = (wdata[src] * riserFogFr) >> 8;
+        out[dstIdx + 1] = (wdata[src + 1] * riserFogFr) >> 8;
+        out[dstIdx + 2] = (wdata[src + 2] * riserFogFr) >> 8;
+        out[dstIdx + 3] = 255;
+        continue;
+      }
+      let ds: number; // distance scale for this pixel's ceiling segment
+      if (y < nearEnd) ds = distScaleRoom;
+      else if (y < riserEnd) ds = distScaleRoom; // riser fallback (no wall tex)
+      else if (y < farEnd) ds = distScaleFar;
+      else {
+        // Below the ceiling/wall seam — the wall column paints over this.
+        out[dstIdx] = 9; out[dstIdx + 1] = 9; out[dstIdx + 2] = 16; out[dstIdx + 3] = 255;
+        continue;
+      }
+      const dist = ds / (halfH - y);
+      const wx = px + dist * rayDirX;
+      const wy = py + dist * rayDirY;
+      let tx = ((wx - Math.floor(wx)) * cw) | 0;
+      let ty = ((wy - Math.floor(wy)) * chh) | 0;
+      if (tx < 0) tx += cw; if (tx >= cw) tx = cw - 1;
+      if (ty < 0) ty += chh; if (ty >= chh) ty = chh - 1;
+      const src = (ty * cw + tx) * 4;
+      const fr = (fog(dist) * AMBIENT * 256) | 0;
+      out[dstIdx] = (cd[src] * fr) >> 8;
+      out[dstIdx + 1] = (cd[src + 1] * fr) >> 8;
+      out[dstIdx + 2] = (cd[src + 2] * fr) >> 8;
+      out[dstIdx + 3] = 255;
+    }
+  }
+  ctx.putImageData(buf, 0, 0);
+}
+
 function renderFloor(
   ctx: CanvasRenderingContext2D,
-  floorTex: FloorTexture,
+  floorTex: TileTexture,
   px: number,
   py: number,
   dirX: number,
@@ -608,14 +857,20 @@ function drawSprite(
   if (transformY <= 0.05) return;
 
   const spriteScreenX = (w / 2) * (1 + transformX / transformY);
-  const spriteHeight = Math.abs(h / transformY);
+  const unitHeight = Math.abs(h / transformY); // projected height of a 1-unit man
+  const scale = s.scale ?? 1;
+  const spriteHeight = unitHeight * scale;
   const spriteWidth = spriteHeight;
 
   // Anchor feet on floor projection. With feetFrac < 1, the figure has
   // transparent padding below the feet — shift the whole image down so the
-  // feet pixel row lands on the projected ground line.
+  // feet pixel row lands on the projected ground line. With scale > 1 the
+  // figure keeps the SAME feet line and grows UPWARD (the −unitHeight*(scale−1)
+  // term lifts the top), so big monsters tower without sinking into the floor.
   const feetFrac = s.feetFrac ?? 1.0;
-  const drawStartY = Math.floor(h / 2 + spriteHeight * (0.5 - feetFrac));
+  const drawStartY = Math.floor(
+    h / 2 + unitHeight * (0.5 - feetFrac) - unitHeight * (scale - 1),
+  );
   const drawEndY = Math.floor(drawStartY + spriteHeight);
 
   const drawStartX = spriteScreenX - spriteWidth / 2;

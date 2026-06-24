@@ -38,12 +38,23 @@ const MAP_TEXTS: Record<MapId, string> = {
 export interface BiomeTileset {
   wall: string;
   floor: string;
+  /** Indoor ceiling texture (dungeons). Rendered per column at the hit-wall
+   *  height. Outdoor biomes leave this unset and use `sky` instead. */
+  ceiling?: string;
   door: string;
   /** Texture for quest-door tiles (glyph `Q`). Falls back to `door` if unset. */
   doorQuest?: string;
   /** Optional "twin" of the wall texture with a lit torch on it. Tiles marked
    *  as torch walls (glyph `*`) render with this and emit light. */
   wallTorch?: string;
+  /**
+   * Optional texture for TALL walls (glyph `H`, height 2). Mapped 1:1 over the
+   * wall's full two-storey height — the slot for high features (windows,
+   * stained glass, murals) that only make sense on a tall wall. If unset, the
+   * base `wall` texture is tiled vertically instead (fine for plain masonry).
+   * Native aspect should be ~1:2 (e.g. 64×128) since it covers two tiles tall.
+   */
+  wallTall?: string;
   /**
    * Optional panoramic skybox PNG. Used for outdoor biomes — the raycaster
    * paints it across the top half of the screen and scrolls it horizontally
@@ -88,6 +99,7 @@ export const BIOMES: Record<string, BiomeTileset> = {
   stone: {
     wall: '/sprites/tiles/wall-stone.png',
     floor: '/sprites/tiles/floor-stone.png',
+    ceiling: '/sprites/tiles/ceiling-stone.png',
     door: '/sprites/props/door-wood-closed.png',
     doorQuest: '/sprites/props/door-monster-closed.png',
     wallTorch: '/sprites/tiles/wall-stone-torch.png',
@@ -140,10 +152,12 @@ export const DOOR_LINKS: Record<string, DoorTarget> = {
   'm1-necro|0,4': { mapId: 'm1-dungeon', exitX: 15, exitY: 13, exitFacing: 3 /* west */ },
 
   // ── Test room (Тестовая комната) doors → shared chamber and back ──
-  'test-room|11,5': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
-  'test-room|9,7': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
-  'test-room|14,7': { mapId: 'door-test', exitX: 4, exitY: 4, exitFacing: 0 /* north */ },
-  'door-test|4,0': { mapId: 'test-room', exitX: 11, exitY: 6, exitFacing: 2 /* south */ },
+  // D (north), = (west wall, locked), Q (south) on hub 1; all open into the
+  // shared door-test chamber. Coords track the 3-hub tiered layout.
+  'test-room|4,0': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
+  'test-room|0,7': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
+  'test-room|4,14': { mapId: 'door-test', exitX: 4, exitY: 4, exitFacing: 0 /* north */ },
+  'door-test|4,0': { mapId: 'test-room', exitX: 4, exitY: 6, exitFacing: 2 /* south */ },
 };
 
 export function buildMap(id: MapId): GameMap {

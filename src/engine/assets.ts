@@ -22,8 +22,11 @@ export function collectAssetUrls(): string[] {
   for (const biome of Object.values(BIOMES)) {
     urls.add(biome.wall);
     urls.add(biome.floor);
+    if (biome.ceiling) urls.add(biome.ceiling);
     urls.add(biome.door);
     if (biome.doorQuest) urls.add(biome.doorQuest);
+    if (biome.wallTorch) urls.add(biome.wallTorch);
+    if (biome.wallTall) urls.add(biome.wallTall);
     if (biome.sky) urls.add(biome.sky);
     if (biome.wallTopper) urls.add(biome.wallTopper.url);
   }
