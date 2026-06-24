@@ -1,12 +1,12 @@
-import { useState, useEffect, type MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
 import { buildReferenceParty } from '../data/reference-party';
 import { STARTER_PARTY_ITEMS } from '../party/character';
-import { useSettings, type BoolSettings } from '../engine/settings';
-import { useT, LANGS, LANG_LABEL } from '../i18n';
+import { useT } from '../i18n';
 import { GAME_TITLE } from '../meta';
+import { SettingsControls } from './SettingsControls';
 
 /** Wry narrator taglines under the title — one picked at random per visit.
  *  Unattributed (the cat is NOT on the menu), but in the house voice. */
@@ -25,12 +25,6 @@ function formatSavedAt(ts: number): string {
 
 type Panel = 'main' | 'start' | 'settings';
 
-const SETTING_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
-  { key: 'shake', labelKey: 'settings.shake' },
-  { key: 'dust', labelKey: 'settings.dust' },
-  { key: 'damageNumbers', labelKey: 'settings.damageNumbers' },
-];
-
 export function StartMenu() {
   // Run once on mount: loadSave() may set a notice (e.g. an outdated save was
   // dropped), which consumeSaveNotice() then reads. Order is significant.
@@ -40,7 +34,6 @@ export function StartMenu() {
   const [tagline] = useState(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)]);
   const [bgOk, setBgOk] = useState(true);
   const [par, setPar] = useState({ x: 0, y: 0 });
-  const settings = useSettings();
   const t = useT();
 
   // Subtle parallax: nudge the key-art a few px toward the cursor.
@@ -48,23 +41,6 @@ export function StartMenu() {
     const cx = e.clientX / window.innerWidth - 0.5;
     const cy = e.clientY / window.innerHeight - 0.5;
     setPar({ x: -cx * 16, y: -cy * 12 });
-  };
-  const cycleLang = () => {
-    const i = LANGS.indexOf(settings.lang);
-    settings.setLang(LANGS[(i + 1) % LANGS.length]);
-  };
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', onChange);
-    onChange();
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen().catch(() => {});
   };
 
   const onRecommended = () => {
@@ -138,28 +114,7 @@ export function StartMenu() {
 
         {panel === 'settings' && (
           <div className="start-buttons settings-list">
-            <button className="confirm setting-row" onClick={cycleLang}>
-              <span>{t('settings.language')}</span>
-              <span className="toggle on">{LANG_LABEL[settings.lang]}</span>
-            </button>
-            <button className="confirm setting-row" onClick={toggleFullscreen}>
-              <span>{t('settings.fullscreen')}</span>
-              <span className={`toggle ${isFullscreen ? 'on' : 'off'}`}>
-                {isFullscreen ? t('common.on') : t('common.off')}
-              </span>
-            </button>
-            {SETTING_ROWS.map((row) => (
-              <button
-                key={row.key}
-                className="confirm setting-row"
-                onClick={() => settings.toggle(row.key)}
-              >
-                <span>{t(row.labelKey)}</span>
-                <span className={`toggle ${settings[row.key] ? 'on' : 'off'}`}>
-                  {settings[row.key] ? t('common.on') : t('common.off')}
-                </span>
-              </button>
-            ))}
+            <SettingsControls />
             <button className="confirm back-btn" onClick={() => setPanel('main')}>{t('menu.back')}</button>
           </div>
         )}

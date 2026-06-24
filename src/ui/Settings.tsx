@@ -1,20 +1,19 @@
-/** Pause / settings menu: main menu, load game, settings (stub), controls. */
+/** In-game pause menu (Esc, outside combat). Settings & controls are tucked
+ *  behind their own buttons — expand on click, collapsed by default. */
 import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { loadSave } from '../engine/save';
-import { useSettings } from '../engine/settings';
-import { useT, LANGS, LANG_LABEL } from '../i18n';
+import { useT } from '../i18n';
+import { SettingsControls } from './SettingsControls';
 
 export function Settings() {
   const setOverlay = useGame((s) => s.setOverlay);
   const returnToMenu = useGame((s) => s.returnToMenu);
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
+  const [showSettings, setShowSettings] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const t = useT();
-  const lang = useSettings((s) => s.lang);
-  const setLang = useSettings((s) => s.setLang);
-  const cycleLang = () => setLang(LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]);
 
   const hasSave = loadSave() != null;
 
@@ -37,36 +36,40 @@ export function Settings() {
           <button className="settings-item" onClick={() => setOverlay(null)}>
             {t('pause.continue')}
           </button>
-
           <button className="settings-item" onClick={() => returnToMenu()}>
             {t('pause.mainMenu')}
           </button>
-
           <button className="settings-item" onClick={onLoad} disabled={!hasSave}>
             {t('menu.loadGame')}
             {!hasSave && <span className="settings-sub">{t('pause.noSave')}</span>}
           </button>
 
-          <button className="settings-item lang-row" onClick={cycleLang}>
-            {t('settings.language')}
-            <span className="settings-sub"> {LANG_LABEL[lang]}</span>
+          <button
+            className={`settings-item${showSettings ? ' on' : ''}`}
+            onClick={() => setShowSettings((v) => !v)}
+          >
+            {t('settings.title')}
+            <span className="settings-caret">{showSettings ? '▾' : '▸'}</span>
           </button>
+          {showSettings && (
+            <div className="settings-sub-panel">
+              <SettingsControls />
+            </div>
+          )}
 
           <button
             className={`settings-item${showControls ? ' on' : ''}`}
             onClick={() => setShowControls((v) => !v)}
           >
             {t('pause.controls')}
+            <span className="settings-caret">{showControls ? '▾' : '▸'}</span>
           </button>
-
           {showControls && (
             <ul className="settings-keys">
               <li><span>Движение</span><span>↑↓/WS · ←→/AD · Q/E</span></li>
-              <li><span>Инвентарь</span><span>I</span></li>
-              <li><span>Лист героя</span><span>C</span></li>
-              <li><span>Заклинания</span><span>B</span></li>
-              <li><span>Журнал</span><span>J</span></li>
-              <li><span>Закрыть окно</span><span>Esc</span></li>
+              <li><span>Инвентарь · Лист · Магия · Журнал</span><span>I · C · B · J</span></li>
+              <li><span>Карта</span><span>M</span></li>
+              <li><span>Пауза · закрыть окно</span><span>Esc</span></li>
             </ul>
           )}
         </div>

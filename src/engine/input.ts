@@ -78,7 +78,10 @@ export function initInput(): () => void {
       return;
     }
     if (action === 'cancel') {
+      // Esc: close an open window first; otherwise open the pause menu —
+      // but never pause mid-combat.
       if (state.overlay) state.setOverlay(null);
+      else if (!state.combat) state.setOverlay('settings');
       return;
     }
     // Movement blocked while any overlay is open, door prompt is up, or

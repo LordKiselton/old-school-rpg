@@ -43,7 +43,10 @@
       "Bash(git check-ignore *)",
       "Bash(echo \"exit: $?\")",
       "Bash(grep -n \"create<\\\\|export const useGame\\\\|^  function \\\\|return {$\\\\|^    set\\(\\\\|^  }\\);$\\\\|^}\\);$\" src/engine/state.ts)",
-      "Bash(node tmp/gen-maps.cjs)"
+      "Bash(node tmp/gen-maps.cjs)",
+      "mcp__visualize__read_me",
+      "mcp__visualize__show_widget",
+      "mcp__Claude_Preview__preview_start"
     ]
   }
 }
