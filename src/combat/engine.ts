@@ -39,6 +39,20 @@ export function getCritChance(c: Character | Enemy): number {
   return Math.min(CRIT_CAP, pct);
 }
 
+/** Probability (0-1) that `attacker` lands a blow on `target`, mirroring the
+ *  roll in `rollAttack`: a nat 1 always misses and a nat 20 always hits, so the
+ *  result is clamped to [5%, 95%]. Defending changes mitigation, not to-hit, so
+ *  it isn't a factor here. Used by the UI to show the player their odds. */
+export function hitChance(attacker: Character | Enemy, target: Character | Enemy): number {
+  const atkMod = Math.floor(getAccuracyStat(attacker) / 2) + getAccuracy(attacker);
+  const dodge = HIT_BASE + Math.floor(getDex(target) / 2);
+  // By formula, faces f in 2..19 hit when f + atkMod > dodge → f ≥ dodge−atkMod+1.
+  // Face 20 always hits, face 1 always misses (the 5% floor/ceiling).
+  const lo = Math.max(2, dodge - atkMod + 1);
+  const midFaces = lo > 19 ? 0 : 20 - lo;
+  return (1 + midFaces) / 20;
+}
+
 /** The melee damage dice a combatant rolls. Heroes from their main-hand
  *  weapon (+ stat Z); enemies from their def. */
 export function getDamageDice(c: Character | Enemy): Dice {
@@ -92,19 +106,26 @@ export function rollAttack(
   targetDefending: boolean,
   opts: AttackOpts = {},
 ): AttackOutcome {
-  // Hit = d20 + atkDEX vs (HIT_BASE + tgtDEX). Lower base → fewer whiffs
-  // (equal-DEX hit ≈ (20-HIT_BASE)/20). Tuned to keep the game from feeling
-  // miss-spammy while DEX still matters.
+  // Hit = d20 + atkStat/2 + accuracy vs (HIT_BASE + tgtDEX/2). Lower base →
+  // fewer whiffs (equal-stat hit ≈ (20-HIT_BASE)/20). Tuned to keep the game
+  // from feeling miss-spammy while DEX still matters.
   const dtype = meleeDamageType(attacker);
   // Accuracy scales off the attacker's weapon stat (halved → smooth, no wall);
   // dodge off the target's DEX (halved likewise).
-  const hitRoll = rollD(20) + Math.floor(getAccuracyStat(attacker) / 2) + getAccuracy(attacker);
+  const d20 = rollD(20);
+  const hitRoll = d20 + Math.floor(getAccuracyStat(attacker) / 2) + getAccuracy(attacker);
   const dodge = HIT_BASE + Math.floor(getDex(target) / 2);
-  if (hitRoll <= dodge) {
+  // D&D swing rule: a natural 1 ALWAYS misses (no sure thing), a natural 20
+  // ALWAYS hits AND crits (no hopeless attack) — a 5% floor/ceiling on top of
+  // the stat math, for drama and against whiff-walls.
+  const autoMiss = d20 === 1;
+  const autoHit = d20 === 20;
+  if (autoMiss || (!autoHit && hitRoll <= dodge)) {
     return { miss: true, damage: 0, crit: false, dtype };
   }
-  // Crit is its own roll (DEX-based %); on a crit the damage DICE roll twice.
-  const crit = rollD(100) <= getCritChance(attacker);
+  // Crit: a nat 20 always crits; otherwise its own stat-based d100 roll. On a
+  // crit the damage DICE roll twice.
+  const crit = autoHit || rollD(100) <= getCritChance(attacker);
   const dice = opts.damageOverride ?? getDamageDice(attacker);
   const def = getDefense(target, targetDefending);
   let damage = Math.max(1, rollDice(dice, crit) - def);

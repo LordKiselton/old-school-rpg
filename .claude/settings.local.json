@@ -47,7 +47,8 @@
       "mcp__visualize__read_me",
       "mcp__visualize__show_widget",
       "mcp__Claude_Preview__preview_start",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "PowerShell(npm run typecheck)"
     ]
   }
 }

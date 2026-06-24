@@ -2,7 +2,7 @@ import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 
-const ENGAGE_RADIUS_SQ = 25; // ~5 tiles (kept in sync with state.ts)
+const ENGAGE_RADIUS_SQ = 16; // 4 tiles (kept in sync with state.ts)
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;

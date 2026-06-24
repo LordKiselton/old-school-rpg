@@ -290,10 +290,10 @@ let specialBannerSeq = 0;
 const ENEMY_TELEGRAPH = false;
 void ENEMY_TELEGRAPH;
 
-/** Engagement radius² (squared euclid) shared with input.ts. ~5 tiles — pulls
+/** Engagement radius² (squared euclid) shared with input.ts. 4 tiles — pulls
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
  *  and raises the danger. */
-const ENGAGE_RADIUS_SQ = 25;
+const ENGAGE_RADIUS_SQ = 16;
 
 /** BFS one step from (sx,sy) toward (tx,ty) over walkable floor tiles, avoiding
  *  `blocked` tiles (other enemies). Returns the next tile to move onto, or null

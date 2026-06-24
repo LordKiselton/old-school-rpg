@@ -277,11 +277,18 @@ body {
 /* Tab switch — light reveal of the new panel (backdrop already up). */
 @keyframes panel-swap-in { from { opacity: 0; } to { opacity: 1; } }
 
-.combat-end,
 .cast-flyout,
 .combat-controls {
   animation: ui-pop-in 110ms steps(3, jump-end);
 }
+/* Victory/defeat panel is translate-centered, so it needs a pop keyframe that
+   keeps the centering transform (plain ui-pop-in's scale() would clobber it and
+   the box would snap in from the top-left). */
+@keyframes ui-pop-in-centered {
+  from { transform: translate(-50%, -50%) scale(0.82); opacity: 0; }
+  to   { transform: translate(-50%, -50%) scale(1);    opacity: 1; }
+}
+.combat-end { animation: ui-pop-in-centered 150ms steps(4, jump-end); }
 
 /* Overlay host (display:contents) drives enter / exit / tab-switch of the
    active overlay's backdrop (.overlay-root) and panel (.overlay-panel). */
@@ -783,7 +790,7 @@ body {
 .quest-tracker {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  top: 12px;
   z-index: 10;
   max-width: 230px;
   text-align: left;
@@ -2797,7 +2804,7 @@ body {
 .party-hud {
   position: absolute;
   left: 12px;
-  top: 12px;
+  bottom: 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3141,6 +3148,23 @@ body {
 .enemy-overlay.targeted .enemy-fill { background: #d8453a; }
 .enemy-overlay.targeted .enemy-name { color: var(--accent-gold-bright); }
 .enemy-overlay.targeted .enemy-name::after { content: ' ◄'; color: var(--accent-gold); }
+
+/* Melee odds chip under the targeted enemy's HP bar (hit% · crit%). Absolutely
+   positioned BELOW the bar so its appearance doesn't grow the (bottom-anchored)
+   .enemy-hpbar box and shove the bar/name upward. */
+.enemy-odds {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 3px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  color: #c7b48a;
+  white-space: nowrap;
+  text-shadow: -1px 0 0 #000, 1px 0 0 #000, 0 -1px 0 #000, 0 1px 0 #000;
+}
+.enemy-odds b { color: var(--accent-gold-bright); font-weight: 700; }
 
 .action-active {
   color: #ffd76b;
@@ -3720,6 +3744,11 @@ body {
   pointer-events: none;            /* only the panel catches clicks */
   background: transparent;         /* no screen dim — keep the NPC fully visible */
 }
+/* Dialogue keeps a transparent backdrop, so suppress the shared backdrop-in/out
+   dim animation (it would flash the screen dark on open/close). The panel still
+   pops via `.overlay-root.in/out > *`. */
+.overlay-root.dialogue-root.in,
+.overlay-root.dialogue-root.out { animation: none; }
 .dialogue-panel {
   pointer-events: auto;
   width: min(760px, 94vw);

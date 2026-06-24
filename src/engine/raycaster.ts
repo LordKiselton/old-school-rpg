@@ -54,6 +54,11 @@ function flickerFlame(now: number, x: number, y: number): number {
 /** Base light level of an unlit dungeon (0..1). < 1 keeps even near surfaces
  *  a bit dim, so torch/campfire light reads as bright pools in the dark. */
 const AMBIENT = 0.55;
+/** Sprites (enemies / props / NPCs) get a stronger PLAYER glow than flat
+ *  surfaces — a foe toe-to-toe with the party should read clearly, not murky.
+ *  Combined with light-source glow via MAX (not sum), so overlapping the two
+ *  doesn't blow a sprite out. */
+const SPRITE_GLOW = 0.85;
 
 export interface SpriteRender {
   x: number;
@@ -1010,11 +1015,12 @@ function drawSprite(
 
   if (useAlpha) ctx.globalAlpha = 1;
 
-  // Distance darkening — same lighting formula as the floor/walls/ceiling so a
-  // sprite reads at the SAME brightness as the surface it stands on (no popping
-  // at a light/shadow edge): brightness = fog·AMBIENT + lightBoost·0.75. An
-  // emissive sprite (minBright) floors it; minBright won.
-  let darkA = 1 - fogB * AMBIENT - lightBoost * 0.75;
+  // Brightness = the BRIGHTER of the party's own glow (fog·SPRITE_GLOW — lights
+  // a foe standing next to the party) and any light source's pool
+  // (lightBoost·0.75). Taking the max, not the sum, keeps a sprite that's both
+  // near the party AND in a torch pool from blowing out. Emissive sprites
+  // (minBright) floor it.
+  let darkA = 1 - Math.max(fogB * SPRITE_GLOW, lightBoost * 0.75);
   const minB = s.minBright ?? 0;
   if (darkA > 1 - minB) darkA = 1 - minB;
   if (darkA < 0) darkA = 0;

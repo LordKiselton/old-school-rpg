@@ -7,6 +7,7 @@ import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
 import { projectToView, enemyVisualPos } from '../engine/projection';
+import { hitChance, getCritChance } from '../combat/engine';
 import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
@@ -145,6 +146,11 @@ export function CombatHud() {
           if (!proj) return null;
           const hpPct = Math.max(0, (e.hp / e.hpMax) * 100);
           const isTarget = enemiesClickable && e.id === targetId;
+          // On the basic-attack decision (target highlighted, no sub-menu open),
+          // show the active hero's melee odds against this foe.
+          const odds = isTarget && activeHero && showActionMenu && !castFlow
+            ? { hit: Math.round(hitChance(activeHero, e) * 100), crit: getCritChance(activeHero) }
+            : null;
           const leftPct = proj.fracX * 100;
           // Hit box: ~30% narrower than the sprite footprint (sprite width =
           // height; width as a fraction of the wider view ≈ sizeFrac*0.625).
@@ -167,6 +173,11 @@ export function CombatHud() {
                   <div className="enemy-fill" style={{ width: `${hpPct}%` }} />
                   <span>{e.hp}/{e.hpMax}</span>
                 </div>
+                {odds && (
+                  <div className="enemy-odds">
+                    попасть <b>{odds.hit}%</b> · крит <b>{odds.crit}%</b>
+                  </div>
+                )}
               </div>
               <button
                 className="enemy-hit"

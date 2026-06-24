@@ -113,7 +113,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     dex: 8,
     accuracy: 5,
     vision: 10,
-    moveEvery: 2,
+    moveEvery: 1,
     goldDrop: [40, 80],
     xpReward: 90,
     lootTable: [
