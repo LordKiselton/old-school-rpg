@@ -54,6 +54,7 @@ import { floaterId, floaterLifetime } from '../combat/floaters';
 import { createUiSlice, type UiSlice } from './slices/ui';
 import type { DamageFx, DamageType } from '../combat/damage';
 import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
+import { isCardinallyAdjacent } from '../world/adjacency';
 import { tileAt } from '../world/map';
 import { buildMap, doorTargetFor, type MapId } from '../world/maps';
 import {
@@ -93,6 +94,14 @@ export function angleForFacing(f: Facing): number {
   return FACING_ANGLE[f];
 }
 
+/** Snap facing toward a world tile — same rule as combat entry orientation. */
+export function facingToward(fromX: number, fromY: number, toX: number, toY: number): Facing {
+  const cdx = toX - fromX;
+  const cdy = toY - fromY;
+  if (Math.abs(cdx) >= Math.abs(cdy)) return (cdx >= 0 ? 1 : 3) as Facing;
+  return (cdy > 0 ? 2 : 0) as Facing;
+}
+
 export interface Logical {
   x: number;
   y: number;
@@ -128,6 +137,8 @@ export interface GameState extends UiSlice {
   /** Combat queued to start once the party's move animation finishes — so the
    *  player visibly steps into the room before the fight begins. */
   pendingEngage: { ids: string[]; focusX: number; focusY: number } | null;
+  /** NPC talk queued until the party finishes stepping / turning toward them. */
+  pendingNpcTalk: string | null;
   defending: Set<string>;
   lastRestAt: number | null;
   gold: number;
@@ -294,6 +305,8 @@ void ENEMY_TELEGRAPH;
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
  *  and raises the danger. */
 const ENGAGE_RADIUS_SQ = 16;
+/** Turn-in-place before NPC dialogue — matches combat entry (`startCombat`). */
+const TURN_TO_NPC_MS = 250;
 
 /** BFS one step from (sx,sy) toward (tx,ty) over walkable floor tiles, avoiding
  *  `blocked` tiles (other enemies). Returns the next tile to move onto, or null
@@ -484,6 +497,7 @@ export const useGame = create<GameState>((set, get) => {
       visited,
       combat: null,
       pendingEngage: null,
+      pendingNpcTalk: null,
       defending: new Set(),
       guarding: {},
       doorPropId: null,
@@ -565,6 +579,45 @@ export const useGame = create<GameState>((set, get) => {
           break;
       }
     }
+  }
+
+  function openNpcDialogue(npcId: string) {
+    const npc = get().npcs.find((n) => n.id === npcId && !n.gone && !n.hostile);
+    if (!npc) return;
+    const def = NPCS[npc.type];
+    const dlg = DIALOGUES[def.dialogueId];
+    if (!dlg) return;
+    const ctx = dialogueCtx();
+    let nodeId = dlg.start;
+    for (const e of dlg.entries ?? []) {
+      if (condMet(e.cond, ctx)) { nodeId = e.node; break; }
+    }
+    const node = dlg.nodes[nodeId];
+    if (!node) return;
+    set({ dialogue: { npcId, nodeId, history: [{ speaker: node.speaker ?? 'npc', text: node.text }] } });
+    applyDialogueEffects(node.onEnter ?? [], npcId);
+  }
+
+  /** Finish a queued NPC greet: turn toward them (animated), then open talk. */
+  function resumePendingNpcTalk() {
+    const s = get();
+    const npcId = s.pendingNpcTalk;
+    if (!npcId || s.combat || s.pendingEngage || s.dialogue) return;
+    const npc = s.npcs.find((n) => n.id === npcId && !n.gone && !n.hostile);
+    if (!npc) {
+      set({ pendingNpcTalk: null });
+      return;
+    }
+    const targetAngle = angleForFacing(facingToward(s.logical.x, s.logical.y, npc.x, npc.y));
+    let to = targetAngle;
+    while (to - s.visual.angle > Math.PI) to -= 2 * Math.PI;
+    while (to - s.visual.angle < -Math.PI) to += 2 * Math.PI;
+    if (Math.abs(s.visual.angle - to) < 0.02) {
+      set({ pendingNpcTalk: null });
+      openNpcDialogue(npcId);
+      return;
+    }
+    get().startAnim(s.visual.x, s.visual.y, to, TURN_TO_NPC_MS);
   }
 
   /** Permanently unlock a door prop once it's been opened (key spent / lock
@@ -1838,6 +1891,7 @@ export const useGame = create<GameState>((set, get) => {
     visited: new Set(),
     combat: null,
     pendingEngage: null,
+    pendingNpcTalk: null,
     defending: new Set(),
     guarding: {},
     lastRestAt: null,
@@ -2048,24 +2102,22 @@ export const useGame = create<GameState>((set, get) => {
     // ── NPC dialogue ─────────────────────────────────────────────────────
     interactNpc: (npcId) => {
       const s = get();
-      if (s.combat || s.dialogue) return;
+      if (s.combat || s.dialogue || s.pendingEngage || s.pendingNpcTalk) return;
       const npc = s.npcs.find((n) => n.id === npcId && !n.gone && !n.hostile);
       if (!npc) return;
+      if (!isCardinallyAdjacent(s.logical.x, s.logical.y, npc.x, npc.y)) return;
       const def = NPCS[npc.type];
-      const dlg = DIALOGUES[def.dialogueId];
-      if (!dlg) return;
+      if (!DIALOGUES[def.dialogueId]) return;
+      const facing = facingToward(s.logical.x, s.logical.y, npc.x, npc.y);
       // Greeting stops the proximity auto-trigger from firing every step.
-      set({ npcs: s.npcs.map((n) => (n.id === npcId ? { ...n, talkedTo: true } : n)) });
-      // Choose the opening node by world state (first matching entry wins).
-      const ctx = dialogueCtx();
-      let nodeId = dlg.start;
-      for (const e of dlg.entries ?? []) {
-        if (condMet(e.cond, ctx)) { nodeId = e.node; break; }
-      }
-      const node = dlg.nodes[nodeId];
-      if (!node) return;
-      set({ dialogue: { npcId, nodeId, history: [{ speaker: node.speaker ?? 'npc', text: node.text }] } });
-      applyDialogueEffects(node.onEnter ?? [], npcId);
+      set({
+        logical: { ...s.logical, facing },
+        npcs: s.npcs.map((n) => (n.id === npcId ? { ...n, talkedTo: true } : n)),
+        pendingNpcTalk: npcId,
+      });
+      // Step / turn still running — tickAnim will chain the face-toward + talk.
+      if (get().anim) return;
+      resumePendingNpcTalk();
     },
 
     chooseDialogueOption: (idx) => {
@@ -2298,6 +2350,7 @@ export const useGame = create<GameState>((set, get) => {
         visited,
         combat: null,
         pendingEngage: null,
+        pendingNpcTalk: null,
         defending: new Set(),
         guarding: {},
         lastRestAt: null,
@@ -2327,27 +2380,17 @@ export const useGame = create<GameState>((set, get) => {
 
     enemyAggroStep: (tickWeight = 1) => {
       const s = get();
-      if (s.combat || s.pendingEngage || s.dialogue || !s.map || !s.party) return;
+      if (s.combat || s.pendingEngage || s.pendingNpcTalk || s.dialogue || !s.map || !s.party) return;
       const map = s.map;
       const px = s.logical.x;
       const py = s.logical.y;
       const now = performance.now();
 
-      // Story/quest NPCs greet the party when it steps alongside them (so they
-      // aren't walked past unnoticed). Friendly — no aggro, just opens talk.
-      for (const n of s.npcs) {
-        if (n.gone || n.hostile || n.talkedTo) continue;
-        if (NPCS[n.type].behavior !== 'approach') continue;
-        if (Math.max(Math.abs(px - n.x), Math.abs(py - n.y)) <= 1) {
-          get().interactNpc(n.id);
-          return;
-        }
-      }
-
       // 1. Engagement is checked from CURRENT positions — an enemy already in
       //    range engages from where it stands and does NOT take a pursuit step
       //    this same turn (that step's slide would be cut short by the
       //    combat-entry slide, looking like it "teleports" mid-stride).
+      //    Combat always wins over a peaceful NPC greet on the same step.
       const inEngage = (e: Enemy) => {
         if (e.hp <= 0) return false;
         const dx = px - e.x;
@@ -2363,8 +2406,19 @@ export const useGame = create<GameState>((set, get) => {
         const focus = group.reduce((b, e) =>
           (px - e.x) ** 2 + (py - e.y) ** 2 < (px - b.x) ** 2 + (py - b.y) ** 2 ? e : b, group[0]);
         // Defer the fight until the party's step animation finishes (tickAnim).
-        set({ pendingEngage: { ids: group.map((e) => e.id), focusX: focus.x, focusY: focus.y } });
+        set({ pendingEngage: { ids: group.map((e) => e.id), focusX: focus.x, focusY: focus.y }, pendingNpcTalk: null });
         return;
+      }
+
+      // Story/quest NPCs greet when the party steps on an orthogonal neighbor
+      // (no diagonal "corner" triggers). Player turns to face them, like combat.
+      for (const n of s.npcs) {
+        if (n.gone || n.hostile || n.talkedTo) continue;
+        if (NPCS[n.type].behavior !== 'approach') continue;
+        if (isCardinallyAdjacent(px, py, n.x, n.y)) {
+          get().interactNpc(n.id);
+          return;
+        }
       }
 
       // 2. Nobody in range → aggro on sight + hunters step one tile toward the
@@ -2556,6 +2610,7 @@ export const useGame = create<GameState>((set, get) => {
         visited: new Set(curSnap ? curSnap.visited : []),
         combat: null,
         pendingEngage: null,
+        pendingNpcTalk: null,
         defending: new Set(),
         guarding: {},
         lastRestAt: null,
@@ -2645,12 +2700,14 @@ export const useGame = create<GameState>((set, get) => {
       const t = (now - anim.t0) / anim.duration;
       if (t >= 1) {
         set({ visual: { ...anim.to }, anim: null });
-        // Step finished — now spring any deferred ambush (player has arrived).
+        // Step / turn finished — deferred combat beats deferred talk.
         const pe = get().pendingEngage;
         if (pe && !get().combat) {
-          set({ pendingEngage: null });
+          set({ pendingEngage: null, pendingNpcTalk: null });
           get().startCombat(pe.ids, pe.focusX, pe.focusY);
+          return;
         }
+        resumePendingNpcTalk();
         return;
       }
       const eased = 1 - Math.pow(1 - t, 3);
@@ -2688,11 +2745,7 @@ export const useGame = create<GameState>((set, get) => {
       // swinging onto one enemy and dragging the rest across.
       const cx = inFight.reduce((a, e) => a + e.x, 0) / inFight.length;
       const cy = inFight.reduce((a, e) => a + e.y, 0) / inFight.length;
-      const cdx = cx - logical.x;
-      const cdy = cy - logical.y;
-      let facing: Facing = logical.facing;
-      if (Math.abs(cdx) >= Math.abs(cdy)) facing = (cdx >= 0 ? 1 : 3) as Facing;
-      else facing = (cdy > 0 ? 2 : 0) as Facing;
+      const facing = facingToward(logical.x, logical.y, cx, cy);
 
       const targetAngle = angleForFacing(facing);
       let to = targetAngle;
@@ -2769,6 +2822,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         scene: 'combat',
         pendingEngage: null,
+        pendingNpcTalk: null,
         // Clear any leftover combat statuses from a previous fight.
         party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null, poison: null })),
         specialBanners: [],
@@ -2816,6 +2870,7 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'dungeon',
         combat: null,
         pendingEngage: null,
+        pendingNpcTalk: null,
         defending: new Set(),
         guarding: {},
         hoveredEnemyId: null,
@@ -2854,6 +2909,7 @@ export const useGame = create<GameState>((set, get) => {
         scene: 'start',
         combat: null,
         pendingEngage: null,
+        pendingNpcTalk: null,
         defending: new Set(),
         guarding: {},
         overlay: null,

@@ -2,11 +2,13 @@
  * Dungeon hover/click for props (chests, campfires) and NPCs, via the
  * alpha-accurate sprite picker. Replaces the old rectangular hit areas of
  * ChestOverlay + NpcOverlay: one layer, silhouette-following hover, overlapping
- * sprites resolve to the nearest. Eligibility (within Chebyshev reach 1) is
- * filtered here; the highlight silhouette itself is drawn by the raycaster.
+ * sprites resolve to the nearest. Eligibility: props within Chebyshev reach 1,
+ * NPCs on an orthogonal neighbor tile only. The highlight silhouette itself is
+ * drawn by the raycaster.
  */
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
+import { isCardinallyAdjacent } from '../world/adjacency';
 import { ViewportPicker } from './ViewportPicker';
 import type { PickResult } from '../engine/raycaster';
 
@@ -34,7 +36,9 @@ export function DungeonPicker() {
       .map((p) => [p.id, p]),
   );
   const reachNpcs = new Map(
-    npcs.filter((n) => !n.gone && !n.hostile && inReach(n.x, n.y)).map((n) => [n.id, n]),
+    npcs
+      .filter((n) => !n.gone && !n.hostile && isCardinallyAdjacent(logical.x, logical.y, n.x, n.y))
+      .map((n) => [n.id, n]),
   );
 
   const promptOpen = chestPromptId != null || campfirePromptId != null || dialogue != null;

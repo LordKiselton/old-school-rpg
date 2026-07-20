@@ -93,7 +93,7 @@ export function initInput(): () => void {
     if (state.party?.some((c) => c.pendingPoints > 0)) return;
     // A fight is queued and about to fire (after the current step) — freeze
     // input so the player can't slip another move in before it starts.
-    if (state.pendingEngage) return;
+    if (state.pendingEngage || state.pendingNpcTalk) return;
 
     if (state.anim) {
       const elapsed = performance.now() - state.anim.t0;

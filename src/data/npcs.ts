@@ -11,8 +11,8 @@ export interface NpcDef {
   dialogueId: string;
   /** Statblock used if the NPC turns hostile. Omit → can't be fought (yet). */
   enemyType?: EnemyType;
-  /** 'approach' = auto-greets when the party comes near (story/quest NPCs);
-   *  'idle' = only reacts to a tap. */
+  /** 'approach' = auto-greets on an orthogonal neighbor tile (story/quest NPCs);
+   *  'idle' = only reacts to a tap while orthogonally adjacent. */
   behavior: 'idle' | 'approach';
   /** Default fate after a conversation; a dialogue `leave` effect overrides. */
   afterTalk: 'stay' | 'leave';

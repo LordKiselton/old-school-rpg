@@ -69,10 +69,16 @@ export function Viewport() {
     let raf = 0;
     let lastShakeWasZero = true;
     // During combat, props CLOSE to the party (where an enemy could slide onto
-    // their tile) fade out so there's no overlap; distant props stay visible
-    // for scenery. `combatFade` ramps 0→1 fast on engage (~120ms, before the
-    // enemy's ~300ms slide-in) and eases back on exit (~300ms).
+    // their tile) fade out so there's no overlap; NPCs always fade. `combatFade`
+    // ramps 0→1 on engage (~380ms, eased) and back on exit (~520ms, eased).
     let combatFade = 0;
+    const COMBAT_FADE_OUT_MS = 380;
+    const COMBAT_FADE_IN_MS = 520;
+    /** Smoothstep — softer starts/ends than a linear alpha ramp. */
+    const easedCombatFade = (t: number) => {
+      const x = Math.max(0, Math.min(1, t));
+      return x * x * (3 - 2 * x);
+    };
     let lastPropNow = 0;
     const renderLoop = () => {
       const now = performance.now();
@@ -83,8 +89,9 @@ export function Viewport() {
       lastPropNow = now;
       const fadeTarget = combat ? 1 : 0;
       combatFade = fadeTarget > combatFade
-        ? Math.min(fadeTarget, combatFade + dt / 120)
-        : Math.max(fadeTarget, combatFade - dt / 300);
+        ? Math.min(fadeTarget, combatFade + dt / COMBAT_FADE_OUT_MS)
+        : Math.max(fadeTarget, combatFade - dt / COMBAT_FADE_IN_MS);
+      const hideBlend = easedCombatFade(combatFade);
 
       // Shake offset from active vfx
       let shakeX = 0;
@@ -172,7 +179,7 @@ export function Viewport() {
           // Doors render as wall-mounted tile texture, not floor billboards.
           if (p.type === 'door') continue;
           const near = (p.x - logical.x) ** 2 + (p.y - logical.y) ** 2 <= PROP_FADE_NEAR_SQ;
-          const alpha = near ? 1 - combatFade : 1;
+          const alpha = near ? 1 - hideBlend : 1;
           if (alpha < 0.02) continue; // fully faded out during combat
           const def = PROPS[p.type];
           const url = p.opened && def.spritePathOpen ? def.spritePathOpen : def.spritePath;
@@ -191,9 +198,11 @@ export function Viewport() {
             pickKind: 'prop',
           });
         }
-        // NPCs — billboards like enemies (slide tween when they approach).
+        // NPCs fade out during combat so formation slides never overlap them.
         for (const n of npcs) {
           if (n.gone || n.hostile) continue; // hostile ones render as enemies
+          const alpha = 1 - hideBlend;
+          if (alpha < 0.02) continue;
           const url = NPCS[n.type].sprite;
           let rx = n.x, ry = n.y;
           if (n.move) {
@@ -207,9 +216,9 @@ export function Viewport() {
             image: getImage(url),
             spriteUrl: url,
             feetFrac: getMeta(url).feetFrac,
-            alpha: 1,
+            alpha,
             highlight: !combat && n.id === hoveredNpcId,
-            pickId: n.id,
+            pickId: combat ? undefined : n.id,
             pickKind: 'npc',
           });
         }
