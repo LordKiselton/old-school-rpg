@@ -63,6 +63,7 @@ const ENEMY_GLYPHS: Record<string, EnemyType> = {
   G: 'golem',
   N: 'necromancer',
   g: 'goblin',
+  r: 'rat',
 };
 
 const NPC_GLYPHS: Record<string, NpcId> = {

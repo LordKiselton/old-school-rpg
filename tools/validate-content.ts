@@ -31,6 +31,7 @@ function sprite(path: string, where: string) {
 for (const it of Object.values(ITEMS)) sprite(it.spritePath, `item ${it.id}`);
 for (const e of Object.values(ENEMIES)) {
   for (const s of Object.values(e.spritePaths)) sprite(s, `enemy ${e.type}`);
+  if (e.idle2) sprite(e.idle2, `enemy ${e.type} idle2`);
 }
 for (const n of Object.values(NPCS)) sprite(n.sprite, `npc ${n.id}`);
 for (const p of Object.values(PROPS)) {

@@ -3,7 +3,7 @@ import type { Resists, DamageType } from '../combat/damage';
 import { RESIST, STRONG_RESIST, WEAK, IMMUNE } from '../combat/damage';
 import type { Dice } from '../combat/dice';
 
-export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin';
+export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin' | 'rat';
 export type EnemyState = 'idle' | 'hit' | 'attack';
 
 /** Special-attack kinds an enemy can mix into its turn (beyond plain melee). */
@@ -58,6 +58,8 @@ export interface EnemyDef {
   xpReward: number;
   lootTable?: LootEntry[];
   spritePaths: Record<EnemyState, string>;
+  /** Optional second idle pose (breathing / fidget). Cycles when state is `idle`. */
+  idle2?: string;
   /** Damage-type resistances (%). +ve reduces, −ve = vulnerability. */
   resists?: Resists;
   /** Physical sub-type this enemy's melee deals (slashing/piercing/bludgeoning).
@@ -198,7 +200,51 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { kind: 'steal', chance: 0.4, requires: 'has-loot', telegraph: 'КРАЖА' },
     ],
   },
+  rat: {
+    type: 'rat',
+    name: 'Крыса-бандит',
+    hpMax: 12,
+    damage: { n: 1, d: 4, bonus: 0 },
+    defense: 0,
+    dex: 14,
+    accuracy: 3,
+    vision: 6,
+    moveEvery: 1,
+    goldDrop: [1, 6],
+    xpReward: 8,
+    lootTable: [
+      { itemId: 'rations', count: 1, chance: 0.15 },
+    ],
+    spritePaths: {
+      idle: '/sprites/ratgangster_idle.png',
+      hit: '/sprites/ratgangster_hit.png',
+      attack: '/sprites/ratgangster_attack.png',
+    },
+    idle2: '/sprites/ratgangster_idle_2.png',
+    meleeType: 'piercing',
+    resists: { bludgeoning: WEAK },
+  },
 };
+
+const IDLE2_CYCLE_MS = 2400;
+
+function hashEnemyId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/** Pick the billboard URL for a living/dead enemy at `now`. */
+export function enemySpriteUrl(
+  def: EnemyDef,
+  state: EnemyState,
+  opts: { dead: boolean; enemyId: string; now: number },
+): string {
+  if (opts.dead) return def.spritePaths.hit;
+  if (state !== 'idle' || !def.idle2) return def.spritePaths[state];
+  const phase = (opts.now + hashEnemyId(opts.enemyId) * 400) % IDLE2_CYCLE_MS;
+  return phase < IDLE2_CYCLE_MS / 2 ? def.spritePaths.idle : def.idle2;
+}
 
 export function rollEnemyLoot(def: EnemyDef): { itemId: ItemId; count: number }[] {
   if (!def.lootTable) return [];

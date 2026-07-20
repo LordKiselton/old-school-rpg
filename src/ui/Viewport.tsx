@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { render as raycastRender, type SpriteRender } from '../engine/raycaster';
 import { useGame } from '../engine/state';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, enemySpriteUrl } from '../data/enemies';
 import { NPCS } from '../data/npcs';
 import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
@@ -41,6 +41,7 @@ export function Viewport() {
     }
     for (const def of Object.values(ENEMIES)) {
       for (const path of Object.values(def.spritePaths)) urls.push(path);
+      if (def.idle2) urls.push(def.idle2);
     }
     for (const def of Object.values(PROPS)) {
       urls.push(def.spritePath);
@@ -126,7 +127,12 @@ export function Viewport() {
           // were too far to be pulled in stay visible where they stand — kept
           // on-screen for scale/epic and world consistency (no popping out).
           const spriteState = e.hp <= 0 ? 'hit' : e.state;
-          const url = ENEMIES[e.type].spritePaths[spriteState];
+          const def = ENEMIES[e.type];
+          const url = enemySpriteUrl(def, spriteState, {
+            dead: e.hp <= 0,
+            enemyId: e.id,
+            now,
+          });
           let alpha = 1;
           if (e.hp <= 0 && e.diedAt != null) {
             // Hold hit pose on death, then fade out over the last portion of the hold.

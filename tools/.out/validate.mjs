@@ -731,7 +731,7 @@ var ENEMIES = {
     dex: 8,
     accuracy: 5,
     vision: 10,
-    moveEvery: 2,
+    moveEvery: 1,
     goldDrop: [40, 80],
     xpReward: 90,
     lootTable: [
@@ -818,6 +818,30 @@ var ENEMIES = {
     actions: [
       { kind: "steal", chance: 0.4, requires: "has-loot", telegraph: "\u041A\u0420\u0410\u0416\u0410" }
     ]
+  },
+  rat: {
+    type: "rat",
+    name: "\u041A\u0440\u044B\u0441\u0430-\u0431\u0430\u043D\u0434\u0438\u0442",
+    hpMax: 12,
+    damage: { n: 1, d: 4, bonus: 0 },
+    defense: 0,
+    dex: 14,
+    accuracy: 3,
+    vision: 6,
+    moveEvery: 1,
+    goldDrop: [1, 6],
+    xpReward: 8,
+    lootTable: [
+      { itemId: "rations", count: 1, chance: 0.15 }
+    ],
+    spritePaths: {
+      idle: "/sprites/ratgangster_idle.png",
+      hit: "/sprites/ratgangster_hit.png",
+      attack: "/sprites/ratgangster_attack.png"
+    },
+    idle2: "/sprites/ratgangster_idle_2.png",
+    meleeType: "piercing",
+    resists: { bludgeoning: WEAK }
   }
 };
 
@@ -993,6 +1017,7 @@ function sprite(path, where) {
 for (const it of Object.values(ITEMS)) sprite(it.spritePath, `item ${it.id}`);
 for (const e of Object.values(ENEMIES)) {
   for (const s of Object.values(e.spritePaths)) sprite(s, `enemy ${e.type}`);
+  if (e.idle2) sprite(e.idle2, `enemy ${e.type} idle2`);
 }
 for (const n of Object.values(NPCS)) sprite(n.sprite, `npc ${n.id}`);
 for (const p of Object.values(PROPS)) {
