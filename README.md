@@ -9,10 +9,13 @@ vk-rpg = M&M по душе  +  Grimrock по scope  +  Skyrim по живост�
        + современные QoL (journal / autosave / hover-info / smooth curve)
 ```
 
-Главный differentiator — **living world в pixel-art first-person CRPG**.
+Главный differentiator **полной игры** — **living world в pixel-art first-person CRPG**.
 Никто другой в жанре этого не делает (M&M статичен, Grimrock без мира,
 Pillars/Pathfinder события authored крупные). Наш hook для streamer'ов
 и press.
+
+> **Демо (2026-07-20):** scope демо — **dungeon crawler**, не living world и не эпос.
+> См. **[DEMO-DIRECTION.md](./DEMO-DIRECTION.md)**.
 
 ---
 
@@ -20,7 +23,8 @@ Pillars/Pathfinder события authored крупные). Наш hook для s
 
 | Документ | Что внутри | Когда читать |
 |---|---|---|
-| **[GDD.md](./GDD.md)** | Game Design Document — все design decisions, видение, механики, балансовая философия, архитектура мира | Сначала. Полная картина проекта |
+| **[DEMO-DIRECTION.md](./DEMO-DIRECTION.md)** | **Активное направление демо:** dungeon crawler, минимум сюжета, scope первого часа; лор full game — в архиве | **Перед работой над демо** |
+| **[GDD.md](./GDD.md)** | Game Design Document — все design decisions, видение, механики, балансовая философия, архитектура мира | Полная картина **full release** |
 | **[BACKLOG.md](./BACKLOG.md)** | Список задач по фазам A-J + I (endgame), bucket-приоритизация, calendar, статус | После GDD. Что делать прямо сейчас |
 | **[SYSTEM.md](./SYSTEM.md)** | Аудит-референс ядра: формулы характеристик/боя/урона/прокачки/предметов + инварианты | Перед правкой механик/баланса |
 | **[art/README.md](./art/README.md)** | Pipeline генерации арт-ассетов | Когда нужно генерить арт |
