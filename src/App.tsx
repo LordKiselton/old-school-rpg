@@ -23,6 +23,9 @@ import { CharacterCreation } from './ui/CharacterCreation';
 import { StartMenu } from './ui/StartMenu';
 import { initInput } from './engine/input';
 import { useGame } from './engine/state';
+import { initDemoRecordMode, isDemoRecordMode } from './demo';
+
+if (isDemoRecordMode()) initDemoRecordMode();
 
 export function App() {
   const scene = useGame((s) => s.scene);
