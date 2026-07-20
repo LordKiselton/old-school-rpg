@@ -9,8 +9,12 @@ Pixel-art idle sprite of [SUBJECT — см. ниже].
 
 OUTPUT SPECS
 - PNG, 512×512 pixels.
-- Fully transparent background — alpha channel only outside the figure.
-  No checkered pattern, no solid color, no gradient, no halo.
+- Background: solid flat **magenta #FF00FF** (RGB 255,0,255) filling the entire
+  canvas outside the figure. The game engine keys this color out automatically
+  (±52 per channel; pink drift like 240,0,210 is OK). Prefer RGB PNG with
+  magenta fill over fake checkered “transparency”.
+  Do NOT use checkered transparency, gray/white chessboard, black, or gradient.
+- (Legacy assets may use real PNG alpha instead — both work.)
 - Subject centered horizontally.
 - Subject's feet aligned with the bottom edge of the canvas.
 - Subject occupies 70–80% of the vertical height.
@@ -24,6 +28,8 @@ STYLE
 - Lit from upper-left at ~45°. Cast no shadow on the ground (engine handles shadow).
 - Crisp pixel edges — no anti-aliasing on outlines, no motion blur, no glow effects,
   no bloom, no painterly brush strokes.
+- Do not use magenta (#FF00FF) anywhere on the character — it is reserved for the
+  background key color.
 
 POSE
 - Idle: relaxed neutral standing stance, weight on both legs.
@@ -172,6 +178,20 @@ bone color and cloth tones) MUST be identical to the idle.
 - Если арт занимает 70–80% по высоте → ~360 px чистого монстра в 512 кадре,
   что соответствует ~7 пиксель-арт-тайлам высоты (нормальный размер для фигуры).
 
+## Chroma key (#FF00FF)
+
+Движок (`src/engine/sprite-chroma.ts`) при загрузке вырезает **магенту #FF00FF**
+(±52 Chebyshev; розовый дрейф ~240,0,210 тоже ок) и **1–2 px розовой каймы**
+по контуру (anti-alias от генератора).
+
+- **Новые ассеты:** фон = сплошная магента, без шашечек.
+- **Старые ассеты:** прозрачный PNG alpha — работают как раньше, магента не трогается.
+- **Не крась персонажа в #FF00FF** — цвет зарезервирован под фон.
+- Шашечки «прозрачности» движок **не** распознаёт — проси генератор magenta background.
+
+Опционально: после генерации можно всё равно прогнать через GIMP Color → Color to Alpha
+и сохранить с настоящим alpha — оба варианта ок.
+
 ---
 
 # Новые типы врагов (Phase D из BACKLOG)
@@ -183,6 +203,10 @@ bone color and cloth tones) MUST be identical to the idle.
 - `public/sprites/<type>-hit.png`
 - `public/sprites/<type>-attack.png`
 - `public/sprites/<type>-death.png`
+
+Опционально — **idle 2** (дыхание / присед, чередуется с idle в покое):
+- `public/sprites/<type>_idle_2.png` (или `<type>-idle2.png`)
+- В `enemies.ts` поле `idle2: '/sprites/…'` — без него анимация не включается.
 
 После генерации заведи новый тип в `src/data/enemies.ts` (баланс HP/atk/def/dex согласуется с текущим скелетом).
 

@@ -13,7 +13,7 @@ import { PROPS } from '../data/props';
 import { ITEMS } from '../data/items';
 import { SPELLS } from '../data/spells';
 import { CLASSES } from '../data/classes';
-import { getImage, imageReady } from './sprites';
+import { waitForAsset } from './sprites';
 
 /** Every static image URL referenced by game data. Deduplicated. */
 export function collectAssetUrls(): string[] {
@@ -32,6 +32,7 @@ export function collectAssetUrls(): string[] {
   }
   for (const def of Object.values(ENEMIES)) {
     for (const path of Object.values(def.spritePaths)) urls.add(path);
+    if (def.idle2) urls.add(def.idle2);
   }
   for (const def of Object.values(NPCS)) urls.add(def.sprite);
   for (const def of Object.values(PROPS)) {
@@ -99,15 +100,7 @@ export function loadAllAssets(
     };
 
     for (const url of urls) {
-      const img = getImage(url); // routes through the shared sprite cache
-      if (imageReady(img)) {
-        // Already cached — count it next microtask so progress animates.
-        queueMicrotask(tick);
-        continue;
-      }
-      const onSettle = () => tick();
-      img.addEventListener('load', onSettle, { once: true });
-      img.addEventListener('error', onSettle, { once: true });
+      waitForAsset(url, tick);
     }
   });
 }

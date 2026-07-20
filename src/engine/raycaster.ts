@@ -1,5 +1,5 @@
 import type { GameMap } from '../world/map';
-import { getImage, imageHeight, imageReady, imageWidth } from './sprites';
+import { getImage, getSpriteAlphaMap, imageHeight, imageReady, imageWidth, type SpriteImage } from './sprites';
 import type { LightSource } from './lighting';
 
 const FOV = (75 * Math.PI) / 180;
@@ -63,7 +63,9 @@ const SPRITE_GLOW = 0.85;
 export interface SpriteRender {
   x: number;
   y: number;
-  image: HTMLImageElement;
+  image: SpriteImage;
+  /** Asset URL — used for alpha-map picking after chroma-key processing. */
+  spriteUrl?: string;
   feetFrac?: number;
   alpha?: number;
   /** Draw a crisp gold silhouette outline behind the sprite (hover highlight). */
@@ -223,29 +225,6 @@ interface PickEntry {
 }
 interface PickModel { w: number; h: number; zbuffer: number[]; entries: PickEntry[]; }
 let lastPick: PickModel | null = null;
-
-// Alpha channel per sprite texture, extracted once (sprites are same-origin
-// PNGs, so getImageData doesn't taint the canvas). `null` = decode failed
-// (cached so we don't retry); absent = not ready yet (retried next frame).
-const alphaCache = new Map<string, { w: number; h: number; a: Uint8Array } | null>();
-function getAlphaMap(img: HTMLImageElement): { w: number; h: number; a: Uint8Array } | null {
-  const key = img.src;
-  const cached = alphaCache.get(key);
-  if (cached !== undefined) return cached;
-  if (!imageReady(img)) return null; // not decoded yet — don't cache, try later
-  const w = imageWidth(img), h = imageHeight(img);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const cctx = c.getContext('2d', { willReadFrequently: true });
-  if (!cctx) { alphaCache.set(key, null); return null; }
-  cctx.drawImage(img, 0, 0);
-  const data = cctx.getImageData(0, 0, w, h).data;
-  const a = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3];
-  const entry = { w, h, a };
-  alphaCache.set(key, entry);
-  return entry;
-}
 
 const PICK_ALPHA_MIN = 64; // ignore faint anti-aliased edge pixels
 /** The topmost interactive sprite whose opaque pixels lie under the given view
@@ -540,7 +519,9 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
         // Tall plain wall: draw the pre-stacked vertically-tiled texture in ONE
         // pass over the full height — no inter-segment seam. Falls back to the
         // base texture if the tiled canvas isn't built yet.
-        const tiled = getTiledWall(faceImg!, wallHeight);
+        const tiled = faceImg instanceof HTMLImageElement
+          ? getTiledWall(faceImg, wallHeight)
+          : null;
         if (tiled) {
           drawTexCol(tiled, uToTexX(tiled.width), tiled.height, wallTopF, floorLineF, x, occlTop);
         } else {
@@ -1029,8 +1010,8 @@ function drawSprite(
   // Record this sprite into the frame's pick model (it's on-screen and its
   // geometry is now known). Alpha-tested hit detection happens later in
   // pickSpriteAt, on pointer events.
-  if (s.pickId && pickOut) {
-    const amap = getAlphaMap(s.image);
+  if (s.pickId && s.spriteUrl && pickOut) {
+    const amap = getSpriteAlphaMap(s.spriteUrl);
     if (amap) {
       pickOut.push({
         id: s.pickId,
