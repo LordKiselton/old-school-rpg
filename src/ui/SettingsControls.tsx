@@ -1,9 +1,3 @@
-/**
- * Shared settings rows (language · fullscreen · screen-shake · dust · damage
- * numbers) — used by BOTH the main-menu settings panel and the in-game Esc
- * pause menu, so the two never drift apart. Renders a list of `.setting-row`
- * toggle buttons; the caller wraps them in its own panel/section.
- */
 import { useState, useEffect } from 'react';
 import { useSettings, type BoolSettings } from '../engine/settings';
 import { useT, LANGS, LANG_LABEL } from '../i18n';
@@ -37,18 +31,18 @@ export function SettingsControls() {
 
   return (
     <>
-      <button className="confirm setting-row" onClick={cycleLang}>
+      <button type="button" className="settings-item" onClick={cycleLang}>
         <span>{t('settings.language')}</span>
         <span className="toggle on">{LANG_LABEL[settings.lang]}</span>
       </button>
-      <button className="confirm setting-row" onClick={toggleFullscreen}>
+      <button type="button" className="settings-item" onClick={toggleFullscreen}>
         <span>{t('settings.fullscreen')}</span>
         <span className={`toggle ${isFullscreen ? 'on' : 'off'}`}>
           {isFullscreen ? t('common.on') : t('common.off')}
         </span>
       </button>
       {TOGGLE_ROWS.map((row) => (
-        <button key={row.key} className="confirm setting-row" onClick={() => settings.toggle(row.key)}>
+        <button key={row.key} type="button" className="settings-item" onClick={() => settings.toggle(row.key)}>
           <span>{t(row.labelKey)}</span>
           <span className={`toggle ${settings[row.key] ? 'on' : 'off'}`}>
             {settings[row.key] ? t('common.on') : t('common.off')}

@@ -523,7 +523,7 @@ export function Inventory() {
                   </div>
                 )}
               </div>
-              <button className="cast-back-btn" onClick={() => setConfirmItemId(null)}>← Отмена</button>
+              <button type="button" className="settings-item settings-item--back" onClick={() => setConfirmItemId(null)}>← Отмена</button>
             </div>
           </div>
         );

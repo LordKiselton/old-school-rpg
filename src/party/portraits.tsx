@@ -9,6 +9,9 @@ interface Props {
   size?: number;
 }
 
+/** Party HUD + character sheet — keep in sync with `:root { --portrait-size }`. */
+export const PORTRAIT_SIZE_PARTY = 96;
+
 export function Portrait({ classId, gender, portraitId, size = 80 }: Props) {
   const url = `/sprites/portraits/${classId}-${gender}-${portraitId}.png`;
   const [failed, setFailed] = useState(false);
@@ -49,7 +52,7 @@ export function Portrait({ classId, gender, portraitId, size = 80 }: Props) {
           alt=""
           onError={() => setFailed(true)}
           draggable={false}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top', display: 'block' }}
         />
       )}
     </div>

@@ -19,8 +19,7 @@ import { DamageOverlay } from './ui/DamageOverlay';
 import { FloatersOverlay } from './ui/FloatersOverlay';
 import { CutsceneOverlay } from './ui/CutsceneOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
-import { CharacterCreation } from './ui/CharacterCreation';
-import { StartMenu } from './ui/StartMenu';
+import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { initInput } from './engine/input';
 import { useGame } from './engine/state';
 import { initDemoRecordMode, isDemoRecordMode } from './demo';
@@ -53,12 +52,8 @@ export function App() {
     return <LoadingScreen progress={loadProgress} />;
   }
 
-  if (scene === 'start') {
-    return <StartMenu />;
-  }
-
-  if (scene === 'creation') {
-    return <CharacterCreation />;
+  if (scene === 'start' || scene === 'creation') {
+    return <MenuSceneTransition scene={scene} />;
   }
 
   return (

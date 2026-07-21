@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
-import { Portrait } from '../party/portraits';
+import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { CLASSES } from '../data/classes';
 import { DTYPE_COLOR } from '../combat/damage';
 
-const PORTRAIT_SIZE = 120;
+const PORTRAIT_SIZE = PORTRAIT_SIZE_PARTY;
 const REST_FLASH_MS = 900;
 
 function pluralRounds(n: number): string {
@@ -126,6 +126,12 @@ export function PartyHud() {
                 ))}
               </div>
             )}
+            <div className="member-meta">
+              <span className="member-name">{c.name}</span>
+              <span className="member-class">
+                {CLASSES[c.classId].name} · ур.{c.level}
+              </span>
+            </div>
             <button
               type="button"
               className="member-frame"
@@ -155,34 +161,27 @@ export function PartyHud() {
                 />
               )}
             </button>
-            <div className="member-side">
-              <div className="member-meta">
-                <span className="member-name">{c.name}</span>
-                <span className="member-class">
-                  {CLASSES[c.classId].name} · ур.{c.level}
-                </span>
+            <div className="member-bars">
+              <div className="bar hp">
+                <div className="fill ghost" style={{ width: `${hpPct}%` }} />
+                <div className="fill" style={{ width: `${hpPct}%` }} />
+                <span>{c.hp}/{c.hpMax}</span>
               </div>
-              <div className="member-bars">
-                <div className="bar hp">
-                  <div className="fill ghost" style={{ width: `${hpPct}%` }} />
-                  <div className="fill" style={{ width: `${hpPct}%` }} />
-                  <span>{c.hp}/{c.hpMax}</span>
+              {c.manaMax > 0 ? (
+                <div className="bar mana">
+                  <div className="fill" style={{ width: `${manaPct}%` }} />
+                  <span>{c.mana}/{c.manaMax}</span>
                 </div>
-                {c.manaMax > 0 ? (
-                  <div className="bar mana">
-                    <div className="fill" style={{ width: `${manaPct}%` }} />
-                    <span>{c.mana}/{c.manaMax}</span>
-                  </div>
-                ) : (
-                  <div className="bar mana empty" aria-hidden="true" />
-                )}
-              </div>
+              ) : (
+                <div className="bar mana empty" aria-hidden="true" />
+              )}
             </div>
             {isPopupOpen && (
               <div className="hero-popup" ref={popupRef} onClick={(e) => e.stopPropagation()}>
                 <div className="hero-popup-title">{c.name}</div>
                 <button
-                  className="hero-popup-btn"
+                  type="button"
+                  className="settings-item"
                   onClick={() => {
                     openOverlayForHero('inventory', idx);
                     setPopupHeroId(null);
@@ -191,7 +190,8 @@ export function PartyHud() {
                   Инвентарь
                 </button>
                 <button
-                  className="hero-popup-btn"
+                  type="button"
+                  className="settings-item"
                   onClick={() => {
                     openOverlayForHero('character', idx);
                     setPopupHeroId(null);

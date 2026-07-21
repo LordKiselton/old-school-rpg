@@ -216,6 +216,11 @@ function tryMove(nx: number, ny: number) {
     }
     return;
   }
+  // Passive showroom/scenery billboards can occupy a tile without becoming
+  // enemies, NPCs, or interactable props.
+  if (game.map.staticSpriteSpawns.some((s) => s.blocking && s.x === nx && s.y === ny)) {
+    return;
+  }
   // Walking into an enemy tile — engage on contact.
   const onTile = game.enemies.find(
     (e) => e.hp > 0 && e.x === nx && e.y === ny,

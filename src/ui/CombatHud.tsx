@@ -298,7 +298,7 @@ export function CombatHud() {
               </button>
             ))}
           </div>
-          <button className="cast-back-btn" onClick={() => setCastFlow(null)}>← Отмена</button>
+          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>← Отмена</button>
         </div>
       )}
 
@@ -341,7 +341,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button className="cast-back-btn" onClick={() => setCastFlow(null)}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>
             ← Отмена
           </button>
         </div>
@@ -369,7 +369,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button className="cast-back-btn" onClick={() => setCastFlow(null)}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>
             ← Отмена
           </button>
         </div>
@@ -403,7 +403,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button className="cast-back-btn" onClick={() => setCastFlow({ phase: 'item-list' })}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow({ phase: 'item-list' })}>
             ← Назад
           </button>
         </div>
@@ -464,7 +464,7 @@ export function CombatHud() {
                 <div className="cast-target-empty">Некого воскрешать.</div>
               )}
             </div>
-            <button className="cast-back-btn" onClick={() => setCastFlow({ phase: 'spell-list' })}>
+            <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow({ phase: 'spell-list' })}>
               ← Назад
             </button>
           </div>

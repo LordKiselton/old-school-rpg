@@ -74,6 +74,9 @@ export interface SpriteRender {
    *  1 = normal man-height billboard. Feet stay anchored to the floor line;
    *  the figure grows UPWARD. Width scales with it (aspect preserved). */
   scale?: number;
+  /** Vertical lift in world units, applied after feet-to-floor anchoring.
+   *  Positive values raise flying/hovering billboards above the floor. */
+  zOffset?: number;
   /** Minimum self-brightness 0..1 — the sprite never darkens below this. Used
    *  for emissive props (a campfire lights itself, so it isn't a black blob far
    *  from the party). Default 0 (fully subject to distance/ambient darkening). */
@@ -992,8 +995,9 @@ function drawSprite(
   // figure keeps the SAME feet line and grows UPWARD (the −unitHeight*(scale−1)
   // term lifts the top), so big monsters tower without sinking into the floor.
   const feetFrac = s.feetFrac ?? 1.0;
+  const zOffset = s.zOffset ?? 0;
   const drawStartY = Math.floor(
-    h / 2 + unitHeight * (0.5 - feetFrac) - unitHeight * (scale - 1),
+    h / 2 + unitHeight * (0.5 - feetFrac - zOffset) - unitHeight * (scale - 1),
   );
   const drawEndY = Math.floor(drawStartY + spriteHeight);
 
@@ -1151,18 +1155,22 @@ function drawSprite(
           tctx.drawImage(s.image, texX, 0, 1, imgH, stripe - visStartX, 0, 1, offH);
         }
 
-        // Fill light color clipped to sprite alpha
-        tctx.globalCompositeOperation = 'source-atop';
+        // Replace the offscreen copy with a PURE alpha-clipped color mask.
+        // `source-atop` kept almost the entire source sprite in this canvas;
+        // drawing that copy with `lighter` below effectively added the sprite
+        // to itself and blew highlights out near torches/campfires.
+        tctx.globalCompositeOperation = 'source-in';
         const tintAlpha = Math.min(0.22, lightBoost * 0.18);
         tctx.fillStyle = `rgba(${tintR | 0},${tintG | 0},${tintB | 0},${tintAlpha.toFixed(3)})`;
         tctx.fillRect(0, 0, offW, offH);
         tctx.globalCompositeOperation = 'source-over';
 
-        // Composite onto main canvas with lighter blend
-        const prevOp = ctx.globalCompositeOperation;
-        ctx.globalCompositeOperation = 'lighter';
+        // Normal alpha compositing warms the sprite without duplicating its
+        // luminance. Respect genuine sprite fades as well.
+        const prevA = ctx.globalAlpha;
+        if (useAlpha) ctx.globalAlpha = spriteAlpha;
         ctx.drawImage(_tintCanvas!, 0, 0, offW, offH, visStartX, drawStartY, offW, offH);
-        ctx.globalCompositeOperation = prevOp;
+        ctx.globalAlpha = prevA;
       }
     }
   }

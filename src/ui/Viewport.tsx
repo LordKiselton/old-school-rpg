@@ -47,6 +47,12 @@ export function Viewport() {
       urls.push(def.spritePath);
       if (def.spritePathOpen) urls.push(def.spritePathOpen);
     }
+    const currentMap = useGame.getState().map;
+    if (currentMap) {
+      for (const display of currentMap.staticSpriteSpawns) {
+        urls.push(display.spritePath);
+      }
+    }
     preload(urls);
   }, []);
 
@@ -169,6 +175,20 @@ export function Viewport() {
             // consumer (CombatHud) decides which are targetable.
             pickId: e.hp > 0 ? e.id : undefined,
             pickKind: 'enemy',
+          });
+        }
+        // Passive billboard displays (test-room bestiary / future scenery).
+        // They deliberately have no pick id, state, AI, or combat behavior.
+        for (const display of map.staticSpriteSpawns) {
+          sprites.push({
+            x: display.x,
+            y: display.y,
+            image: getImage(display.spritePath),
+            spriteUrl: display.spritePath,
+            feetFrac: getMeta(display.spritePath).feetFrac,
+            scale: display.scale,
+            zOffset: display.zOffset,
+            minBright: display.minBright,
           });
         }
         // Props within this squared radius of the party can be overlapped by

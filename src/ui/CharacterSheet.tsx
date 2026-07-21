@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useGame } from '../engine/state';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
+import { ATTRIBUTE_HINTS } from '../data/attribute-hints';
 import {
   effectiveStats,
   effectiveAttr,
@@ -12,7 +13,7 @@ import { DTYPE_LABEL } from '../combat/damage';
 import { formatDice } from '../combat/dice';
 import { STAT_HARD_CAP } from '../party/character';
 import { SKILLS } from '../data/character-skills';
-import { Portrait } from '../party/portraits';
+import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { OverlayTabs } from './OverlayTabs';
 import { HeroStrip } from './HeroStrip';
 
@@ -25,29 +26,6 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 interface Hint { title: string; body: string }
-
-const ATTR_HINT: Record<Attribute, Hint> = {
-  str: {
-    title: 'Сила',
-    body: 'Грубая телесная мощь. Усиливает удары тяжёлым оружием — мечами, топорами, булавами — и позволяет владеть громоздкой бронёй и двуручным оружием.',
-  },
-  int: {
-    title: 'Интеллект',
-    body: 'Отточенность ума и знание тайных формул. Делает заклинания мага разрушительнее и углубляет его запас маны.',
-  },
-  dex: {
-    title: 'Ловкость',
-    body: 'Проворство рук и быстрота реакции. Помогает попадать по врагу и уклоняться от ударов, даёт право ходить раньше в бою и питает лёгкие клинки.',
-  },
-  con: {
-    title: 'Выносливость',
-    body: 'Крепость тела и упрямство жить. Увеличивает запас здоровья и закаляет плоть, отводя часть физического урона.',
-  },
-  faith: {
-    title: 'Вера',
-    body: 'Сила убеждённости и связь с высшими покровителями. Делает молитвы и чудеса жреца мощнее и расширяет его запас маны.',
-  },
-};
 
 const DERIVED_HINT: Record<string, Hint> = {
   hp: {
@@ -135,7 +113,7 @@ export function CharacterSheet() {
                 classId={hero.classId}
                 gender={hero.gender}
                 portraitId={hero.portraitId}
-                size={140}
+                size={PORTRAIT_SIZE_PARTY}
               />
             </div>
             <div className="sheet-name">{hero.name}</div>
@@ -165,7 +143,7 @@ export function CharacterSheet() {
             )}
             <ul className="sheet-attrs">
               {ATTR_LIST.map((a) => (
-                <li key={a} className="hint-row" {...hov(ATTR_HINT[a])}>
+                <li key={a} className="hint-row" {...hov(ATTRIBUTE_HINTS[a])}>
                   <span className={a === cls.primaryAttr ? 'attr-name primary' : 'attr-name'}>
                     {ATTRIBUTE_LABEL[a]}
                     {a === cls.primaryAttr && <span className="primary-tag"> ★</span>}

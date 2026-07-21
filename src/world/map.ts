@@ -29,6 +29,23 @@ export interface PropSpawn {
   keyId?: ItemId;
 }
 
+/** A passive world billboard used for scenery and the test-room bestiary.
+ *  Unlike an enemy/NPC/prop it has no state, AI, interaction, or save data. */
+export interface StaticSpriteSpawn {
+  id: string;
+  x: number;
+  y: number;
+  spritePath: string;
+  /** Multiplier over the raycaster's one-world-unit billboard. */
+  scale?: number;
+  /** Height above the floor in world units (used by genuinely flying sprites). */
+  zOffset?: number;
+  /** Prevent walking through the display tile. */
+  blocking?: boolean;
+  /** Keep showroom sprites readable in dim dungeon lighting. */
+  minBright?: number;
+}
+
 export interface GameMap {
   width: number;
   height: number;
@@ -38,6 +55,7 @@ export interface GameMap {
   enemySpawns: EnemySpawn[];
   npcSpawns: NpcSpawn[];
   propSpawns: PropSpawn[];
+  staticSpriteSpawns: StaticSpriteSpawn[];
   /** Wall-tile indices (y*width+x) that carry a lit torch — rendered with the
    *  biome's torch wall texture and emitting light. */
   torchWalls: Set<number>;
@@ -75,6 +93,75 @@ const PROP_GLYPHS: Record<string, PropType> = {
   D: 'door',
 };
 
+/** Passive monster showroom in `m-test-room.txt`. Digits are deliberately
+ *  test-map-only glyphs so production enemy parsing remains unchanged. */
+const STATIC_SPRITE_GLYPHS: Record<
+  string,
+  Omit<StaticSpriteSpawn, 'x' | 'y'>
+> = {
+  '1': {
+    id: 'showcase-kobold',
+    spritePath: '/sprites/monsters/kobold-scavenger-idle.png',
+    scale: 1.3,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '2': {
+    id: 'showcase-snake-man',
+    spritePath: '/sprites/monsters/snake-man-idle.png',
+    scale: 1.08,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '3': {
+    id: 'showcase-gargoyle',
+    spritePath: '/sprites/monsters/gargoyle-idle.png',
+    scale: 1.18,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '4': {
+    id: 'showcase-black-slime',
+    spritePath: '/sprites/monsters/black-slime-idle.png',
+    blocking: true,
+    minBright: 0.78,
+  },
+  '5': {
+    id: 'showcase-flying-eye',
+    spritePath: '/sprites/monsters/flying-eye-idle.png',
+    blocking: true,
+    minBright: 0.78,
+  },
+  '6': {
+    id: 'showcase-cave-troll',
+    spritePath: '/sprites/monsters/cave-troll-idle.png',
+    scale: 1.18,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '7': {
+    id: 'showcase-black-knight',
+    spritePath: '/sprites/monsters/black-knight-idle.png',
+    scale: 1.1,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '8': {
+    id: 'showcase-labyrinth-minotaur',
+    spritePath: '/sprites/monsters/labyrinth-minotaur-idle.png',
+    scale: 1.1,
+    blocking: true,
+    minBright: 0.78,
+  },
+  '9': {
+    id: 'showcase-crimson-sorcerer',
+    spritePath: '/sprites/monsters/crimson-sorcerer-idle.png',
+    scale: 1.05,
+    blocking: true,
+    minBright: 0.78,
+  },
+};
+
 /** Door glyph variants. `D` = plain door (open on contact / map portal),
  *  `=` = locked door (silver key / pick / bash), `Q` = quest door (opens only
  *  with its unique key — here the monster-door fang-key). */
@@ -108,6 +195,7 @@ export function loadMap(text: string): GameMap {
   const enemySpawns: EnemySpawn[] = [];
   const npcSpawns: NpcSpawn[] = [];
   const propSpawns: PropSpawn[] = [];
+  const staticSpriteSpawns: StaticSpriteSpawn[] = [];
   const torchWalls = new Set<number>();
   const questDoors = new Set<number>();
   let startX = 1;
@@ -135,6 +223,12 @@ export function loadMap(text: string): GameMap {
         // Other props sit on a regular floor tile.
         tiles[i] = propType === 'door' ? 'door' : 'floor';
         propSpawns.push({ type: propType, x, y });
+        continue;
+      }
+      const staticSprite = STATIC_SPRITE_GLYPHS[ch];
+      if (staticSprite) {
+        tiles[i] = 'floor';
+        staticSpriteSpawns.push({ ...staticSprite, x, y });
         continue;
       }
       const chestVariant = CHEST_VARIANTS[ch];
@@ -230,7 +324,21 @@ export function loadMap(text: string): GameMap {
     }
   }
 
-  return { width, height, tiles, wallHeights, ceilingHeights, startX, startY, enemySpawns, npcSpawns, propSpawns, torchWalls, questDoors };
+  return {
+    width,
+    height,
+    tiles,
+    wallHeights,
+    ceilingHeights,
+    startX,
+    startY,
+    enemySpawns,
+    npcSpawns,
+    propSpawns,
+    staticSpriteSpawns,
+    torchWalls,
+    questDoors,
+  };
 }
 
 export function tileAt(map: GameMap, x: number, y: number): Tile {
