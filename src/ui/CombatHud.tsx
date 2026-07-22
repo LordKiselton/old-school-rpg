@@ -6,8 +6,9 @@ import { loadSave } from '../engine/save';
 import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
+import type { Enemy } from '../world/enemy';
 import { projectToView, enemyVisualPos } from '../engine/projection';
-import { hitChance, getCritChance } from '../combat/engine';
+import { hitChance, getCritChance, activeManaTax } from '../combat/engine';
 import { ItemIcon, MiscIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
@@ -22,6 +23,50 @@ type CastFlow =
   | { phase: 'item-list' }
   | { phase: 'item-target'; itemId: ItemId }
   | { phase: 'guard-target' };
+
+type EnemyStatusKind = 'threat' | 'ward' | 'broken' | 'info';
+
+/** Durable enemy states that change player decisions. Telegraphed attacks stay
+ *  on the separate intent line; this list is for ongoing combat conditions. */
+function enemyCombatStatuses(e: Enemy): { text: string; kind: EnemyStatusKind }[] {
+  const def = ENEMIES[e.type];
+  const statuses: { text: string; kind: EnemyStatusKind }[] = [];
+  if (e.guardBonus > 0) {
+    statuses.push({ text: 'СТОЙКА · КОНТРУДАР', kind: 'ward' });
+  }
+  if (e.tempDefenseMod < 0) {
+    statuses.push({ text: 'ПОТЕРЯ РАВНОВЕСИЯ', kind: 'broken' });
+  }
+  if (e.phase > 0) {
+    statuses.push({ text: 'ПАНЦИРЬ ОТКРЫТ', kind: 'threat' });
+  }
+  if ((def.manaTax ?? 0) > 0) {
+    statuses.push({ text: `АУРА · +${def.manaTax} МАНЫ`, kind: 'threat' });
+  }
+  if (def.split && !e.splitUsed) {
+    statuses.push({ text: 'ДЕЛЕНИЕ', kind: 'info' });
+  }
+  if (e.lifestealOverride != null) {
+    statuses.push({ text: 'ЖАЖДА', kind: 'threat' });
+  } else if ((def.lifesteal ?? 0) > 0) {
+    statuses.push({ text: 'ВАМПИРИЗМ', kind: 'info' });
+  }
+  if (def.shell) {
+    statuses.push(
+      e.shellBroken
+        ? { text: 'КАМЕНЬ РАСКОЛОТ', kind: 'broken' }
+        : { text: 'КАМЕННАЯ ОБОЛОЧКА', kind: 'ward' },
+    );
+  }
+  if (def.regeneration) {
+    statuses.push(
+      e.regenBlockedTurns > 0
+        ? { text: `РЕГЕН ОСТАНОВЛЕНА · ${e.regenBlockedTurns}`, kind: 'broken' }
+        : { text: 'РЕГЕНЕРАЦИЯ', kind: 'info' },
+    );
+  }
+  return statuses;
+}
 
 /** Per-frame timestamp while `active` — lets the DOM enemy overlays (HP bars)
  *  re-project each frame so they follow the sprite's slide & attack lunge. */
@@ -94,9 +139,10 @@ export function CombatHud() {
   }
 
   // Cast availability — knows any spell, has mana for at least one
+  const manaTax = activeManaTax(enemies);
   const heroSpells = activeHero?.spells.map((id) => SPELLS[id]).filter(Boolean) ?? [];
   const canCast =
-    heroSpells.length > 0 && !!activeHero && heroSpells.some((sp) => activeHero.mana >= sp.manaCost);
+    heroSpells.length > 0 && !!activeHero && heroSpells.some((sp) => activeHero.mana >= sp.manaCost + manaTax);
 
   // Item use availability — any consumable in inventory
   const consumables = inventory.filter((st) => {
@@ -154,6 +200,11 @@ export function CombatHud() {
           if (!proj) return null;
           const hpPct = Math.max(0, (e.hp / e.hpMax) * 100);
           const isTarget = enemiesClickable && e.id === targetId;
+          const def = ENEMIES[e.type];
+          const intent = e.windup
+            ? `${def.actions?.find((action) => action.kind === e.windup!.action)?.telegraph ?? 'ТЯЖЁЛЫЙ УДАР'} → ${party?.find((hero) => hero.id === e.windup!.targetId)?.name ?? 'цель'}`
+            : null;
+          const statuses = enemyCombatStatuses(e);
           // On the basic-attack decision (target highlighted, no sub-menu open),
           // show the active hero's melee odds against this foe.
           const odds = isTarget && activeHero && showActionMenu && !castFlow
@@ -172,7 +223,17 @@ export function CombatHud() {
                 className="enemy-hpbar"
                 style={{ left: `${leftPct}%`, top: `${barTopPct}%` }}
               >
-                <div className="enemy-name">{ENEMIES[e.type].name}</div>
+                {intent && <div className="enemy-intent">{intent}</div>}
+                <div className="enemy-name">{def.name}</div>
+                {statuses.length > 0 && (
+                  <div className="enemy-statuses">
+                    {statuses.map((status) => (
+                      <span key={status.text} className={`enemy-status enemy-status--${status.kind}`}>
+                        {status.text}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="enemy-bar">
                   <div className="enemy-fill" style={{ width: `${hpPct}%` }} />
                   <span>{e.hp}/{e.hpMax}</span>
@@ -309,7 +370,8 @@ export function CombatHud() {
           </div>
           <div className="cast-spell-list">
             {heroSpells.map((sp) => {
-              const noMana = activeHero.mana < sp.manaCost;
+              const spellCost = sp.manaCost + manaTax;
+              const noMana = activeHero.mana < spellCost;
               return (
                 <button
                   key={sp.id}
@@ -336,7 +398,7 @@ export function CombatHud() {
                 >
                   <SpellIcon spell={sp} size={28} />
                   <span className="cast-spell-name">{sp.name}</span>
-                  <span className="cast-spell-cost">{sp.manaCost}M</span>
+                  <span className="cast-spell-cost">{spellCost}M{manaTax > 0 ? ` (+${manaTax})` : ''}</span>
                 </button>
               );
             })}

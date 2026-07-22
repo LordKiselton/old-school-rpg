@@ -989,15 +989,13 @@ function drawSprite(
   const spriteHeight = unitHeight * scale;
   const spriteWidth = spriteHeight;
 
-  // Anchor feet on floor projection. With feetFrac < 1, the figure has
-  // transparent padding below the feet — shift the whole image down so the
-  // feet pixel row lands on the projected ground line. With scale > 1 the
-  // figure keeps the SAME feet line and grows UPWARD (the −unitHeight*(scale−1)
-  // term lifts the top), so big monsters tower without sinking into the floor.
+  // Anchor feet on floor projection. `feetFrac` is a fraction of the source
+  // canvas, so it must scale with the whole billboard; otherwise scaled sprites
+  // with transparent padding drift vertically.
   const feetFrac = s.feetFrac ?? 1.0;
   const zOffset = s.zOffset ?? 0;
   const drawStartY = Math.floor(
-    h / 2 + unitHeight * (0.5 - feetFrac - zOffset) - unitHeight * (scale - 1),
+    h / 2 + unitHeight * (0.5 - zOffset - feetFrac * scale),
   );
   const drawEndY = Math.floor(drawStartY + spriteHeight);
 

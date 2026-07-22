@@ -7,6 +7,7 @@ export const MENU_POP_MS = 100;
 
 type MenuScene = 'start' | 'creation';
 
+/** Swaps start ↔ creation with stepped pop. Shell padding stays fixed (no layout jump). */
 export function MenuSceneTransition({ scene }: { scene: MenuScene }) {
   const [active, setActive] = useState<MenuScene>(scene);
   const [phase, setPhase] = useState<'in' | 'out'>('in');
@@ -22,7 +23,7 @@ export function MenuSceneTransition({ scene }: { scene: MenuScene }) {
   }, [scene, active]);
 
   return (
-    <div className={`menu-scene ui-pop-phase-${phase}`}>
+    <div className={`menu-scene-chrome ui-pop-phase-${phase}`}>
       {active === 'start' ? <StartMenu /> : <CharacterCreation />}
     </div>
   );

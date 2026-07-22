@@ -1,13 +1,14 @@
-import { useState, useCallback, type MouseEvent } from 'react';
+import { useState, useCallback } from 'react';
 import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
 import { buildReferenceParty } from '../data/reference-party';
 import { STARTER_PARTY_ITEMS } from '../party/character';
 import { useT } from '../i18n';
-import { GAME_TITLE } from '../meta';
 import { SettingsControls } from './SettingsControls';
 import { MENU_POP_MS } from './MenuSceneTransition';
+import { useMenuFlow } from './menu-flow';
+import { MenuBrandTitle } from './MenuBrandTitle';
 
 const TAGLINES = [
   'Опять кто-то решил, что он герой.',
@@ -24,16 +25,15 @@ function formatSavedAt(ts: number): string {
 
 type Panel = 'main' | 'start' | 'settings';
 
+/** Main-menu chrome only — key-art / frame live in the App menu shell. */
 export function StartMenu() {
   const [save] = useState(() => loadSave());
   const [saveNotice] = useState(() => consumeSaveNotice());
   const [panel, setPanel] = useState<Panel>('main');
   const [panelPhase, setPanelPhase] = useState<'in' | 'out'>('in');
   const [tagline] = useState(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)]);
-  const [bgOk, setBgOk] = useState(true);
-  const [logoOk, setLogoOk] = useState(true);
-  const [par, setPar] = useState({ x: 0, y: 0 });
   const t = useT();
+  const { enterGame } = useMenuFlow();
 
   const switchPanel = useCallback((next: Panel) => {
     setPanelPhase('out');
@@ -43,43 +43,35 @@ export function StartMenu() {
     }, MENU_POP_MS);
   }, []);
 
-  const onParallax = (e: MouseEvent) => {
-    const cx = e.clientX / window.innerWidth - 0.5;
-    const cy = e.clientY / window.innerHeight - 0.5;
-    setPar({ x: -cx * 16, y: -cy * 12 });
-  };
-
   const onRecommended = () => {
-    const game = useGame.getState();
-    game.init(buildMap('m1-dungeon'));
-    game.setParty(buildReferenceParty());
-    game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
-    game.setScene('dungeon');
-    game.playCutscene('intro');
+    enterGame(() => {
+      const game = useGame.getState();
+      game.init(buildMap('m1-dungeon'));
+      game.setParty(buildReferenceParty());
+      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
+      game.setScene('dungeon');
+      game.playCutscene('intro');
+    });
   };
   const onCreate = () => useGame.getState().setScene('creation');
   const onLoad = () => {
-    const ok = useGame.getState().loadFromSave();
-    if (ok) useGame.getState().setScene('dungeon');
+    enterGame(() => {
+      const ok = useGame.getState().loadFromSave();
+      if (ok) useGame.getState().setScene('dungeon');
+    });
   };
-  const onTestRoom = () => useGame.getState().initTestRoom(buildMap('test-room'));
+  const onTestRoom = () => {
+    enterGame(() => {
+      useGame.getState().initTestRoom(buildMap('test-room'));
+    });
+  };
   const onExit = () => window.close();
 
   return (
-    <div className="start-menu" onMouseMove={onParallax}>
-      {bgOk && (
-        <div className="menu-bg-wrap" style={{ transform: `translate(${par.x}px, ${par.y}px)` }}>
-          <img className="menu-bg" src="/ui/menu-bg.png" alt="" onError={() => setBgOk(false)} />
-        </div>
-      )}
-      <div className="menu-scrim" />
-      <div className="start-frame" />
-
+    <div className="start-chrome">
       <div className="start-inner">
         <header className="start-brand">
-          {logoOk
-            ? <img className="start-logo" src="/ui/logo.png" alt={GAME_TITLE} onError={() => setLogoOk(false)} />
-            : <h1 className="start-title">{GAME_TITLE}</h1>}
+          <MenuBrandTitle />
           <div className="start-tagline">{tagline}</div>
         </header>
 

@@ -1,0 +1,108 @@
+priority,package,category,file_id,where_used,expected_sound,length,notes,bank_source,status
+P3,D,music,mus_dungeon_explore,"Фоновая петля в исследовании (scene: dungeon)","Низкий дроун + редкие хоралы/струны; средневековье, тревога без мелодрамы; loopable без щелчка",60-90 с петля,loop,,todo
+P3,D,music,mus_combat_loop,Фоновая петля в бою,"Пульс, ударные, напряжение; громче explore, не забивает SFX",45-70 с петля,loop,,todo
+P3,D,music,mus_campfire,У костра / в момент отдыха,"Тёплые угли, мягкая лютня/флейта далеко; покой",40-60 с петля,loop,,todo
+P1,A,music,mus_stinger_victory,Победа в бою (модалка добычи),"Короткий светлый/героический аккорд, не фанфары цирка",2-4 с,stinger,,todo
+P1,A,music,mus_stinger_wipe,Вайп партии,Низкий мрачный удар + затухание,2-4 с,stinger,,todo
+P2,C,music,mus_stinger_boss_intro,"Вход в бой с мини-боссом / финалом (минотавр, колдун)","Тяжёлый вход, 1-2 акцента",3-5 с,stinger,,todo
+P3,D,music,mus_stinger_demo_win,Явный конец демо,"Торжественнее victory, но коротко; глава закрыта",4-6 с,stinger,,todo
+P0,A,ambient,amb_dungeon_bed,Постоянный фон подземелья (под музыкой или без неё),"Капель, далёкий ветер в коридоре, низкий room tone камня; loop",20-40 с,loop,,todo
+P1,B,ambient,amb_torch_loop,Около факелов / общий огонь в зале,"Треск факела, тихий",8-15 с loop,loop,,todo
+P1,B,ambient,amb_campfire_loop,Возле костра в мире,"Горение поленьев, угли",10-20 с loop,loop,,todo
+P2,C,ambient,amb_combat_tension,Опционально под боем вместо/вместе с mus,"Очень тихий пульс/heartbeat-like, не мешать",15-30 с loop,loop,,todo
+P0,A,exploration,sfx_step_stone_01,Успешный шаг партии по полу,Сапог по камню/плите; сухой,0.15-0.35 с,variation 1 of 4,,todo
+P0,A,exploration,sfx_step_stone_02,Успешный шаг партии по полу,Сапог по камню/плите; сухой (вариация),0.15-0.35 с,variation 2 of 4,,todo
+P0,A,exploration,sfx_step_stone_03,Успешный шаг партии по полу,Сапог по камню/плите; сухой (вариация),0.15-0.35 с,variation 3 of 4,,todo
+P0,A,exploration,sfx_step_stone_04,Успешный шаг партии по полу,Сапог по камню/плите; сухой (вариация),0.15-0.35 с,variation 4 of 4,,todo
+P0,A,exploration,sfx_bump_wall,Упёрлись в стену,Глухой толчок брони/тела о камень,0.2-0.4 с,,,todo
+P0,A,exploration,sfx_turn,Поворот на месте (Q/E),Лёгкий скрип брони / шорох; тише шага,0.15-0.3 с,,,todo
+P1,B,exploration,sfx_aggro_notice,Враг заметил партию (агро / !),Короткий alert: рык/скрежет/внимание,0.4-0.8 с,,,todo
+P1,B,exploration,sfx_enemy_step,Шаг врага в погоне (тише партийного),Тяжелее/иначе материала (см. теги монстров),0.2-0.4 с,,,todo
+P0,A,combat_core,sfx_combat_start,Старт боя / камера к врагам,Резкий whoosh + лёгкий удар; бой начался,0.5-1.2 с,,,todo
+P0,A,combat_core,sfx_combat_ambush,Засада (враги сзади),"Более резкий, неприятный вариант start",0.6-1.2 с,,,todo
+P0,A,combat_core,sfx_melee_swing,Замах / старт атаки героя,Свист клинка/оружия в воздухе,0.2-0.4 с,,,todo
+P0,A,combat_core,sfx_melee_hit_01,Попадание ближним,Металл/плоть по доспеху,0.25-0.5 с,variation 1 of 3,,todo
+P0,A,combat_core,sfx_melee_hit_02,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 2 of 3,,todo
+P0,A,combat_core,sfx_melee_hit_03,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 3 of 3,,todo
+P0,A,combat_core,sfx_melee_miss,Промах,Свист мимо / лёгкий шорох,0.2-0.4 с,,,todo
+P0,A,combat_core,sfx_melee_crit,Крит,Ярче hit: акцент + короткий хруст/металл,0.4-0.7 с,,,todo
+P0,A,combat_core,sfx_ui_combat_victory,Победа (SFX; можно дублировать mus_stinger),Короткий положительный акцент если музыка без stinger,1-2 с,,,todo
+P0,A,combat_core,sfx_ui_combat_wipe,Вайп,Тяжёлый низ + тишина,1-2 с,,,todo
+P1,B,combat_core,sfx_defend,Герой встал в оборону / прикрыл,Щит/стойка: глухой металлический клац,0.25-0.45 с,,,todo
+P1,B,combat_core,sfx_block_absorb,Щит/ward поглотил урон,Глухой поглощающий удар,0.3-0.5 с,,,todo
+P1,B,combat_core,sfx_hero_ko,Герой без сознания,Падение тела + короткий стон/выдох (без кринжа),0.5-1.0 с,,,todo
+P1,B,combat_core,sfx_enemy_death,Смерть обычного врага (общий),Падение / распад — нейтральный dark fantasy,0.5-1.0 с,,,todo
+P1,B,combat_core,sfx_round_tick,"Смена раунда (очень тихо, опционально)",Едва слышный тик/барабанный щёлк,0.1-0.2 с,,,todo
+P0,A,hero_magic,sfx_item_potion_drink,Зелье HP/маны / расходник,Глоток из флакона + короткий refresh,0.4-0.8 с,,,todo
+P0,A,hero_magic,sfx_spell_cast_mage,Каст школы мага (старт),"Искры/руны, сухой whoosh",0.3-0.6 с,,,todo
+P0,A,hero_magic,sfx_spell_cast_cleric,Каст школы клирика,"Колокол/хор короткий, светлый",0.3-0.6 с,,,todo
+P0,A,hero_magic,sfx_spell_impact_damage,Урон заклинанием по врагу (общий),Магический удар,0.35-0.7 с,,,todo
+P1,B,hero_magic,sfx_spell_impact_fire,Огонь (fireball и т.п.),Вспышка пламени,0.4-0.8 с,,,todo
+P1,B,hero_magic,sfx_spell_impact_frost,Лёд / frost,Хруст льда,0.4-0.8 с,,,todo
+P1,B,hero_magic,sfx_spell_impact_lightning,Молния,Треск разряда,0.3-0.6 с,,,todo
+P1,B,hero_magic,sfx_spell_impact_holy,Свет / smite / holy,Колокол + светлый удар,0.4-0.8 с,,,todo
+P1,B,hero_magic,sfx_spell_impact_dark,Тьма / яд-магия,Низкий шёпот/скверна,0.4-0.8 с,,,todo
+P1,B,hero_magic,sfx_spell_heal,Лечение,"Мягкий подъём, тёплый chime",0.5-1.0 с,,,todo
+P2,C,hero_magic,sfx_spell_buff,Бафф / щит веры / blessing,Короткий восходящий тон,0.4-0.8 с,,,todo
+P2,C,hero_magic,sfx_spell_revive,Воскрешение / подъём с KO,Более длинный светлый акцент,1.0-1.8 с,,,todo
+P0,A,enemy_common,sfx_enemy_hit_flesh,"Удар мясных врагов (кобольд, змеелюд, тролль, леди…)",Коготь/клинок по броне/плоти,0.25-0.5 с,,,todo
+P0,A,enemy_common,sfx_enemy_hit_stone,Удар каменных (гаргулья),Камень/скрежет,0.3-0.55 с,,,todo
+P0,A,enemy_common,sfx_enemy_hit_metal,Удар латных (рыцарь),Тяжёлый металл,0.3-0.55 с,,,todo
+P0,A,enemy_common,sfx_enemy_hit_magic,"Удар магических (око, колдун, молния)",Магический projectile/удар,0.3-0.6 с,,,todo
+P1,B,enemy_common,sfx_enemy_windup,Телеграф тяжёлого удара (метка на герое),"Напряжение: вдох, натяжение, низкий warning",0.6-1.2 с,,,todo
+P1,B,enemy_common,sfx_banner_special,Любой special-banner (универсальный акцент),Короткий UI-combat accent,0.25-0.45 с,,,todo
+P1,B,enemy_special,sfx_special_steal,Кража кобольда,Шорох мешка / звон монеты украденной,0.4-0.8 с,kobold,,todo
+P1,B,enemy_special,sfx_special_venom,Ядовитый укус змеелюда,Шипение + мокрый укус,0.4-0.8 с,snake-man,,todo
+P1,B,enemy_special,sfx_special_shell_break,Раскол оболочки гаргульи,"Треск камня, обвал пластин",0.6-1.2 с,gargoyle,,todo
+P1,B,enemy_special,sfx_special_corrode,Коррозия слизи,Кислотное шипение/бульк,0.4-0.9 с,black-slime,,todo
+P1,B,enemy_special,sfx_special_fear,Ужас летающего ока,"Диссонансный взгляд, неприятный chime",0.5-1.0 с,flying-eye,,todo
+P1,B,enemy_special,sfx_special_regen,Реген тролля (хил врага),"Мясистый срастание, низкий",0.4-0.8 с,cave-troll,,todo
+P2,C,enemy_special,sfx_special_guard,Стойка чёрного рыцаря,Щит/латы в стойку,0.3-0.6 с,black-knight,,todo
+P2,C,enemy_special,sfx_special_counter,Контрудар рыцаря,Резкий ответный клинок,0.3-0.6 с,black-knight,,todo
+P2,C,enemy_special,sfx_special_charge,Разбег минотавра (удар),Топот + таран,0.6-1.2 с,labyrinth-minotaur,,todo
+P2,C,enemy_special,sfx_special_offbalance,Потеря равновесия минотавра,Тяжёлое спотыкание/металлический лязг,0.5-0.9 с,labyrinth-minotaur,,todo
+P2,C,enemy_special,sfx_special_curse,Печать слабости колдуна,Тёмный ритуальный акцент,0.5-1.0 с,crimson-sorcerer,,todo
+P2,C,enemy_special,sfx_special_summon,Призыв (колдун / некро),Ритуальный подъём + появление,0.8-1.5 с,crimson-sorcerer,,todo
+P2,C,enemy_special,sfx_special_storm,Багровая буря,Широкий тёмный удар по партии,0.8-1.4 с,crimson-sorcerer,,todo
+P2,C,enemy_special,sfx_special_lifesteal,Вампиризм / кровавый укус леди,Засос/кровь + короткий dark chime,0.4-0.9 с,night-lady,,todo
+P2,C,enemy_special,sfx_special_split,Деление слизи,Мокрый разрыв массы на две,0.6-1.1 с,black-slime,,todo
+P2,C,enemy_special,sfx_special_thirst,Баннер Жажда леди,Голодный вдох / усиление,0.5-1.0 с,night-lady,,todo
+P2,C,enemy_special,sfx_boss_phase,Смена фазы колдуна (Панцирь открыт),Драматичный break + новый тембр,1.0-2.0 с,crimson-sorcerer,,todo
+P2,C,enemy_voice,sfx_vo_troll_idle,Редко в бою / агро,Низкий рык тролля,0.4-1.0 с,cave-troll; optional,,todo
+P2,C,enemy_voice,sfx_vo_knight_idle,Агро / стойка,Металлическое дыхание/шлем,0.4-1.0 с,black-knight; optional,,todo
+P2,C,enemy_voice,sfx_vo_minotaur_idle,Агро / разбег,Бычий рёв короткий,0.4-1.0 с,labyrinth-minotaur; optional,,todo
+P2,C,enemy_voice,sfx_vo_sorcerer_idle,Агро / фаза,Шёпот/ритуал,0.4-1.0 с,crimson-sorcerer; optional,,todo
+P2,C,enemy_voice,sfx_vo_lady_idle,Агро / жажда,Холодный женский выдох/смешок без фарса,0.4-1.0 с,night-lady; optional,,todo
+P2,C,enemy_voice,sfx_vo_eye_idle,Агро / ужас,Влажный взгляд,0.4-1.0 с,flying-eye; optional,,todo
+P0,A,world,sfx_door_open,Обычная дверь открылась,Скрип тяжёлой двери + сдвиг,0.6-1.2 с,,,todo
+P0,A,world,sfx_door_locked,Дверь заперта / нет ключа,Глухой стук + цепь/засов,0.3-0.6 с,,,todo
+P0,A,world,sfx_door_unlock,Ключ сработал,Ключ в замке + щелчок,0.5-1.0 с,,,todo
+P0,A,world,sfx_chest_open,Сундук открыт,Дерево/металл крышки,0.5-1.0 с,,,todo
+P0,A,world,sfx_loot_gain,Получен лут / золото,Короткий приятный chime + монеты,0.4-0.8 с,,,todo
+P0,A,world,sfx_campfire_rest,Отдых у костра,Вспышка огня + облегчение,0.8-1.5 с,,,todo
+P1,B,world,sfx_lock_pick_try,Попытка взлома,Скрежет отмычек,0.4-0.8 с,,,todo
+P1,B,world,sfx_lock_pick_success,Взлом успех,Щелчок механизма,0.3-0.6 с,,,todo
+P1,B,world,sfx_lock_pick_fail,Взлом провал / заклинило,Срыв инструмента,0.3-0.6 с,,,todo
+P1,B,world,sfx_door_bash,Выбить дверь,Удар телом/оружием в дерево,0.4-0.8 с,,,todo
+P1,B,world,sfx_trap_spring,Ловушка сработала,Щелчок + боль/шипы/огонь (универсальный),0.5-1.0 с,,,todo
+P2,C,world,sfx_door_portal,Переход между картами,Whoosh перехода / эхо коридора,0.8-1.5 с,,,todo
+P2,C,world,sfx_quest_door,Открытие квестовой двери (особый ключ),Более важный unlock,0.7-1.3 с,,,todo
+P0,A,ui,sfx_ui_click,Клик по кнопке меню / действию,Сухой тихий click,0.05-0.12 с,,,todo
+P0,A,ui,sfx_ui_open,Открытие оверлея (I/C/B/J/M/settings),Лёгкий whoosh панели,0.15-0.3 с,,,todo
+P0,A,ui,sfx_ui_close,Закрытие оверлея,Обратный короткий whoosh,0.12-0.25 с,,,todo
+P0,A,ui,sfx_ui_error,"Нельзя (нет маны, нельзя экипнуть)",Мягкий отказ buzz,0.15-0.3 с,,,todo
+P1,B,ui,sfx_ui_hover,"Hover по важным кнопкам боя (опционально, очень тихо)",Наводящий тик,0.05-0.1 с,,,todo
+P1,B,ui,sfx_ui_tab,Смена вкладки / героя в инвентаре,Бумажный/деревянный щёлк,0.08-0.15 с,,,todo
+P1,B,ui,sfx_ui_equip,Надеть предмет,Лёгкий металл/кожа,0.2-0.4 с,,,todo
+P1,B,ui,sfx_ui_unequip,Снять предмет,Обратный короткий,0.15-0.3 с,,,todo
+P2,C,ui,sfx_ui_map_open,Карта подземелья,Разворот пергамента,0.25-0.5 с,,,todo
+P2,C,ui,sfx_ui_confirm,"Подтверждение важного (создать партию, загрузить)",Чуть заметнее click,0.15-0.3 с,,,todo
+P0,A,progress,sfx_level_up,Повышение уровня героя,Светлый подъём + короткий достижение,1.0-1.8 с,,,todo
+P0,A,progress,sfx_save,Запись сейва у костра,Тихий запись/печать,0.3-0.6 с,,,todo
+P0,A,progress,sfx_gold_gain,Всплеск золота (можно = loot_gain или отдельный),Монеты,0.3-0.6 с,,,todo
+P1,B,progress,sfx_quest_start,Квест взят,Нейтральный journal chime,0.5-1.0 с,,,todo
+P1,B,progress,sfx_quest_complete,Квест выполнен,Более радостный/торжественный короткий,0.8-1.5 с,,,todo
+P1,B,progress,sfx_dialogue_open,Начало разговора с NPC,Мягкий attention,0.3-0.6 с,,,todo
+P1,B,progress,sfx_dialogue_next,Следующая реплика / выбор,Тихий тик (не каждый символ typewriter),0.08-0.15 с,,,todo
+P2,C,progress,sfx_scroll_learn,Выучен свиток,Магическая страница + chime,0.5-1.0 с,,,todo
+P2,C,progress,sfx_bayun_meow,"Кот Байун (редко, на приветствие)",Характерное необычное мяуканье/мур без комедии,0.4-1.0 с,,,todo

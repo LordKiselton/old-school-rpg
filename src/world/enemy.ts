@@ -1,5 +1,7 @@
-import type { EnemyState, EnemyType } from '../data/enemies';
+import type { EnemyActionKind, EnemyState, EnemyType } from '../data/enemies';
 import { ENEMIES } from '../data/enemies';
+import type { Dice } from '../combat/dice';
+import type { Resists } from '../combat/damage';
 
 export interface Enemy {
   id: string;
@@ -37,6 +39,36 @@ export interface Enemy {
   summoned?: boolean;
   /** Items a goblin has pilfered from the party — returned when it's killed. */
   stolenItems?: { itemId: import('../data/items').ItemId; count: number }[];
+  /** Remaining own turns before each special can be selected again. */
+  actionCooldowns: Partial<Record<EnemyActionKind, number>>;
+  /** Activations in the current fight, for actions with a use cap. */
+  actionUses: Partial<Record<EnemyActionKind, number>>;
+  /** A breakable defensive shell has been removed for the rest of the fight. */
+  shellBroken: boolean;
+  /** Own turns of regeneration suppression remaining. */
+  regenBlockedTurns: number;
+  /** Temporary defense granted by an active guard stance. */
+  guardBonus: number;
+  /** The next landed hero melee attack triggers an immediate counter. */
+  counterReady: boolean;
+  /** Heavy action announced on the previous turn, with its locked target. */
+  windup: { action: EnemyActionKind; targetId: string } | null;
+  /** Temporary defense modifier (e.g. minotaur off-balance). Cleared on own turn. */
+  tempDefenseMod: number;
+  /** Phase index after milestone transitions (0 = base form). */
+  phase: number;
+  /** Own turns spent in the current phase (drives storm cadence). */
+  phaseTurn: number;
+  /** HP ratios of milestones already fired this fight. */
+  milestonesFired: number[];
+  /** Optional damage override after a phase change. */
+  damageOverride: Dice | null;
+  /** Optional resist override after a phase change. */
+  resistsOverride: Resists | null;
+  /** True after the slime split threshold has fired (even if 0 offspring). */
+  splitUsed: boolean;
+  /** Active lifesteal fraction override (e.g. night-lady thirst). */
+  lifestealOverride: number | null;
 }
 
 export function makeEnemy(type: EnemyType, x: number, y: number, summoned = false): Enemy {
@@ -61,5 +93,20 @@ export function makeEnemy(type: EnemyType, x: number, y: number, summoned = fals
     stunned: 0,
     poison: null,
     summoned,
+    actionCooldowns: {},
+    actionUses: {},
+    shellBroken: false,
+    regenBlockedTurns: 0,
+    guardBonus: 0,
+    counterReady: false,
+    windup: null,
+    tempDefenseMod: 0,
+    phase: 0,
+    phaseTurn: 0,
+    milestonesFired: [],
+    damageOverride: null,
+    resistsOverride: null,
+    splitUsed: false,
+    lifestealOverride: null,
   };
 }

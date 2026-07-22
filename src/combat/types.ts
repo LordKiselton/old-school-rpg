@@ -1,3 +1,5 @@
+import type { EnemyActionKind } from '../data/enemies';
+
 export type CombatantKind = 'hero' | 'enemy';
 
 export interface CombatantRef {
@@ -21,10 +23,8 @@ export interface PendingAction {
   action: HeroAction;
   /** Spell id when action === 'cast'. */
   spellId?: string;
-  /** Enemy attack variant: 'swing' = hits all heroes, 'stun' = may stun the
-   *  target, 'summon' = conjure reinforcements (necromancer). Undefined /
-   *  'normal' = ordinary single-target strike. */
-  attackKind?: 'normal' | 'swing' | 'stun' | 'summon' | 'steal';
+  /** Enemy attack variant; undefined / `normal` is the basic strike. */
+  attackKind?: 'normal' | EnemyActionKind;
   startedAt: number;
   applyAt: number;
   endAt: number;

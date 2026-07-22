@@ -57,15 +57,15 @@ export function hitChance(attacker: Character | Enemy, target: Character | Enemy
  *  weapon (+ stat Z); enemies from their def. */
 export function getDamageDice(c: Character | Enemy): Dice {
   if ('attributes' in c) return effectiveStats(c).meleeDamage;
-  return ENEMIES[c.type].damage;
+  return c.damageOverride ?? ENEMIES[c.type].damage;
 }
 
 export function getDefense(c: Character | Enemy, defending: boolean): number {
   let base: number;
   if ('attributes' in c) {
-    base = effectiveStats(c).defense;
+    base = effectiveStats(c).defense + (c.defBuff?.amount ?? 0);
   } else {
-    base = c.defense;
+    base = c.defense + c.guardBonus + c.tempDefenseMod;
   }
   return defending ? base * 2 : base;
 }
@@ -90,7 +90,10 @@ export function meleeDamageType(c: Character | Enemy): DamageType {
  *  enemies from their def. Absent = 0 (normal). */
 export function getResist(target: Character | Enemy, dtype: DamageType): number {
   if ('attributes' in target) return effectiveStats(target).resists[dtype] ?? 0;
-  return ENEMIES[target.type].resists?.[dtype] ?? 0;
+  const def = ENEMIES[target.type];
+  const base = target.resistsOverride?.[dtype] ?? def.resists?.[dtype] ?? 0;
+  const shell = !target.shellBroken ? def.shell?.resistsWhileIntact[dtype] ?? 0 : 0;
+  return base + shell;
 }
 
 export interface AttackOpts {
@@ -98,6 +101,10 @@ export interface AttackOpts {
   damageOverride?: Dice;
   /** Final-damage multiplier (e.g. 0.5 for a golem's sweeping blow). */
   damageMult?: number;
+  /** Override the strike's damage type. */
+  dtype?: DamageType;
+  /** Skip physical defense subtraction. */
+  ignoreDefense?: boolean;
 }
 
 export function rollAttack(
@@ -109,7 +116,7 @@ export function rollAttack(
   // Hit = d20 + atkStat/2 + accuracy vs (HIT_BASE + tgtDEX/2). Lower base →
   // fewer whiffs (equal-stat hit ≈ (20-HIT_BASE)/20). Tuned to keep the game
   // from feeling miss-spammy while DEX still matters.
-  const dtype = meleeDamageType(attacker);
+  const dtype = opts.dtype ?? meleeDamageType(attacker);
   // Accuracy scales off the attacker's weapon stat (halved → smooth, no wall);
   // dodge off the target's DEX (halved likewise).
   const d20 = rollD(20);
@@ -127,12 +134,25 @@ export function rollAttack(
   // crit the damage DICE roll twice.
   const crit = autoHit || rollD(100) <= getCritChance(attacker);
   const dice = opts.damageOverride ?? getDamageDice(attacker);
-  const def = getDefense(target, targetDefending);
+  const ignoreDefense = opts.ignoreDefense
+    ?? (!('attributes' in attacker) && !!ENEMIES[attacker.type].ignoreDefense);
+  const def = ignoreDefense ? 0 : getDefense(target, targetDefending);
   let damage = Math.max(1, rollDice(dice, crit) - def);
   if (opts.damageMult != null) damage = Math.max(1, Math.floor(damage * opts.damageMult));
   // NOTE: elemental/physical RESISTANCE is applied by the caller (damageHero /
   // damageEnemyTyped), not here — so `damage` is the pre-resist raw value.
   return { miss: false, damage, crit, dtype };
+}
+
+/** Highest non-stacking mana tax among living enemies (flying-eye aura). */
+export function activeManaTax(enemies: Enemy[]): number {
+  let tax = 0;
+  for (const e of enemies) {
+    if (e.hp <= 0) continue;
+    const t = ENEMIES[e.type].manaTax ?? 0;
+    if (t > tax) tax = t;
+  }
+  return tax;
 }
 
 /** Initiative options. `enemiesFirst` forces all enemies ahead of all heroes

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { ATTRIBUTE_LABEL, CLASSES, type Attribute, type ClassDef, type ClassId } from '../data/classes';
 import { CLASS_STAT_PRESETS } from '../data/class-stat-presets';
 import { ATTRIBUTE_HINTS } from '../data/attribute-hints';import {
@@ -13,6 +13,7 @@ import { randomName } from '../data/names';
 import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
+import { useMenuFlow } from './menu-flow';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
@@ -81,13 +82,12 @@ function classTooltip(c: ClassDef): TooltipData {
 }
 
 export function CharacterCreation() {
+  const { enterGame } = useMenuFlow();
   const [party, setParty] = useState<(Character | null)[]>(() => Array(PARTY_SIZE).fill(null));
   const [activeSlot, setActiveSlot] = useState(0);
   const [draft, setDraft] = useState<Draft>(freshDraft);
-  const [bgOk, setBgOk] = useState(true);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [mouse, setMouse] = useState({ x: 0, y: 0 });
-  const [par, setPar] = useState({ x: 0, y: 0 });
   const [portraitFade, setPortraitFade] = useState(0);
 
   const cls = CLASSES[draft.classId];
@@ -140,12 +140,14 @@ export function CharacterCreation() {
   };
 
   const startGame = (heroes: Character[]) => {
-    const game = useGame.getState();
-    game.init(buildMap('m1-dungeon'));
-    game.setParty(heroes.map(withStarterGear));
-    game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
-    game.setScene('dungeon');
-    game.playCutscene('intro');
+    enterGame(() => {
+      const game = useGame.getState();
+      game.init(buildMap('m1-dungeon'));
+      game.setParty(heroes.map(withStarterGear));
+      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
+      game.setScene('dungeon');
+      game.playCutscene('intro');
+    });
   };
 
   const confirm = () => {
@@ -171,12 +173,6 @@ export function CharacterCreation() {
   const tipLeft = Math.min(mouse.x + 16, window.innerWidth - TIP_W - 12);
   const tipTop = Math.min(Math.max(mouse.y - 12, 12), window.innerHeight - 180);
 
-  const onParallax = (e: MouseEvent) => {
-    const cx = e.clientX / window.innerWidth - 0.5;
-    const cy = e.clientY / window.innerHeight - 0.5;
-    setPar({ x: -cx * 10, y: -cy * 8 });
-  };
-
   const confirmLabel = allFilled
     ? 'В путь →'
     : isEditingExisting
@@ -189,15 +185,7 @@ export function CharacterCreation() {
   const onBack = () => useGame.getState().setScene('start');
 
   return (
-    <div className="start-menu creation-screen" onMouseMove={onParallax}>
-      {bgOk && (
-        <div className="menu-bg-wrap" style={{ transform: `translate(${par.x}px, ${par.y}px)` }}>
-          <img className="menu-bg" src="/ui/menu-bg.png" alt="" onError={() => setBgOk(false)} />
-        </div>
-      )}
-      <div className="menu-scrim" />
-      <div className="start-frame" />
-
+    <div className="creation-chrome">
       <div className="creation-shell">
         <button type="button" className="ui-back-link" onClick={onBack}>
           ← Назад в меню

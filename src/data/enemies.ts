@@ -3,11 +3,39 @@ import type { Resists, DamageType } from '../combat/damage';
 import { RESIST, STRONG_RESIST, WEAK, IMMUNE } from '../combat/damage';
 import type { Dice } from '../combat/dice';
 
-export type EnemyType = 'skeleton' | 'golem' | 'necromancer' | 'goblin' | 'rat';
+export type EnemyType =
+  | 'kobold-scavenger'
+  | 'snake-man'
+  | 'gargoyle'
+  | 'black-slime'
+  | 'black-slime-small'
+  | 'flying-eye'
+  | 'cave-troll'
+  | 'black-knight'
+  | 'night-lady'
+  | 'labyrinth-minotaur'
+  | 'crimson-sorcerer'
+  | 'skeleton'
+  | 'golem'
+  | 'necromancer'
+  | 'goblin'
+  | 'rat';
 export type EnemyState = 'idle' | 'hit' | 'attack';
 
 /** Special-attack kinds an enemy can mix into its turn (beyond plain melee). */
-export type EnemyActionKind = 'swing' | 'stun' | 'summon' | 'steal';
+export type EnemyActionKind =
+  | 'swing'
+  | 'stun'
+  | 'summon'
+  | 'steal'
+  | 'venom'
+  | 'guard'
+  | 'heavy-strike'
+  | 'charge'
+  | 'curse'
+  | 'storm'
+  | 'fear'
+  | 'blood-bite';
 
 /** Engine-evaluated eligibility guards for an action (state the data can't see). */
 export type EnemyActionGuard = 'summon-space' | 'has-loot';
@@ -20,13 +48,69 @@ export interface EnemyAction {
   kind: EnemyActionKind;
   /** Probability to use this action this turn (independent, checked in order). */
   chance: number;
+  /** Own-turn cooldown. `2` guarantees at least one ordinary turn between uses. */
+  cooldown?: number;
+  /** Maximum activations in one fight (used by one-shot utility actions). */
+  maxUses?: number;
+  /** Damage multiplier for attack-based specials. */
+  damageMult?: number;
+  /** Override dice for this action (e.g. minotaur charge). */
+  damageOverride?: Dice;
+  /** Override damage type for this action. */
+  damageType?: DamageType;
+  /** Skip physical defense subtraction (elemental bolts). */
+  ignoreDefense?: boolean;
+  /** Chance for the action's status rider after a landed hit. */
+  statusChance?: number;
+  /** Status duration, reduced by the target's toughness where applicable. */
+  statusTurns?: number;
+  /** Per-turn poison damage (venom only). */
+  statusPower?: number;
+  /** Temporary defense while a guard action is active. */
+  defenseBonus?: number;
+  /** Immediate retaliation multiplier for the first melee hit into guard. */
+  counterDamageMult?: number;
+  /** Flat attack penalty applied to a hero (curse); stored via atkBuff. */
+  atkDebuff?: number;
+  /** Defense lost until the attacker's next turn after a failed charge. */
+  offBalancePenalty?: number;
+  /** Minion type for summon actions. */
+  summonType?: EnemyType;
+  /** How many minions to try to place (capped by free staging tiles). */
+  summonCount?: number;
   /** Eligibility guard resolved by the engine (e.g. needs free summon tiles). */
   requires?: EnemyActionGuard;
   /** Banner / windup text. */
   telegraph?: string;
-  /** "Heavy" action — becomes a 2-turn windup→strike when the telegraph
-   *  mechanic is enabled. DORMANT for now (see ENEMY_TELEGRAPH in state). */
+  /** "Heavy" action — selected actions can spend one turn winding up before
+   *  the strike so the party gets a counterplay window. */
   heavy?: boolean;
+  /** Fraction of HP damage dealt that heals this attacker (0–1). */
+  lifesteal?: number;
+}
+
+/** One-shot HP thresholds that fire when the enemy first drops below the ratio. */
+export interface EnemyMilestone {
+  /** Fire when current HP / hpMax first falls to this ratio or below. */
+  hpRatio: number;
+  banner: string;
+  log: string;
+  summon?: { type: EnemyType; count: number };
+  phase?: {
+    defense: number;
+    resists?: Resists;
+    damage?: Dice;
+    /** Every N own turns in this phase, replace the turn with a dark storm. */
+    stormEvery?: number;
+    stormDamage?: Dice;
+    stormType?: DamageType;
+    stormTelegraph?: string;
+  };
+  /** Vampire thirst — raises lifesteal / accuracy for the rest of the fight. */
+  thirst?: {
+    lifesteal: number;
+    accuracyBonus?: number;
+  };
 }
 
 export interface LootEntry {
@@ -58,6 +142,8 @@ export interface EnemyDef {
   xpReward: number;
   lootTable?: LootEntry[];
   spritePaths: Record<EnemyState, string>;
+  /** Billboard multiplier over one world unit. */
+  spriteScale?: number;
   /** Optional second idle pose (breathing / fidget). Cycles when state is `idle`. */
   idle2?: string;
   /** Damage-type resistances (%). +ve reduces, −ve = vulnerability. */
@@ -65,14 +151,513 @@ export interface EnemyDef {
   /** Physical sub-type this enemy's melee deals (slashing/piercing/bludgeoning).
    *  Lets hero resist-gear matter against specific foes. Default 'physical'. */
   meleeType?: DamageType;
+  /** Skip physical defense on ordinary strikes (elemental casters). */
+  ignoreDefense?: boolean;
+  /** Cap on stun duration applied to this enemy. */
+  maxStunTurns?: number;
   /** Special-attack repertoire (see EnemyAction). Absent = plain melee only. */
   actions?: EnemyAction[];
+  /** Optional physical shell that can be broken by the specified damage type. */
+  shell?: {
+    breakType: DamageType;
+    defenseAfterBreak: number;
+    resistsWhileIntact: Resists;
+    breakText: string;
+  };
+  /** Start-of-turn healing that specified damage types can suppress. */
+  regeneration?: {
+    amount: number;
+    blockedBy: DamageType[];
+    blockTurns: number;
+  };
+  /** Ordered HP thresholds. Each fires at most once per fight. */
+  milestones?: EnemyMilestone[];
   /** A back-line caster: prefers to hang back, only taking a front slot when
    *  there aren't enough other enemies to fill the line. */
   backRank?: boolean;
+  /** Extra mana cost on all hero spells while this enemy lives. Non-stacking
+   *  (highest tax among living foes wins). */
+  manaTax?: number;
+  /** On any landed hit, refresh a flat defense penalty on the hero. */
+  corrosion?: { defensePenalty: number; turns: number };
+  /** Fraction of HP-damage dealt that heals this enemy on a landed hit. */
+  lifesteal?: number;
+  /** One-shot split when HP first falls to `hpRatio` or below. */
+  split?: {
+    hpRatio: number;
+    offspringType: EnemyType;
+    count: number;
+    /** Current HP lost per successfully spawned offspring. */
+    parentHpCost: number;
+    banner: string;
+    log: string;
+  };
 }
 
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
+  'kobold-scavenger': {
+    type: 'kobold-scavenger',
+    name: 'Кобольд-падальщик',
+    hpMax: 18,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 1,
+    dex: 14,
+    accuracy: 2,
+    vision: 8,
+    moveEvery: 1,
+    goldDrop: [3, 8],
+    xpReward: 14,
+    lootTable: [
+      { itemId: 'rations', count: 1, chance: 0.25 },
+      { itemId: 'potion-health', count: 1, chance: 0.12 },
+      { itemId: 'silver-key', count: 1, chance: 0.04 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/kobold-scavenger-idle.png',
+      hit: '/sprites/monsters/kobold-scavenger-hit.png',
+      attack: '/sprites/monsters/kobold-scavenger-attack.png',
+    },
+    idle2: '/sprites/monsters/kobold-scavenger-idle2.png',
+    spriteScale: 1.3,
+    meleeType: 'piercing',
+    actions: [
+      {
+        kind: 'steal',
+        chance: 0.35,
+        maxUses: 1,
+        requires: 'has-loot',
+        telegraph: 'КРАЖА',
+      },
+    ],
+  },
+  'snake-man': {
+    type: 'snake-man',
+    name: 'Змеелюд',
+    hpMax: 32,
+    damage: { n: 2, d: 4, bonus: 2 },
+    defense: 3,
+    dex: 13,
+    accuracy: 3,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [5, 12],
+    xpReward: 26,
+    lootTable: [
+      { itemId: 'potion-health', count: 1, chance: 0.18 },
+      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.08 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/snake-man-idle.png',
+      hit: '/sprites/monsters/snake-man-hit.png',
+      attack: '/sprites/monsters/snake-man-attack.png',
+    },
+    idle2: '/sprites/monsters/snake-man-idle2.png',
+    spriteScale: 1.08,
+    meleeType: 'slashing',
+    resists: { poison: STRONG_RESIST, ice: WEAK },
+    actions: [
+      {
+        kind: 'venom',
+        chance: 0.3,
+        cooldown: 2,
+        damageMult: 0.75,
+        statusChance: 1,
+        statusTurns: 2,
+        statusPower: 2,
+        telegraph: 'ЯДОВИТЫЙ УКУС',
+      },
+    ],
+  },
+  gargoyle: {
+    type: 'gargoyle',
+    name: 'Гаргулья',
+    hpMax: 52,
+    damage: { n: 2, d: 6, bonus: 3 },
+    defense: 6,
+    dex: 10,
+    accuracy: 4,
+    vision: 7,
+    moveEvery: 1,
+    goldDrop: [0, 4],
+    xpReward: 44,
+    lootTable: [
+      { itemId: 'potion-mana', count: 1, chance: 0.15 },
+      { itemId: 'amulet-of-vigor', count: 1, chance: 0.04 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/gargoyle-idle.png',
+      hit: '/sprites/monsters/gargoyle-hit.png',
+      attack: '/sprites/monsters/gargoyle-attack.png',
+    },
+    idle2: '/sprites/monsters/gargoyle-idle2.png',
+    spriteScale: 1.18,
+    meleeType: 'slashing',
+    resists: { poison: IMMUNE },
+    shell: {
+      breakType: 'bludgeoning',
+      defenseAfterBreak: 3,
+      resistsWhileIntact: { slashing: RESIST, piercing: RESIST },
+      breakText: 'КАМЕНЬ РАСКОЛОТ',
+    },
+    actions: [
+      {
+        kind: 'stun',
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 1,
+        statusChance: 0.3,
+        statusTurns: 1,
+        telegraph: 'КАМЕННЫЙ ЗАХВАТ',
+      },
+    ],
+  },
+  'black-slime': {
+    type: 'black-slime',
+    name: 'Чёрная слизь',
+    hpMax: 40,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 2,
+    dex: 8,
+    accuracy: 4,
+    vision: 6,
+    moveEvery: 1,
+    goldDrop: [2, 10],
+    xpReward: 28,
+    lootTable: [
+      { itemId: 'potion-health', count: 1, chance: 0.2 },
+      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.06 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/black-slime-idle.png',
+      hit: '/sprites/monsters/black-slime-hit.png',
+      attack: '/sprites/monsters/black-slime-attack.png',
+    },
+    idle2: '/sprites/monsters/black-slime-idle2.png',
+    spriteScale: 0.95,
+    meleeType: 'poison',
+    ignoreDefense: true,
+    resists: {
+      slashing: RESIST,
+      piercing: STRONG_RESIST,
+      poison: IMMUNE,
+      fire: WEAK,
+    },
+    corrosion: { defensePenalty: 2, turns: 2 },
+    split: {
+      hpRatio: 0.5,
+      offspringType: 'black-slime-small',
+      count: 2,
+      parentHpCost: 12,
+      banner: 'ДЕЛЕНИЕ',
+      log: 'Чёрная слизь делится!',
+    },
+  },
+  'black-slime-small': {
+    type: 'black-slime-small',
+    name: 'Малая слизь',
+    hpMax: 12,
+    damage: { n: 1, d: 4, bonus: 1 },
+    defense: 1,
+    dex: 9,
+    accuracy: 3,
+    vision: 5,
+    moveEvery: 1,
+    goldDrop: [0, 2],
+    xpReward: 8,
+    spritePaths: {
+      idle: '/sprites/monsters/black-slime-idle.png',
+      hit: '/sprites/monsters/black-slime-hit.png',
+      attack: '/sprites/monsters/black-slime-attack.png',
+    },
+    idle2: '/sprites/monsters/black-slime-idle2.png',
+    spriteScale: 0.65,
+    meleeType: 'poison',
+    ignoreDefense: true,
+    resists: {
+      slashing: RESIST,
+      piercing: STRONG_RESIST,
+      poison: IMMUNE,
+      fire: WEAK,
+    },
+    corrosion: { defensePenalty: 2, turns: 2 },
+  },
+  'flying-eye': {
+    type: 'flying-eye',
+    name: 'Летающее око',
+    hpMax: 24,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 0,
+    dex: 15,
+    accuracy: 4,
+    vision: 10,
+    moveEvery: 1,
+    goldDrop: [6, 14],
+    xpReward: 30,
+    backRank: true,
+    manaTax: 2,
+    ignoreDefense: true,
+    lootTable: [
+      { itemId: 'potion-mana', count: 1, chance: 0.28 },
+      { itemId: 'scroll-magic-arrow', count: 1, chance: 0.1 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/flying-eye-idle.png',
+      hit: '/sprites/monsters/flying-eye-hit.png',
+      attack: '/sprites/monsters/flying-eye-attack.png',
+    },
+    idle2: '/sprites/monsters/flying-eye-idle2.png',
+    spriteScale: 0.9,
+    meleeType: 'dark',
+    resists: { dark: RESIST, light: WEAK },
+    actions: [
+      {
+        kind: 'fear',
+        chance: 0.2,
+        maxUses: 1,
+        telegraph: 'УЖАС',
+      },
+    ],
+  },
+  'cave-troll': {
+    type: 'cave-troll',
+    name: 'Пещерный тролль',
+    hpMax: 88,
+    damage: { n: 2, d: 8, bonus: 3 },
+    defense: 4,
+    dex: 8,
+    accuracy: 5,
+    vision: 8,
+    moveEvery: 1,
+    goldDrop: [8, 18],
+    xpReward: 68,
+    lootTable: [
+      { itemId: 'potion-health', count: 1, chance: 0.35 },
+      { itemId: 'warhammer', count: 1, chance: 0.08 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/cave-troll-idle.png',
+      hit: '/sprites/monsters/cave-troll-hit.png',
+      attack: '/sprites/monsters/cave-troll-attack.png',
+    },
+    idle2: '/sprites/monsters/cave-troll-idle2.png',
+    spriteScale: 1.18,
+    meleeType: 'bludgeoning',
+    resists: { poison: RESIST, fire: WEAK },
+    regeneration: {
+      amount: 6,
+      blockedBy: ['fire'],
+      blockTurns: 2,
+    },
+    actions: [
+      {
+        kind: 'swing',
+        chance: 0.25,
+        cooldown: 2,
+        damageMult: 0.5,
+        telegraph: 'РАЗМАШИСТЫЙ УДАР',
+      },
+    ],
+  },
+  'black-knight': {
+    type: 'black-knight',
+    name: 'Чёрный рыцарь',
+    hpMax: 72,
+    damage: { n: 2, d: 8, bonus: 4 },
+    defense: 7,
+    dex: 11,
+    accuracy: 5,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [20, 35],
+    xpReward: 64,
+    lootTable: [
+      { itemId: 'chainmail', count: 1, chance: 0.12 },
+      { itemId: 'potion-health', count: 1, chance: 0.25 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/black-knight-idle.png',
+      hit: '/sprites/monsters/black-knight-hit.png',
+      attack: '/sprites/monsters/black-knight-attack.png',
+    },
+    idle2: '/sprites/monsters/black-knight-idle2.png',
+    spriteScale: 1.1,
+    meleeType: 'slashing',
+    resists: { dark: RESIST, slashing: 25, lightning: WEAK },
+    actions: [
+      {
+        kind: 'guard',
+        chance: 0.25,
+        cooldown: 2,
+        defenseBonus: 4,
+        counterDamageMult: 0.5,
+        telegraph: 'ЧЁРНАЯ СТОЙКА',
+      },
+      {
+        kind: 'heavy-strike',
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 1.5,
+        heavy: true,
+        telegraph: 'КАЗНЯЩИЙ УДАР',
+      },
+    ],
+  },
+
+  'night-lady': {
+    type: 'night-lady',
+    name: 'Ночная леди',
+    hpMax: 64,
+    damage: { n: 2, d: 6, bonus: 3 },
+    defense: 4,
+    dex: 14,
+    accuracy: 5,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [18, 32],
+    xpReward: 58,
+    lifesteal: 0.5,
+    lootTable: [
+      { itemId: 'potion-health', count: 1, chance: 0.35 },
+      { itemId: 'potion-mana', count: 1, chance: 0.2 },
+      { itemId: 'scroll-holy-bolt', count: 1, chance: 0.08 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/night-lady-idle.png',
+      hit: '/sprites/monsters/night-lady-hit.png',
+      attack: '/sprites/monsters/night-lady-attack.png',
+    },
+    idle2: '/sprites/monsters/night-lady-idle2.png',
+    spriteScale: 1.05,
+    meleeType: 'piercing',
+    resists: { dark: RESIST, poison: RESIST, light: WEAK },
+    actions: [
+      {
+        kind: 'blood-bite',
+        chance: 0.25,
+        cooldown: 2,
+        damageOverride: { n: 2, d: 6, bonus: 4 },
+        damageType: 'piercing',
+        lifesteal: 1,
+        telegraph: 'КРОВАВЫЙ УКУС',
+      },
+    ],
+    milestones: [
+      {
+        hpRatio: 0.5,
+        banner: 'ЖАЖДА',
+        log: 'Ночная леди впадает в жажду — вампиризм усиливается!',
+        thirst: { lifesteal: 0.75, accuracyBonus: 1 },
+      },
+    ],
+  },
+  'labyrinth-minotaur': {
+    type: 'labyrinth-minotaur',
+    name: 'Минотавр Лабиринта',
+    hpMax: 105,
+    damage: { n: 3, d: 6, bonus: 3 },
+    defense: 6,
+    dex: 10,
+    accuracy: 4,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [40, 70],
+    xpReward: 100,
+    maxStunTurns: 1,
+    lootTable: [
+      { itemId: 'potion-health', count: 2, chance: 0.55 },
+      { itemId: 'warhammer', count: 1, chance: 0.12 },
+      { itemId: 'monster-door-key', count: 1, chance: 1 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/labyrinth-minotaur-idle.png',
+      hit: '/sprites/monsters/labyrinth-minotaur-hit.png',
+      attack: '/sprites/monsters/labyrinth-minotaur-attack.png',
+    },
+    idle2: '/sprites/monsters/labyrinth-minotaur-idle2.png',
+    spriteScale: 1.1,
+    meleeType: 'slashing',
+    actions: [
+      {
+        kind: 'swing',
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 0.45,
+        telegraph: 'КРУГОВОЙ УДАР',
+      },
+      {
+        kind: 'charge',
+        chance: 0.22,
+        cooldown: 2,
+        heavy: true,
+        damageOverride: { n: 3, d: 6, bonus: 4 },
+        damageType: 'bludgeoning',
+        ignoreDefense: false,
+        offBalancePenalty: 3,
+        telegraph: 'РАЗБЕГ',
+      },
+    ],
+  },
+  'crimson-sorcerer': {
+    type: 'crimson-sorcerer',
+    name: 'Багровый колдун',
+    hpMax: 108,
+    damage: { n: 1, d: 8, bonus: 2 },
+    defense: 5,
+    dex: 12,
+    accuracy: 5,
+    vision: 10,
+    moveEvery: 1,
+    goldDrop: [60, 100],
+    xpReward: 125,
+    backRank: true,
+    ignoreDefense: true,
+    lootTable: [
+      { itemId: 'potion-mana', count: 2, chance: 0.55 },
+      { itemId: 'archmage-staff', count: 1, chance: 0.1 },
+      { itemId: 'scroll-disintegrate', count: 1, chance: 0.12 },
+    ],
+    spritePaths: {
+      idle: '/sprites/monsters/crimson-sorcerer-idle.png',
+      hit: '/sprites/monsters/crimson-sorcerer-hit.png',
+      attack: '/sprites/monsters/crimson-sorcerer-attack.png',
+    },
+    idle2: '/sprites/monsters/crimson-sorcerer-idle2.png',
+    spriteScale: 1.05,
+    meleeType: 'lightning',
+    resists: { dark: RESIST, poison: STRONG_RESIST },
+    actions: [
+      {
+        kind: 'curse',
+        chance: 0.22,
+        cooldown: 3,
+        atkDebuff: 3,
+        statusTurns: 2,
+        telegraph: 'ПЕЧАТЬ СЛАБОСТИ',
+      },
+    ],
+    milestones: [
+      {
+        hpRatio: 0.7,
+        banner: 'ПРИЗЫВ ПАДАЛЬЩИКОВ',
+        log: 'Багровый колдун призывает падальщиков!',
+        summon: { type: 'kobold-scavenger', count: 2 },
+      },
+      {
+        hpRatio: 0.5,
+        banner: 'ПАНЦИРЬ РАСКРЫТ',
+        log: 'Золотая маска раскрывается — панцирь открыт!',
+        phase: {
+          defense: 2,
+          resists: { dark: RESIST, poison: STRONG_RESIST, light: WEAK },
+          damage: { n: 2, d: 6, bonus: 2 },
+          stormEvery: 3,
+          stormDamage: { n: 1, d: 4, bonus: 2 },
+          stormType: 'dark',
+          stormTelegraph: 'БАГРОВАЯ БУРЯ',
+        },
+      },
+    ],
+  },
   skeleton: {
     type: 'skeleton',
     name: 'Скелет',
@@ -138,8 +723,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     resists: { slashing: RESIST, piercing: RESIST, lightning: WEAK, poison: IMMUNE },
     meleeType: 'bludgeoning', // massive iron fists
     actions: [
-      { kind: 'swing', chance: 0.35, heavy: true, telegraph: 'РАЗМАХ' },
-      { kind: 'stun', chance: 0.23, heavy: true, telegraph: 'ОГЛУШАЮЩИЙ УДАР' },
+      { kind: 'swing', chance: 0.35, telegraph: 'РАЗМАХ' },
+      { kind: 'stun', chance: 0.23, telegraph: 'ОГЛУШАЮЩИЙ УДАР' },
     ],
   },
   necromancer: {
@@ -170,7 +755,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     // Steeped in death magic — shrugs off the dark, scorched by the light.
     resists: { dark: RESIST, light: WEAK, poison: STRONG_RESIST },
     actions: [
-      { kind: 'summon', chance: 0.5, requires: 'summon-space', heavy: true, telegraph: 'ПРИЗЫВ' },
+      { kind: 'summon', chance: 0.5, requires: 'summon-space', summonType: 'skeleton', summonCount: 2, telegraph: 'ПРИЗЫВ' },
     ],
   },
   goblin: {

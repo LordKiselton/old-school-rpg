@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { render as raycastRender, type SpriteRender } from '../engine/raycaster';
 import { useGame } from '../engine/state';
 import { ENEMIES, enemySpriteUrl } from '../data/enemies';
-import { NPCS } from '../data/npcs';
+import { NPCS, npcSpriteUrl } from '../data/npcs';
 import { PROPS } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
 import { enemyVisualPos } from '../engine/projection';
@@ -169,6 +169,7 @@ export function Viewport() {
             image: getImage(url),
             spriteUrl: url,
             feetFrac: getMeta(url).feetFrac,
+            scale: def.spriteScale,
             alpha,
             highlight: combat != null && e.hp > 0 && e.id === hoveredEnemyId,
             // Living enemies are pickable (alpha-accurate hover/click); the
@@ -223,7 +224,8 @@ export function Viewport() {
           if (n.gone || n.hostile) continue; // hostile ones render as enemies
           const alpha = 1 - hideBlend;
           if (alpha < 0.02) continue;
-          const url = NPCS[n.type].sprite;
+          const def = NPCS[n.type];
+          const url = npcSpriteUrl(def, { npcId: n.id, now });
           let rx = n.x, ry = n.y;
           if (n.move) {
             const t = Math.min(1, (now - n.move.t0) / n.move.duration);

@@ -1,4 +1,6 @@
-# vk-rpg
+# Багровая Башня / The Crimson Tower
+
+> Внутренний код-нейм репо: `vk-rpg`
 
 Tactical first-person grid CRPG в стиле Might & Magic + современные QoL.
 Pixel-art, dark fantasy, party of 4, для VK Play + Steam.
@@ -24,11 +26,14 @@ Pillars/Pathfinder события authored крупные). Наш hook для s
 | Документ | Что внутри | Когда читать |
 |---|---|---|
 | **[DEMO-DIRECTION.md](./DEMO-DIRECTION.md)** | **Активное направление демо:** dungeon crawler, минимум сюжета, scope первого часа; лор full game — в архиве | **Перед работой над демо** |
+| **[SESSION-SYNC.md](./SESSION-SYNC.md)** | **Срез «где мы сейчас»** для нескольких чатов: канон, готово/не готово, ближайшие приоритеты | **При открытии нового чата** |
+| **[DEMO-ENEMY-ROSTER.md](./DEMO-ENEMY-ROSTER.md)** | Утверждённый бестиарий демо + ссылки на паспорта | Контент врагов |
+| **[DEMO-ENEMY-GAMEPLAY.md](./DEMO-ENEMY-GAMEPLAY.md)** | Боевой баланс v0.2 + правило читаемости | Баланс / механики врагов |
 | **[GDD.md](./GDD.md)** | Game Design Document — все design decisions, видение, механики, балансовая философия, архитектура мира | Полная картина **full release** |
 | **[BACKLOG.md](./BACKLOG.md)** | Список задач по фазам A-J + I (endgame), bucket-приоритизация, calendar, статус | После GDD. Что делать прямо сейчас |
 | **[SYSTEM.md](./SYSTEM.md)** | Аудит-референс ядра: формулы характеристик/боя/урона/прокачки/предметов + инварианты | Перед правкой механик/баланса |
 | **[art/README.md](./art/README.md)** | Pipeline генерации арт-ассетов | Когда нужно генерить арт |
-| **[art/*-prompt.md](./art/)** | Каноничные промпты для Midjourney / PixelLab по категориям (sprite / portrait / tile / sky / props / items / vfx) | Когда нужно сгенерировать конкретный ассет |
+| **[art/*-prompt.md](./art/)** / wall-decals / sound-brief | Каноничные промпты и брифы (sprite / portrait / tile / props / **wall-decals** / **sound**) | Когда нужен конкретный ассет |
 
 ---
 
@@ -91,34 +96,14 @@ npm run build
 
 ```
 vk-rpg/
-├── GDD.md                  ← Game Design Document (читать первым)
-├── BACKLOG.md              ← Список задач + статус
+├── SESSION-SYNC.md         ← срез «где мы» для multi-chat (читать первым)
+├── DEMO-DIRECTION.md       ← scope демо
+├── DEMO-ENEMY-ROSTER.md    ← бестиарий демо
+├── DEMO-ENEMY-GAMEPLAY.md  ← баланс врагов
+├── GDD.md                  ← Game Design Document (full game)
+├── BACKLOG.md              ← Список задач + session log
 ├── README.md               ← Этот файл
-├── art/                    ← Промпты для AI-генерации арта
-│   ├── README.md
-│   ├── sprite-prompt.md    ← Враги (бестиарий)
-│   ├── portrait-prompt.md  ← Портреты героев
-│   ├── tile-prompt.md      ← Тайлы стен/полов + outdoor биомы + topper
-│   ├── sky-prompt.md       ← Skybox панорамы (day/morning/evening/night)
-│   ├── props-prompt.md     ← Сундуки, костры, двери, и т.п.
-│   ├── items-prompt.md     ← Иконки предметов
-│   └── vfx-prompt.md       ← Эффекты (если нужны не procedural)
-├── src/
-│   ├── engine/             ← Raycaster, state, save, sprites, particles
-│   ├── party/              ← Character logic, class definitions
-│   ├── combat/             ← Combat engine, VFX hooks
-│   ├── world/              ← Map registry, biomes, transitions
-│   ├── data/               ← Static registries (ENEMIES, ITEMS, SPELLS, PROPS)
-│   ├── ui/                 ← React components (overlays, HUD, menus)
-│   ├── App.tsx
-│   ├── main.tsx
-│   └── styles.css
-├── public/
-│   └── sprites/            ← PNG ассеты (tiles, enemies, props, portraits, sky)
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
-└── index.html
+├── art/                    ← Промпты + брифы (wall-decals, sound-brief, …)
 ```
 
 ---
@@ -127,6 +112,9 @@ vk-rpg/
 
 | Хочешь | Смотри |
 |---|---|
+| **Где мы сейчас / что делать в этом чате** | `SESSION-SYNC.md` |
+| Scope демо | `DEMO-DIRECTION.md` |
+| Бестиарий / баланс врагов | `DEMO-ENEMY-ROSTER.md` · `DEMO-ENEMY-GAMEPLAY.md` |
 | Формулу видения / позиционирование | `GDD.md §1` |
 | Архитектуру мира (карта + город + данж) | `GDD.md §8.5` |
 | Save-систему (hybrid: quit-save + hard-save) | `GDD.md §8` |
@@ -140,11 +128,41 @@ vk-rpg/
 
 ---
 
-## 🎯 Текущий статус (обновлено 2026-06-16)
+## 🎯 Текущий статус (обновлено 2026-07-22)
+
+> Операционный срез для чатов: **[SESSION-SYNC.md](./SESSION-SYNC.md)**.
+
+**Фокус демо:** dungeon crawler ([DEMO-DIRECTION.md](./DEMO-DIRECTION.md)).  
+**Бестиарий:** 10 типов в Test Room (включая Night Lady) — механики + sim + 4-pack спрайты.  
+**Разрыв:** New Game / основной данж всё ещё legacy; заселение новым ростером — #1.
+
+**Закрыто недавно (working tree / сессии 2026-07):**
+- Полный demo-ростер в коде + тестовая комната (глифы `k z a s e t b v m c`)
+- Боевые механики: кража, яд, оболочка, коррозия/split, manaTax/fear, реген, стойка/контр, charge, curse/summon/storm/phase, **lifesteal / thirst**
+- Правило боевой читаемости (телеграфы, чипы, бейджи, баннеры, floaters)
+- Wall-decals канон (7 twin-стен без света) — арт готов, wiring TBD → `art/wall-decals.md`
+- Sound brief минимум + full CSV для композитора → `art/sound-brief.md`
+- UI: инвентарь всегда `×N`; портрет листа = размер HUD
+
+**Ближайшие крупные задачи (для демо):**
+1. Заселить NG / основной данж новым ростером + **demo-win**
+2. Wiring wall-decals (глифы как у факела, без света)
+3. Звук MVP (G.29) по `art/sound-brief.md`
+4. Упростить квест Баюна; длина прохода 35–45+ мин
+5. Visual QA idle ростера (часть паспортов ещё «ожидает утверждения»)
+
+**🚨 Pending strategic decisions:**
+- Tone & themes · Main quest нарратив (антагонист, цель, 3-5 миссий) · имя игры
+- D.16 Puzzle Infrastructure (Grimrock-style — yes/no)
+- Рефактор ядра под переносимость (отложен)
+
+---
+
+## 🎯 Текущий статус — архив (2026-06-16)
 
 **Стратегический фокус сместился** с overworld/города на **полный вертикальный срез вокруг первого подземелья**. Замкнут часовой контур: создание партии → бой → лут → экипировка → квесты → классовые скиллы → ловушки → босс → награда.
 
-**Закрыто:**
+**Закрыто (наследие до 2026-06):**
 - Phase A (campfire/save/gold) + **экономика пайков** (отдых тратит ресурс)
 - Phase B + **полный RPG-редизайн**: роли статов (STR/INT/DEX/CON/FAITH), руки L/R, двуручка/дуал-вилд, фокусы кастеров (staff/wand/tome), Diablo-инвентарь с hover-сравнением, ~25 предметов, динамические attrBonus → HP/мана
 - Phase C.8-9 (XP/level-up); **C.10 частично** — скилл плута (замки + ловушки)
@@ -174,20 +192,14 @@ vk-rpg/
 - **Навыки**: реестр (парные клинки/тяжёлое оружие/владение магией/жречеством); правила (каст/дуал-вилд) читают навыки
 - **Баланс-симулятор v2**: мультилокации + рост/лут/свитки + **оценка времени прохождения** (~10 мин — данж пока мал)
 
-**Ближайшие крупные задачи (для демо):**
-- **Лор-идентичность** (планка «2 абзаца», имя игры) — главный разрыв, блокирует осмысленные квесты
-- **Достройка 1-го подземелья по принципам левел-дизайна** — данж ~10 мин, нужен ~35–40 мин (хаб/ветки/колонны/ниши-засады/петля/зональность; план в BACKLOG)
-- **D.11 +1 враг + телеграфы спецатак** (контрплей)
-- **Phase F остаток**: elemental уже есть (резисты) — осталась полировка
-- **Phase E**: город / NPC / диалоги / нарратив главного квеста (движок диалогов есть, 1 NPC — Баюн)
-- Активные классовые навыки на уровнях (фреймворк навыков готов)
-- Phase G шипинг: **звук** (большой выигрыш в game-feel), локализация EN, VK Play SDK · VFX-проход №2
+**Ближайшие крупные задачи (устарело — см. блок 2026-07-22 выше):**
+- ~~Лор-идентичность / D.11~~ — см. актуальный список
+- **Достройка 1-го подземелья** новым ростером остаётся актуальна
 
 **🚨 Pending strategic decisions:**
 - Tone & themes · Main quest нарратив (антагонист, цель, 3-5 миссий) · имя игры
 - D.16 Puzzle Infrastructure (Grimrock-style — yes/no)
 - Рефактор ядра под переносимость (отложен)
-
 ---
 
 ## 🔄 Миграция на другой компьютер / аккаунт
@@ -214,9 +226,9 @@ vk-rpg/
 2. `npm install` в папке проекта
 3. `npm run dev` — проверить что запускается
 4. Открыть Claude Code в этой папке
-5. Сказать Claude: «Прочитай README.md, GDD.md и BACKLOG.md — это контекст проекта»
-6. Claude восстановит стратегический контекст из этих 3 документов
-7. (Опционально) Скопировать memory-файл если хочешь сохранить prior conversations: `~/.claude/projects/.../memory/project_vk_rpg.md` — но это не критично, GDD/BACKLOG self-contained
+5. Сказать Claude: «Прочитай SESSION-SYNC.md, DEMO-DIRECTION.md и BACKLOG.md»
+6. Claude восстановит операционный + стратегический контекст
+7. (Опционально) Скопировать memory-файл если хочешь сохранить prior conversations: `~/.claude/projects/.../memory/project_vk_rpg.md` — но это не критично, SESSION-SYNC/GDD/BACKLOG self-contained
 
 ### git
 
@@ -245,6 +257,6 @@ dist, .vite, *.log. Для облачного бэкапа — push на GitHub/
 
 Соло-разработка + Claude как пара. Подход milestone-based.
 
-При возобновлении сессии — Claude должен прочитать **GDD.md** и
-**BACKLOG.md** для стратегического контекста. Текущая «точка входа в
-работу» — в bucket-приоритизации шапки BACKLOG.
+При возобновлении сессии — Claude должен прочитать **SESSION-SYNC.md**,
+затем **DEMO-DIRECTION.md** / **BACKLOG.md** (и GDD при полной картине).
+Точка входа в работу — SESSION-SYNC + bucket в шапке BACKLOG.

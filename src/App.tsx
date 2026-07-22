@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Viewport } from './ui/Viewport';
-import { LoadingScreen } from './ui/LoadingScreen';
 import { loadAllAssets } from './engine/assets';
 import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
@@ -20,6 +19,15 @@ import { FloatersOverlay } from './ui/FloatersOverlay';
 import { CutsceneOverlay } from './ui/CutsceneOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
+import { MenuKeyArt } from './ui/MenuKeyArt';
+import { LoadingChrome } from './ui/LoadingChrome';
+import {
+  BOOT_CROSSFADE_MS,
+  CURTAIN_IN_MS,
+  CURTAIN_OUT_MS,
+  MenuFlowProvider,
+  type CurtainPhase,
+} from './ui/menu-flow';
 import { initInput } from './engine/input';
 import { useGame } from './engine/state';
 import { initDemoRecordMode, isDemoRecordMode } from './demo';
@@ -30,6 +38,11 @@ export function App() {
   const scene = useGame((s) => s.scene);
   const [loadProgress, setLoadProgress] = useState(0);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [bootLeaving, setBootLeaving] = useState(false);
+  const [bootDone, setBootDone] = useState(false);
+  const [curtain, setCurtain] = useState<CurtainPhase>('off');
+  const curtainBusy = useRef(false);
+  const curtainTimer = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -44,44 +57,120 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!assetsReady || bootDone) return;
+    setBootLeaving(true);
+    const id = window.setTimeout(() => setBootDone(true), BOOT_CROSSFADE_MS);
+    return () => window.clearTimeout(id);
+  }, [assetsReady, bootDone]);
+
+  useEffect(() => {
     if (scene !== 'dungeon' && scene !== 'combat') return;
     return initInput();
   }, [scene]);
 
-  if (!assetsReady) {
-    return <LoadingScreen progress={loadProgress} />;
-  }
+  const clearCurtainLater = useCallback(() => {
+    window.clearTimeout(curtainTimer.current);
+    curtainTimer.current = window.setTimeout(() => {
+      setCurtain('off');
+      curtainBusy.current = false;
+    }, CURTAIN_OUT_MS);
+  }, []);
 
-  if (scene === 'start' || scene === 'creation') {
-    return <MenuSceneTransition scene={scene} />;
+  const holdBlack = useCallback(() => {
+    window.clearTimeout(curtainTimer.current);
+    curtainBusy.current = true;
+    setCurtain('hold');
+  }, []);
+
+  const fadeFromBlack = useCallback(() => {
+    window.clearTimeout(curtainTimer.current);
+    setCurtain('out');
+    clearCurtainLater();
+  }, [clearCurtainLater]);
+
+  const enterGame = useCallback((action: () => void) => {
+    if (curtainBusy.current) return;
+    curtainBusy.current = true;
+    setCurtain('in');
+    window.clearTimeout(curtainTimer.current);
+    curtainTimer.current = window.setTimeout(() => {
+      action();
+      const next = useGame.getState().scene;
+      if (next !== 'dungeon' && next !== 'combat') {
+        setCurtain('out');
+        clearCurtainLater();
+        return;
+      }
+      // Intro cutscene covers the screen — drop the veil without a second fade.
+      // Gameplay reveal from black happens when the cutscene finishes.
+      if (useGame.getState().pendingCutscene) {
+        setCurtain('off');
+        curtainBusy.current = false;
+        return;
+      }
+      setCurtain('out');
+      clearCurtainLater();
+    }, CURTAIN_IN_MS);
+  }, [clearCurtainLater]);
+
+  const onMenu =
+    (!bootDone || scene === 'start' || scene === 'creation')
+    && curtain !== 'out'
+    && curtain !== 'hold';
+  const menuScene = scene === 'creation' ? 'creation' : 'start';
+
+  if (onMenu) {
+    return (
+      <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+        <div className="start-menu">
+          <MenuKeyArt />
+          <div className="menu-scrim" />
+          <div className="start-frame" />
+
+          {assetsReady && (
+            <div className={`boot-menu-layer${!bootDone ? (bootLeaving ? ' is-in' : ' is-wait') : ''}`}>
+              <MenuSceneTransition scene={menuScene} />
+            </div>
+          )}
+
+          {!bootDone && (
+            <LoadingChrome progress={loadProgress} leaving={bootLeaving} />
+          )}
+
+          {curtain === 'in' && <div className="scene-curtain scene-curtain--in" />}
+        </div>
+      </MenuFlowProvider>
+    );
   }
 
   return (
-    <div className="app">
-      <Viewport />
-      {/* Layout: party (+ tracked quest) on the LEFT; the RIGHT column —
-          minimap on top, combat log + actions (or nav in the dungeon) at the
-          bottom — shares one width so nothing jumps. Center stays clear. */}
-      <Hud />
-      {(scene === 'dungeon' || scene === 'combat') && <QuestTracker />}
-      {scene === 'dungeon' && <DungeonPicker />}
-      {scene === 'combat' && <CombatHud />}
-      <PartyHud />
-      <DamageOverlay />
-      <FloatersOverlay />
-      <ParticleOverlay />
-      <ToastHost />
-      <OverlayLayer />
-      {scene === 'dungeon' && <NavBar />}
-      <DoorPrompt />
-      <ChestPrompt />
-      <DialogueOverlay />
-      {scene === 'dungeon' && <LevelUpModal />}
-      <CampfirePrompt />
-      {scene === 'dungeon' && (
-        <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
-      )}
-      <CutsceneOverlay />
-    </div>
+    <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+      <div className="app">
+        <Viewport />
+        <Hud />
+        {(scene === 'dungeon' || scene === 'combat') && <QuestTracker />}
+        {scene === 'dungeon' && <DungeonPicker />}
+        {scene === 'combat' && <CombatHud />}
+        <PartyHud />
+        <DamageOverlay />
+        <FloatersOverlay />
+        <ParticleOverlay />
+        <ToastHost />
+        <OverlayLayer />
+        {scene === 'dungeon' && <NavBar />}
+        <DoorPrompt />
+        <ChestPrompt />
+        <DialogueOverlay />
+        {scene === 'dungeon' && <LevelUpModal />}
+        <CampfirePrompt />
+        {scene === 'dungeon' && (
+          <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
+        )}
+        <CutsceneOverlay />
+        {(curtain === 'out' || curtain === 'hold') && (
+          <div className={`scene-curtain scene-curtain--${curtain}`} />
+        )}
+      </div>
+    </MenuFlowProvider>
   );
 }

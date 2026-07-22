@@ -7,6 +7,8 @@ export interface NpcDef {
   name: string;
   /** Billboard sprite (rendered in the world like an enemy/prop). */
   sprite: string;
+  /** Optional second idle frame for a 2-frame breathe loop. */
+  idle2?: string;
   /** Dialogue graph that opens on interaction. */
   dialogueId: string;
   /** Statblock used if the NPC turns hostile. Omit → can't be fought (yet). */
@@ -22,10 +24,26 @@ export const NPCS: Record<NpcId, NpcDef> = {
   bayun: {
     id: 'bayun',
     name: 'Кот Баюн',
-    sprite: '/sprites/bayun=cat=npc.png',
+    sprite: '/sprites/npcs/bayun-idle.png',
+    idle2: '/sprites/npcs/bayun-idle2.png',
     dialogueId: 'bayun',
     // No combat sprites yet → no enemyType, so he can't be fought for now.
     behavior: 'approach',
     afterTalk: 'stay',
   },
 };
+
+const IDLE2_CYCLE_MS = 2400;
+
+function hashNpcId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/** Billboard URL for a living NPC at `now` (idle ↔ idle2 breathe). */
+export function npcSpriteUrl(def: NpcDef, opts: { npcId: string; now: number }): string {
+  if (!def.idle2) return def.sprite;
+  const phase = (opts.now + hashNpcId(opts.npcId) * 400) % IDLE2_CYCLE_MS;
+  return phase < IDLE2_CYCLE_MS / 2 ? def.sprite : def.idle2;
+}

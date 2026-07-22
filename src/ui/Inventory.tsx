@@ -379,7 +379,7 @@ export function Inventory() {
                         {TYPE_LABEL[def.type] ?? def.type}
                       </span>
                       {isNew && <span className="bag-new-tag">НОВОЕ</span>}
-                      {stack.count > 1 && <span className="bag-item-count">×{stack.count}</span>}
+                      <span className="bag-item-count">×{stack.count}</span>
                     </li>
                   );
                 })}

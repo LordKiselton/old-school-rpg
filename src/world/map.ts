@@ -77,6 +77,16 @@ export interface GameMap {
 }
 
 const ENEMY_GLYPHS: Record<string, EnemyType> = {
+  k: 'kobold-scavenger',
+  z: 'snake-man',
+  a: 'gargoyle',
+  s: 'black-slime',
+  e: 'flying-eye',
+  t: 'cave-troll',
+  b: 'black-knight',
+  v: 'night-lady',
+  m: 'labyrinth-minotaur',
+  c: 'crimson-sorcerer',
   K: 'skeleton',
   G: 'golem',
   N: 'necromancer',

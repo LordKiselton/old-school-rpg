@@ -67,6 +67,7 @@ Faint moss in a couple of small cracks, distributed evenly.
 Tiny chips and wear distributed all over, no single big damaged spot.
 ```
 
+> **Wall twins (декор на той же кладке):** факел + 7 канонических декоров — см. [`wall-decals.md`](wall-decals.md). Не путать с бесшовным plain wall: twin — фокальный объект, ставится редко.
 ### Крипта / катакомбы — `wall-crypt.png`
 
 ```

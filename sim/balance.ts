@@ -22,6 +22,7 @@ import {
   recomputeMaxes,
   canEquip,
   placeEquip,
+  statusResistTurns,
   XP_FOR_LEVEL,
   type Character,
 } from '../src/party/character';
@@ -33,16 +34,83 @@ import {
   rollAttack,
   pickEnemyTarget,
   getResist,
+  activeManaTax,
 } from '../src/combat/engine';
 import { resistMultiplier, type DamageType } from '../src/combat/damage';
 import { avgDice } from '../src/combat/dice';
 import { SPELLS, rollSpellEffect, type SpellId } from '../src/data/spells';
+import { loadMap, tileAt, type GameMap } from '../src/world/map';
 
 /** Resisted damage to an enemy (mirrors damageEnemyTyped). */
-function applyToEnemy(e: Enemy, raw: number, dtype: DamageType) {
-  e.hp = Math.max(0, e.hp - Math.round(raw * resistMultiplier(getResist(e, dtype))));
+function applyToEnemy(e: Enemy, raw: number, dtype: DamageType, meleeAttacker?: Character, allEnemies: Enemy[] = []) {
+  const final = Math.round(raw * resistMultiplier(getResist(e, dtype)));
+  e.hp = Math.max(0, e.hp - final);
+  const shell = ENEMIES[e.type].shell;
+  if (final > 0 && e.hp > 0 && shell && !e.shellBroken && dtype === shell.breakType) {
+    e.shellBroken = true;
+    e.defense = shell.defenseAfterBreak;
+  }
+  const regeneration = ENEMIES[e.type].regeneration;
+  if (final > 0 && e.hp > 0 && regeneration?.blockedBy.includes(dtype)) {
+    e.regenBlockedTurns = regeneration.blockTurns;
+  }
+  if (final > 0 && e.hp > 0 && meleeAttacker && e.counterReady) {
+    e.counterReady = false;
+    const guard = ENEMIES[e.type].actions?.find((action) => action.kind === 'guard');
+    hitHero(
+      meleeAttacker,
+      rollAttack(e, meleeAttacker, false, { damageMult: guard?.counterDamageMult ?? 0.5 }),
+    );
+  }
+  if (final > 0 && e.hp > 0) fireMilestones(e, allEnemies);
 }
-import { loadMap, tileAt, type GameMap } from '../src/world/map';
+
+function fireMilestones(e: Enemy, all: Enemy[]) {
+  const milestones = ENEMIES[e.type].milestones;
+  if (milestones?.length) {
+    const ratio = e.hp / e.hpMax;
+    for (const m of milestones
+      .filter((row) => !e.milestonesFired.includes(row.hpRatio) && ratio <= row.hpRatio)
+      .sort((a, b) => b.hpRatio - a.hpRatio)) {
+      e.milestonesFired.push(m.hpRatio);
+      if (m.phase) {
+        e.phase += 1;
+        e.phaseTurn = 0;
+        e.defense = m.phase.defense;
+        e.resistsOverride = m.phase.resists ?? null;
+        e.damageOverride = m.phase.damage ?? null;
+        e.windup = null;
+      }
+      if (m.thirst) {
+        e.lifestealOverride = m.thirst.lifesteal;
+        e.accuracy += m.thirst.accuracyBonus ?? 0;
+      }
+      // Summons omitted in the headless sim — they mainly stretch fight length;
+      // threat from the boss body is what we calibrate here.
+    }
+  }
+  const split = ENEMIES[e.type].split;
+  if (split && !e.splitUsed && e.hp > 0 && e.hp / e.hpMax <= split.hpRatio) {
+    e.splitUsed = true;
+    const free = Math.max(0, 6 - all.filter((x) => x.hp > 0).length);
+    const n = Math.min(split.count, free);
+    for (let i = 0; i < n; i++) {
+      all.push(makeEnemy(split.offspringType, 0, 0, false));
+    }
+    if (n > 0) {
+      e.hp = Math.max(0, e.hp - split.parentHpCost * n);
+    }
+  }
+}
+
+function getPhaseConfig(e: Enemy) {
+  const fired = (ENEMIES[e.type].milestones ?? []).filter(
+    (m) => m.phase && e.milestonesFired.includes(m.hpRatio),
+  );
+  if (!fired.length) return null;
+  fired.sort((a, b) => a.hpRatio - b.hpRatio);
+  return fired[0].phase ?? null;
+}
 
 // ----------------------------------------------------------------------------
 // Config
@@ -210,6 +278,7 @@ function heroAct(
   enemies: Enemy[],
   track: { mana: number },
   mistake = 0,
+  allEnemies: Enemy[] = enemies,
 ) {
   const aliveE = enemies.filter((e) => e.hp > 0);
   if (!aliveE.length) return;
@@ -222,23 +291,24 @@ function heroAct(
     const t = aliveE[Math.floor(Math.random() * aliveE.length)];
     const o = rollAttack(hero, t, false);
     swings.heroAtk++; if (o.miss) swings.heroMiss++;
-    if (!o.miss) applyToEnemy(t, o.damage, o.dtype);
+    if (!o.miss) applyToEnemy(t, o.damage, o.dtype, hero, allEnemies);
     return;
   }
 
   // Cleric: triage-heal if an ally is hurting and we can afford it.
+  const manaTax = activeManaTax(enemies);
   const heal = knownHealSpell(hero);
   if (heal) {
     const def = SPELLS[heal];
-    if (hero.mana >= def.manaCost) {
+    if (hero.mana >= def.manaCost + manaTax) {
       const hurt = aliveHeroes(party)
         .filter((a) => hpPct(a) < 0.55)
         .sort((a, b) => hpPct(a) - hpPct(b))[0];
       if (hurt) {
         const r = rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero));
         hurt.hp = Math.min(hurt.hpMax, hurt.hp + r.amount);
-        hero.mana -= def.manaCost;
-        track.mana += def.manaCost;
+        hero.mana -= def.manaCost + manaTax;
+        track.mana += def.manaCost + manaTax;
         return;
       }
     }
@@ -248,19 +318,19 @@ function heroAct(
   const dmgSpells = knownDamageSpells(hero);
   for (const id of dmgSpells) {
     const def = SPELLS[id];
-    if (hero.mana < def.manaCost) continue;
+    if (hero.mana < def.manaCost + manaTax) continue;
     const el = def.element ?? 'dark';
     if (def.target === 'aoe-enemies') {
       if (aliveE.length < 2) continue; // save AoE for groups
-      for (const e of aliveE) applyToEnemy(e, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el);
+      for (const e of aliveE) applyToEnemy(e, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el, undefined, allEnemies);
     } else {
       // single target: focus the biggest threat (boss) with the heavier bolts
       const tgt = avgDice(def.damage ?? { n: 0, d: 0 }) >= 10 ? highestHpEnemy(enemies) : lowestHpEnemy(enemies);
       if (!tgt) continue;
-      applyToEnemy(tgt, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el);
+      applyToEnemy(tgt, rollSpellEffect(def, castStatVal(hero), spellPowerOf(hero)).amount, el, undefined, allEnemies);
     }
-    hero.mana -= def.manaCost;
-    track.mana += def.manaCost;
+    hero.mana -= def.manaCost + manaTax;
+    track.mana += def.manaCost + manaTax;
     return;
   }
 
@@ -270,45 +340,175 @@ function heroAct(
   if (!t1) return;
   const o1 = rollAttack(hero, t1, false);
   swings.heroAtk++; if (o1.miss) swings.heroMiss++;
-  if (!o1.miss) applyToEnemy(t1, o1.damage, o1.dtype);
+  if (!o1.miss) applyToEnemy(t1, o1.damage, o1.dtype, hero, allEnemies);
 
-  if (es.dualWield && es.offhandDamage) {
+  if (hero.status === 'ok' && es.dualWield && es.offhandDamage) {
     const t2 = lowestHpEnemy(enemies) ?? t1;
     const o2 = rollAttack(hero, t2, false, { damageOverride: es.offhandDamage });
     swings.heroAtk++; if (o2.miss) swings.heroMiss++;
-    if (!o2.miss) applyToEnemy(t2, o2.damage, o2.dtype);
+    if (!o2.miss) applyToEnemy(t2, o2.damage, o2.dtype, hero, allEnemies);
   }
 }
 
-function hitHero(hero: Character, o: { miss: boolean; damage: number; dtype: DamageType }) {
+function hitHero(
+  hero: Character,
+  o: { miss: boolean; damage: number; dtype: DamageType },
+  source?: Enemy,
+  actionKind?: string,
+) {
   swings.enemyAtk++;
   if (o.miss) { swings.enemyMiss++; return; }
+  const hpBefore = hero.hp;
   const final = Math.round(o.damage * resistMultiplier(getResist(hero, o.dtype)));
   hero.hp = Math.max(0, hero.hp - final);
   if (hero.hp <= 0) hero.status = 'unconscious';
+  const corr = source ? ENEMIES[source.type].corrosion : undefined;
+  if (corr && hero.status === 'ok') {
+    hero.defBuff = { amount: -corr.defensePenalty, turns: corr.turns };
+  }
+  if (source) {
+    const hpDealt = Math.max(0, hpBefore - hero.hp);
+    if (hpDealt > 0) {
+      const action = actionKind
+        ? ENEMIES[source.type].actions?.find((a) => a.kind === actionKind)
+        : undefined;
+      const ratio = action?.lifesteal
+        ?? source.lifestealOverride
+        ?? ENEMIES[source.type].lifesteal
+        ?? 0;
+      if (ratio > 0) {
+        const heal = Math.max(1, Math.floor(hpDealt * ratio));
+        source.hp = Math.min(source.hpMax, source.hp + heal);
+      }
+    }
+  }
 }
 
-function enemyAct(enemy: Enemy, party: Character[]) {
-  // Golem mirrors the live game: 25% sweep (AoE ×0.7), 25% stun blow (×1.1,
-  // 45% to stun), else a normal strike.
-  if (enemy.type === 'golem') {
-    const r = Math.random();
-    if (r < 0.35) {
-      for (const h of aliveHeroes(party)) hitHero(h, rollAttack(enemy, h, false, { damageMult: 0.5 }));
+function enemyAct(
+  enemy: Enemy,
+  party: Character[],
+  hasLoot: boolean,
+  defending: Set<string>,
+) {
+  const regeneration = ENEMIES[enemy.type].regeneration;
+  if (regeneration) {
+    if (enemy.regenBlockedTurns > 0) enemy.regenBlockedTurns -= 1;
+    else enemy.hp = Math.min(enemy.hpMax, enemy.hp + regeneration.amount);
+  }
+  // Guard / off-balance expire when their owner gets another turn.
+  enemy.guardBonus = 0;
+  enemy.counterReady = false;
+  enemy.tempDefenseMod = 0;
+  for (const kind of Object.keys(enemy.actionCooldowns) as (keyof typeof enemy.actionCooldowns)[]) {
+    enemy.actionCooldowns[kind] = Math.max(0, (enemy.actionCooldowns[kind] ?? 0) - 1);
+  }
+  if (enemy.phase > 0) enemy.phaseTurn += 1;
+  if (enemy.windup) {
+    const action = ENEMIES[enemy.type].actions?.find(
+      (candidate) => candidate.kind === enemy.windup!.action,
+    );
+    const locked = party.find(
+      (hero) => hero.id === enemy.windup!.targetId && hero.status === 'ok',
+    );
+    const target = locked ?? pickEnemyTarget(party);
+    enemy.windup = null;
+    if (target) {
+      const outcome = rollAttack(enemy, target, defending.has(target.id), {
+        damageMult: action?.damageMult ?? 1,
+        damageOverride: action?.damageOverride,
+        dtype: action?.damageType,
+        ignoreDefense: action?.ignoreDefense,
+      });
+      hitHero(target, outcome, enemy);
+      if (action?.kind === 'charge') {
+        const offBalance = outcome.miss || defending.has(target.id);
+        if (offBalance) enemy.tempDefenseMod = -(action.offBalancePenalty ?? 3);
+      }
+    }
+    return;
+  }
+  const phaseCfg = getPhaseConfig(enemy);
+  if (phaseCfg?.stormEvery && enemy.phaseTurn > 0 && enemy.phaseTurn % phaseCfg.stormEvery === 0) {
+    for (const h of aliveHeroes(party)) {
+      hitHero(h, rollAttack(enemy, h, defending.has(h.id), {
+        damageOverride: phaseCfg.stormDamage,
+        dtype: phaseCfg.stormType ?? 'dark',
+        ignoreDefense: true,
+      }), enemy);
+    }
+    return;
+  }
+  const supported = new Set(['swing', 'stun', 'steal', 'venom', 'guard', 'heavy-strike', 'charge', 'curse', 'fear', 'blood-bite']);
+  const action = (ENEMIES[enemy.type].actions ?? []).find((candidate) => {
+    if (!supported.has(candidate.kind)) return false;
+    if (candidate.requires === 'has-loot' && !hasLoot) return false;
+    if ((enemy.actionCooldowns[candidate.kind] ?? 0) > 0) return false;
+    if (candidate.maxUses != null && (enemy.actionUses[candidate.kind] ?? 0) >= candidate.maxUses) return false;
+    return Math.random() < candidate.chance;
+  });
+  if (action) {
+    enemy.actionCooldowns[action.kind] = action.cooldown ?? 0;
+    enemy.actionUses[action.kind] = (enemy.actionUses[action.kind] ?? 0) + 1;
+    if (action.kind === 'steal') return; // utility turn; inventory loss is outside combat threat
+    if (action.kind === 'guard') {
+      enemy.guardBonus = action.defenseBonus ?? 4;
+      enemy.counterReady = true;
       return;
     }
-    if (r < 0.5) {
-      const t = pickEnemyTarget(party);
-      if (!t) return;
-      const o = rollAttack(enemy, t, false, { damageMult: 1.0 });
-      hitHero(t, o);
-      if (!o.miss && t.status === 'ok' && Math.random() < 0.3) t.stunned = 1;
+    if (action.kind === 'curse') {
+      const target = pickEnemyTarget(party);
+      if (target) {
+        target.atkBuff = {
+          amount: -(action.atkDebuff ?? 3),
+          turns: action.statusTurns ?? 2,
+        };
+      }
       return;
     }
+    if (action.kind === 'fear') {
+      const target = pickEnemyTarget(party);
+      if (target && statusResistTurns(target) <= 0) {
+        target.forcedDefend = true;
+      }
+      return;
+    }
+    if (action.heavy) {
+      const target = pickEnemyTarget(party);
+      if (target) enemy.windup = { action: action.kind, targetId: target.id };
+      return;
+    }
+    if (action.kind === 'swing') {
+      for (const h of aliveHeroes(party)) {
+        hitHero(h, rollAttack(enemy, h, defending.has(h.id), {
+          damageMult: action.damageMult ?? 0.5,
+        }), enemy);
+      }
+      return;
+    }
+    const target = pickEnemyTarget(party);
+    if (!target) return;
+    const outcome = rollAttack(enemy, target, defending.has(target.id), {
+      damageMult: action.damageMult ?? 1,
+      damageOverride: action.damageOverride,
+      dtype: action.damageType,
+      ignoreDefense: action.ignoreDefense,
+    });
+    hitHero(target, outcome, enemy, action.kind);
+    if (!outcome.miss && target.status === 'ok' && Math.random() < (action.statusChance ?? 0)) {
+      if (action.kind === 'stun' && statusResistTurns(target) < (action.statusTurns ?? 1)) {
+        target.stunned = action.statusTurns ?? 1;
+      } else if (action.kind === 'venom') {
+        target.poison = {
+          turns: Math.max(1, (action.statusTurns ?? 2) - statusResistTurns(target)),
+          power: action.statusPower ?? 2,
+        };
+      }
+    }
+    return;
   }
   const target = pickEnemyTarget(party);
   if (!target) return;
-  hitHero(target, rollAttack(enemy, target, false));
+  hitHero(target, rollAttack(enemy, target, defending.has(target.id)), enemy);
 }
 
 /** Max enemies the party can SEE/TARGET at once (V-formation front slots). */
@@ -317,23 +517,23 @@ const FRONT_SLOTS = 3;
 function simulateFight(
   party: Character[],
   enemyTypes: EnemyType[],
-  opts: { waitingAttack: boolean; mistake: number },
+  opts: { waitingAttack: boolean; mistake: number; hasLoot?: boolean },
 ): FightResult {
   const all: Enemy[] = enemyTypes.map((t) => makeEnemy(t, 0, 0));
   // Active = the ≤3 enemies in the front slots (the only ones heroes may
   // target / AoE). The rest queue behind and rotate in as front ones die.
   let active = all.slice(0, FRONT_SLOTS);
-  let queue = all.slice(FRONT_SLOTS);
   const refill = () => {
     active = active.filter((e) => e.hp > 0);
-    while (active.length < FRONT_SLOTS && queue.length) {
-      const e = queue.shift()!;
-      if (e.hp > 0) active.push(e);
+    for (const e of all) {
+      if (active.length >= FRONT_SLOTS) break;
+      if (e.hp > 0 && !active.includes(e)) active.push(e);
     }
   };
 
   const order = buildTurnOrder(party, all);
   const track = { mana: 0 };
+  const defending = new Set<string>();
   const hpBefore = new Map(party.map((c) => [c.id, c.hp]));
   const koBefore = party.filter((c) => c.status !== 'ok').length;
   const allDead = () => all.every((e) => e.hp <= 0);
@@ -347,13 +547,45 @@ function simulateFight(
       if (ref.kind === 'hero') {
         const h = party.find((c) => c.id === ref.id);
         if (h && h.status === 'ok') {
-          if (h.stunned > 0) h.stunned -= 1; // stunned → skip this turn
-          else { heroAct(h, party, active, track, opts.mistake); heroActs++; }
+          defending.delete(h.id);
+          if (h.poison && h.poison.turns > 0) {
+            const final = Math.round(h.poison.power * resistMultiplier(getResist(h, 'poison')));
+            h.hp = Math.max(0, h.hp - final);
+            h.poison.turns -= 1;
+            if (h.poison.turns <= 0) h.poison = null;
+            if (h.hp <= 0) h.status = 'unconscious';
+          }
+          if (h.status === 'ok') {
+            if (h.atkBuff && h.atkBuff.turns > 0) {
+              h.atkBuff.turns -= 1;
+              if (h.atkBuff.turns <= 0) h.atkBuff = null;
+            }
+            if (h.defBuff && h.defBuff.turns > 0) {
+              h.defBuff.turns -= 1;
+              if (h.defBuff.turns <= 0) h.defBuff = null;
+            }
+            if (h.stunned > 0) h.stunned -= 1; // stunned → skip this turn
+            else if (h.forcedDefend) {
+              h.forcedDefend = false;
+              defending.add(h.id);
+              heroActs++;
+            } else {
+              const threatened = all.some(
+                (enemy) => enemy.hp > 0 && enemy.windup?.targetId === h.id,
+              );
+              if (threatened && Math.random() >= opts.mistake) defending.add(h.id);
+              else heroAct(h, party, active, track, opts.mistake, all);
+              heroActs++;
+            }
+          }
         }
       } else {
         const e = all.find((x) => x.id === ref.id);
         const mayAct = e && e.hp > 0 && (opts.waitingAttack || isActive(e.id));
-        if (mayAct) { enemyAct(e!, party); enemyActs++; }
+        if (mayAct) {
+          enemyAct(e!, party, opts.hasLoot ?? true, defending);
+          enemyActs++;
+        }
       }
       refill();
       if (allDead() || aliveHeroes(party).length === 0) break;
@@ -681,6 +913,51 @@ function report(encounters: Encounter[], agg: RunAgg, title: string) {
   console.log('');
 }
 
+/** Isolated L1 checks for the first new-enemy slice. These are not a campaign
+ * verdict yet; they catch obviously free/lethal stat blocks before map tuning. */
+function reportFirstSlice() {
+  const scenarios: { label: string; enemies: EnemyType[] }[] = [
+    { label: '3× Кобольд', enemies: ['kobold-scavenger', 'kobold-scavenger', 'kobold-scavenger'] },
+    { label: '3× Змеелюд', enemies: ['snake-man', 'snake-man', 'snake-man'] },
+    { label: 'Гаргулья', enemies: ['gargoyle'] },
+    { label: 'Смешанная', enemies: ['kobold-scavenger', 'snake-man', 'gargoyle'] },
+    { label: 'Пещерный тролль', enemies: ['cave-troll'] },
+    { label: 'Чёрный рыцарь', enemies: ['black-knight'] },
+    { label: 'Тролль + рыцарь', enemies: ['cave-troll', 'black-knight'] },
+    { label: 'Чёрная слизь', enemies: ['black-slime'] },
+    { label: '2 коб + слизь', enemies: ['kobold-scavenger', 'kobold-scavenger', 'black-slime'] },
+    { label: 'Летающее око', enemies: ['flying-eye'] },
+    { label: 'Око + 2 змея', enemies: ['flying-eye', 'snake-man', 'snake-man'] },
+    { label: 'Ночная леди', enemies: ['night-lady'] },
+    { label: 'Минотавр', enemies: ['labyrinth-minotaur'] },
+    { label: 'Багровый колдун', enemies: ['crimson-sorcerer'] },
+  ];
+  console.log(`\n=== НОВЫЙ РОСТЕР · L1 · ${RUNS} прогонов · ОБЫЧНЫЙ игрок ===\n`);
+  console.log(['Энкаунтер'.padEnd(18), 'WinRate', 'Раунды', 'Урон', 'KO/бой', 'Угроза'].join('  '));
+  console.log('-'.repeat(68));
+  for (const scenario of scenarios) {
+    let wins = 0, rounds = 0, damage = 0, kos = 0, threat = 0;
+    for (let i = 0; i < RUNS; i++) {
+      const party = buildReferenceParty();
+      const hpMax = party.reduce((sum, hero) => sum + hero.hpMax, 0);
+      const result = simulateFight(party, scenario.enemies, { waitingAttack: false, mistake: 0.25 });
+      if (result.win) wins++;
+      rounds += result.rounds;
+      damage += result.dmgToParty;
+      kos += result.kos;
+      threat += result.dmgToParty / hpMax;
+    }
+    console.log([
+      scenario.label.padEnd(18),
+      pct(wins / RUNS).padStart(7),
+      (rounds / RUNS).toFixed(1).padStart(6),
+      (damage / RUNS).toFixed(1).padStart(5),
+      (kos / RUNS).toFixed(2).padStart(6),
+      pct(threat / RUNS).padStart(7),
+    ].join('  '));
+  }
+}
+
 // ----------------------------------------------------------------------------
 // Main
 // ----------------------------------------------------------------------------
@@ -734,3 +1011,5 @@ for (const sk of SKILLS) {
   report(encounters, run(encounters, chestSites, { waitingAttack: false, mistake: sk.mistake }),
     `${sk.label} · Модель B · лут ВКЛ`);
 }
+
+reportFirstSlice();

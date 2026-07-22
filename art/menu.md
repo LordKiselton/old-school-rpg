@@ -4,25 +4,49 @@
 downscale nearest-neighbor + квантизация палитры).
 
 ## Куда класть key-art
-- **Файл:** `public/ui/menu-bg.png`
+- **База:** `public/ui/menu-bg.png` — сцена без молний.
+- **Вспышка:** `public/ui/menu-bg-lightning.png` — тот же кадр с болтами и холодными отблесками.
 - Соотношение **16:9**, сцена БЕЗ текста/лого (лого и меню — поверх в UI).
-- Движок рисует его на весь экран с `image-rendering: pixelated` + лёгкий Ken-Burns и
-  параллакс. Если файла нет — меню падает на тёмный градиент (всё работает).
+- Движок рисует фон через `MenuKeyArt` (full-bleed `object-fit: cover`, без параллакса;
+  редкий double-strike flash ~каждые 7–18 с, первая вспышка ~3 с). Если базы нет —
+  тёмный градиент. Loading → меню: crossfade хрома на общем фоне. Меню → игра:
+  шторка через чёрный (`menu-flow` / `scene-curtain`).
 
-## Промпт key-art (пиксель, без кота)
+## Канон композиции (текущий)
+- **Слева крупно:** Кот Баюн сидит на камне с лютней (референс личности —
+  `public/sprites/npcs/bayun-idle.png` + `bayun=cat=npc.png`).
+- **Справа:** эпическая тёмная башня под тяжёлыми тучами; одно тёплое окно.
+- **Центр:** спокойнее / темнее — под вертикальный список меню.
+- **Акценты тепла:** только фонарь Баюна + окно башни + янтарные глаза.
+- **Гроза:** базовый кадр без молний (`menu-bg.png`); вспышка —
+  `menu-bg-lightning.png` (болты + холодные отблески). `MenuKeyArt` иногда
+  проигрывает двойной strike (~7–18 с).
+- **Палитра:** сильная — насыщенные indigo/violet/charcoal + янтарь.
+- **Текущий установленный:** `menu-bayun-tower-v2-hires` (16:9 → `menu-bg.png`).
+- Кандидаты / бэкап: `public/ui/_candidates/` (`menu-bayun-tower-v*`, `menu-bg-prev.png`).
+
+## Промпт key-art (Баюн + башня)
 ```
-Pixel-art title-screen key art for a retro fantasy RPG, in the style of early-1990s DOS
-CRPG title screens — Heroes of Might & Magic II, Might & Magic / World of Xeen, Lands of
-Lore. TRUE pixel art: limited VGA-style 256-color palette, visible chunky pixels,
-hand-dithered gradients (especially the sky), hard edges, NO anti-aliasing, NO smooth
-gradients, NO blur, low-resolution feel (~320x200), 16:9.
-SUBJECT: a colossal crooked wizard's tower looming at dusk over a desolate land; a single
-high window glows warm like a watching eye — the one warm accent in a cold, dithered
-blue-grey, ominous palette. Detailed pixel rendering of stone, dithered clouds, foreground
-ruins/rocks. Rich like a 90s box-cover rendered in pixels. Leave the upper area / one side
-calmer and open for a logo and a menu list. No cat, no characters, no text, no logo.
+TRUE pixel art title-screen key art, early-1990s DOS CRPG (HoMM2 / Might & Magic /
+Lands of Lore). 16:9. Limited rich VGA palette, visible chunky pixels, hand-dithered
+sky, hard edges, NO anti-aliasing, NO blur, NO text, NO logo.
+
+LEFT foreground: LARGE Cat Bayun — anthropomorphic upright black cat bard sitting on
+a stone boulder (~40-50% of frame height). Hooded tattered cloak, fur mantle, ears
+through hood, pale ash-gray muzzle/chin, solid amber-orange eyes (no soft bloom),
+thick bushy tail, round dark-wood lute on his lap, belt lantern with warm amber core,
+small skull amulet. Serious Slavic myth bard — not cute, not chibi. Match attached
+Bayun reference identity.
+
+RIGHT background: colossal crooked dark gothic wizard tower on a rocky hill under
+HEAVY storm clouds (indigo/charcoal/deep violet dither). NO lightning. One high window
+glows warm amber. Winding path up the slope. Center of frame darker/calmer for UI.
+
+Dual warm accents only: lantern + tower window (+ amber eyes). Rich saturated storm
+palette. Box-cover epic mood as authentic 90s pixel art.
 ```
-Затем downscale до ~384px ширины nearest-neighbor + индексация палитры (см. STYLE.md).
+Референсы при генерации: `bayun-idle.png`, опц. `bayun=cat=npc.png`.
+Затем подгон под 16:9 и лёгкая индексация палитры (см. STYLE.md).
 
 ## Заметки по UI меню (готово в коде)
 - Каменная панель меню + курсор-наводка ►, пиксель-рамка по краю, версия в углу.

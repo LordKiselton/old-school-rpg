@@ -1,5 +1,14 @@
 /** Game-wide constants. */
+import type { Lang } from './i18n';
 
-/** Title shown on the loading screen and main menu (text fallback until the
- *  logo image at /ui/logo.png is dropped in). EN: "Someone Has To". */
-export const GAME_TITLE = 'Кто-то должен';
+/** Display titles. Shown on the loading screen and main menu (text fallback
+ *  until /ui/logo-ru.png or /ui/logo-en.png loads). */
+export const GAME_TITLE_RU = 'Багровая Башня';
+export const GAME_TITLE_EN = 'The Crimson Tower';
+
+/** Default / RU title — most call sites; language-aware UI uses `gameTitle()`. */
+export const GAME_TITLE = GAME_TITLE_RU;
+
+export function gameTitle(lang: Lang = 'ru'): string {
+  return lang === 'en' ? GAME_TITLE_EN : GAME_TITLE_RU;
+}

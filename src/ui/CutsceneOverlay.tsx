@@ -1,31 +1,39 @@
 /**
- * Cutscene player — fullscreen "comic panels" (image + typed caption) driven by
- * state.pendingCutscene. Ken Burns slow-zoom on each still, typewriter caption
- * (click completes, click again advances), Skip button + Esc to bail. On finish
- * or skip → dismissCutscene() reveals whatever scene is underneath (e.g. the
- * dungeon the intro dropped the party into).
+ * Cutscene player — fullscreen cinematic panels with short fades between shots.
+ * Caption sits on a bottom plate over the art; skip / counter match menu chrome.
+ * On finish/skip: hold black, dismiss, then fade from darkness into the game.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
 import { CUTSCENES } from '../data/cutscenes';
+import { useMenuFlow } from './menu-flow';
 
-const TYPE_MS = 22; // per-character typing cadence
+/** Slightly slower than before — long narrator lines need room to breathe. */
+const TYPE_MS = 28;
+const SHOT_FADE_MS = 260;
+const CLOSE_FADE_MS = 380;
+
+type Phase = 'idle' | 'shot-out' | 'shot-in' | 'closing';
 
 export function CutsceneOverlay() {
   const id = useGame((s) => s.pendingCutscene);
   const dismiss = useGame((s) => s.dismissCutscene);
+  const { holdBlack, fadeFromBlack } = useMenuFlow();
   const cutscene = id ? CUTSCENES[id] : null;
 
   const [shotIdx, setShotIdx] = useState(0);
-  const [typed, setTyped] = useState(0); // chars revealed
+  const [typed, setTyped] = useState(0);
   const [imgFailed, setImgFailed] = useState(false);
+  const [phase, setPhase] = useState<Phase>('idle');
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fadeTimer = useRef(0);
+  const busy = useRef(false);
 
   const shot = cutscene?.shots[shotIdx] ?? null;
   const full = shot?.caption ?? '';
   const done = typed >= full.length;
+  const total = cutscene?.shots.length ?? 0;
 
-  // Reset typewriter whenever the shot changes.
   useEffect(() => {
     setTyped(0);
     setImgFailed(false);
@@ -42,48 +50,105 @@ export function CutsceneOverlay() {
     return () => { if (timer.current) clearInterval(timer.current); };
   }, [shotIdx, full, shot]);
 
-  // Reset to the first shot each time a new cutscene starts.
-  useEffect(() => { setShotIdx(0); }, [id]);
+  useEffect(() => {
+    setShotIdx(0);
+    setPhase('shot-in');
+    busy.current = false;
+    const t = window.setTimeout(() => setPhase('idle'), SHOT_FADE_MS);
+    return () => window.clearTimeout(t);
+  }, [id]);
+
+  useEffect(() => () => window.clearTimeout(fadeTimer.current), []);
 
   if (!cutscene || !shot) return null;
 
-  const advance = () => {
-    if (!done) { setTyped(full.length); return; }      // 1st click: finish text
-    if (shotIdx < cutscene.shots.length - 1) setShotIdx((i) => i + 1); // 2nd: next shot
-    else dismiss();                                     // last shot → end
+  const closeToGame = () => {
+    if (busy.current) return;
+    busy.current = true;
+    setPhase('closing');
+    fadeTimer.current = window.setTimeout(() => {
+      holdBlack();
+      fadeTimer.current = window.setTimeout(() => {
+        dismiss();
+        window.requestAnimationFrame(() => fadeFromBlack());
+      }, 32);
+    }, CLOSE_FADE_MS);
   };
-  const skip = () => dismiss();
+
+  const advance = () => {
+    if (busy.current || phase === 'closing' || phase === 'shot-out') return;
+    if (!done) { setTyped(full.length); return; }
+    if (shotIdx >= cutscene.shots.length - 1) {
+      closeToGame();
+      return;
+    }
+    busy.current = true;
+    setPhase('shot-out');
+    fadeTimer.current = window.setTimeout(() => {
+      setShotIdx((i) => i + 1);
+      setPhase('shot-in');
+      fadeTimer.current = window.setTimeout(() => {
+        setPhase('idle');
+        busy.current = false;
+      }, SHOT_FADE_MS);
+    }, SHOT_FADE_MS);
+  };
+
+  const skip = () => closeToGame();
+
+  const stageClass =
+    phase === 'shot-out' ? ' is-shot-out'
+      : phase === 'shot-in' ? ' is-shot-in'
+        : phase === 'closing' ? ' is-closing'
+          : '';
 
   return (
-    <div className="cutscene-root" onClick={advance}>
-      <div className="cutscene-frame">
-        {!imgFailed ? (
-          <img
-            key={shotIdx}
-            className="cutscene-img"
-            src={shot.image}
-            alt=""
-            onError={() => setImgFailed(true)}
-          />
-        ) : (
-          <div key={shotIdx} className="cutscene-img cutscene-img-missing" />
-        )}
-      </div>
+    <div
+      className={`cutscene-root${stageClass}${done ? ' is-ready' : ''}`}
+      onClick={advance}
+      role="presentation"
+    >
+      <div className="cutscene-letterbox cutscene-letterbox--top" aria-hidden />
+      <div className="cutscene-letterbox cutscene-letterbox--bot" aria-hidden />
 
-      <div className="cutscene-caption">
-        <p>{full.slice(0, typed)}<span className={done ? 'cs-caret done' : 'cs-caret'}>▌</span></p>
-        <div className="cutscene-hint">
-          {done
-            ? (shotIdx < cutscene.shots.length - 1 ? 'клик — далее' : 'клик — начать')
-            : 'клик — пропустить текст'}
+      <div className="cutscene-stage">
+        <div className="cutscene-frame">
+          {!imgFailed ? (
+            <img
+              key={shotIdx}
+              className="cutscene-img"
+              src={shot.image}
+              alt=""
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            <div key={shotIdx} className="cutscene-img cutscene-img-missing" />
+          )}
+          <div className="cutscene-vignette" aria-hidden />
+        </div>
+
+        <div className="cutscene-caption">
+          <div className="cutscene-caption-inner">
+            <p className="cutscene-text">
+              {full.slice(0, typed)}
+              <span className={done ? 'cs-caret done' : 'cs-caret'}>▌</span>
+            </p>
+            <div className="cutscene-caption-foot">
+              <span className="cutscene-counter">{shotIdx + 1} / {total}</span>
+              <span className={`cutscene-advance${done ? ' is-on' : ''}`} aria-hidden>
+                ▼
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
       <button
+        type="button"
         className="cutscene-skip"
         onClick={(e) => { e.stopPropagation(); skip(); }}
       >
-        Пропустить ⏭
+        Пропустить
       </button>
 
       <CutsceneEsc onEsc={skip} />
@@ -91,7 +156,6 @@ export function CutsceneOverlay() {
   );
 }
 
-/** Esc-to-skip, isolated so it doesn't re-bind on every typewriter tick. */
 function CutsceneEsc({ onEsc }: { onEsc: () => void }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onEsc(); };

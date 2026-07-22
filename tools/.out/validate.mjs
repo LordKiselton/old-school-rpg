@@ -688,6 +688,465 @@ var WEAK = -50;
 
 // src/data/enemies.ts
 var ENEMIES = {
+  "kobold-scavenger": {
+    type: "kobold-scavenger",
+    name: "\u041A\u043E\u0431\u043E\u043B\u044C\u0434-\u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A",
+    hpMax: 18,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 1,
+    dex: 14,
+    accuracy: 2,
+    vision: 8,
+    moveEvery: 1,
+    goldDrop: [3, 8],
+    xpReward: 14,
+    lootTable: [
+      { itemId: "rations", count: 1, chance: 0.25 },
+      { itemId: "potion-health", count: 1, chance: 0.12 },
+      { itemId: "silver-key", count: 1, chance: 0.04 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/kobold-scavenger-idle.png",
+      hit: "/sprites/monsters/kobold-scavenger-hit.png",
+      attack: "/sprites/monsters/kobold-scavenger-attack.png"
+    },
+    idle2: "/sprites/monsters/kobold-scavenger-idle2.png",
+    spriteScale: 1.3,
+    meleeType: "piercing",
+    actions: [
+      {
+        kind: "steal",
+        chance: 0.35,
+        maxUses: 1,
+        requires: "has-loot",
+        telegraph: "\u041A\u0420\u0410\u0416\u0410"
+      }
+    ]
+  },
+  "snake-man": {
+    type: "snake-man",
+    name: "\u0417\u043C\u0435\u0435\u043B\u044E\u0434",
+    hpMax: 32,
+    damage: { n: 2, d: 4, bonus: 2 },
+    defense: 3,
+    dex: 13,
+    accuracy: 3,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [5, 12],
+    xpReward: 26,
+    lootTable: [
+      { itemId: "potion-health", count: 1, chance: 0.18 },
+      { itemId: "scroll-venom-bolt", count: 1, chance: 0.08 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/snake-man-idle.png",
+      hit: "/sprites/monsters/snake-man-hit.png",
+      attack: "/sprites/monsters/snake-man-attack.png"
+    },
+    idle2: "/sprites/monsters/snake-man-idle2.png",
+    spriteScale: 1.08,
+    meleeType: "slashing",
+    resists: { poison: STRONG_RESIST, ice: WEAK },
+    actions: [
+      {
+        kind: "venom",
+        chance: 0.3,
+        cooldown: 2,
+        damageMult: 0.75,
+        statusChance: 1,
+        statusTurns: 2,
+        statusPower: 2,
+        telegraph: "\u042F\u0414\u041E\u0412\u0418\u0422\u042B\u0419 \u0423\u041A\u0423\u0421"
+      }
+    ]
+  },
+  gargoyle: {
+    type: "gargoyle",
+    name: "\u0413\u0430\u0440\u0433\u0443\u043B\u044C\u044F",
+    hpMax: 52,
+    damage: { n: 2, d: 6, bonus: 3 },
+    defense: 6,
+    dex: 10,
+    accuracy: 4,
+    vision: 7,
+    moveEvery: 1,
+    goldDrop: [0, 4],
+    xpReward: 44,
+    lootTable: [
+      { itemId: "potion-mana", count: 1, chance: 0.15 },
+      { itemId: "amulet-of-vigor", count: 1, chance: 0.04 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/gargoyle-idle.png",
+      hit: "/sprites/monsters/gargoyle-hit.png",
+      attack: "/sprites/monsters/gargoyle-attack.png"
+    },
+    idle2: "/sprites/monsters/gargoyle-idle2.png",
+    spriteScale: 1.18,
+    meleeType: "slashing",
+    resists: { poison: IMMUNE },
+    shell: {
+      breakType: "bludgeoning",
+      defenseAfterBreak: 3,
+      resistsWhileIntact: { slashing: RESIST, piercing: RESIST },
+      breakText: "\u041A\u0410\u041C\u0415\u041D\u042C \u0420\u0410\u0421\u041A\u041E\u041B\u041E\u0422"
+    },
+    actions: [
+      {
+        kind: "stun",
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 1,
+        statusChance: 0.3,
+        statusTurns: 1,
+        telegraph: "\u041A\u0410\u041C\u0415\u041D\u041D\u042B\u0419 \u0417\u0410\u0425\u0412\u0410\u0422"
+      }
+    ]
+  },
+  "black-slime": {
+    type: "black-slime",
+    name: "\u0427\u0451\u0440\u043D\u0430\u044F \u0441\u043B\u0438\u0437\u044C",
+    hpMax: 40,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 2,
+    dex: 8,
+    accuracy: 4,
+    vision: 6,
+    moveEvery: 1,
+    goldDrop: [2, 10],
+    xpReward: 28,
+    lootTable: [
+      { itemId: "potion-health", count: 1, chance: 0.2 },
+      { itemId: "scroll-venom-bolt", count: 1, chance: 0.06 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/black-slime-idle.png",
+      hit: "/sprites/monsters/black-slime-idle.png",
+      attack: "/sprites/monsters/black-slime-idle.png"
+    },
+    spriteScale: 0.95,
+    meleeType: "poison",
+    ignoreDefense: true,
+    resists: {
+      slashing: RESIST,
+      piercing: STRONG_RESIST,
+      poison: IMMUNE,
+      fire: WEAK
+    },
+    corrosion: { defensePenalty: 2, turns: 2 },
+    split: {
+      hpRatio: 0.5,
+      offspringType: "black-slime-small",
+      count: 2,
+      parentHpCost: 12,
+      banner: "\u0414\u0415\u041B\u0415\u041D\u0418\u0415",
+      log: "\u0427\u0451\u0440\u043D\u0430\u044F \u0441\u043B\u0438\u0437\u044C \u0434\u0435\u043B\u0438\u0442\u0441\u044F!"
+    }
+  },
+  "black-slime-small": {
+    type: "black-slime-small",
+    name: "\u041C\u0430\u043B\u0430\u044F \u0441\u043B\u0438\u0437\u044C",
+    hpMax: 12,
+    damage: { n: 1, d: 4, bonus: 1 },
+    defense: 1,
+    dex: 9,
+    accuracy: 3,
+    vision: 5,
+    moveEvery: 1,
+    goldDrop: [0, 2],
+    xpReward: 8,
+    spritePaths: {
+      idle: "/sprites/monsters/black-slime-idle.png",
+      hit: "/sprites/monsters/black-slime-idle.png",
+      attack: "/sprites/monsters/black-slime-idle.png"
+    },
+    spriteScale: 0.65,
+    meleeType: "poison",
+    ignoreDefense: true,
+    resists: {
+      slashing: RESIST,
+      piercing: STRONG_RESIST,
+      poison: IMMUNE,
+      fire: WEAK
+    },
+    corrosion: { defensePenalty: 2, turns: 2 }
+  },
+  "flying-eye": {
+    type: "flying-eye",
+    name: "\u041B\u0435\u0442\u0430\u044E\u0449\u0435\u0435 \u043E\u043A\u043E",
+    hpMax: 24,
+    damage: { n: 1, d: 6, bonus: 2 },
+    defense: 0,
+    dex: 15,
+    accuracy: 4,
+    vision: 10,
+    moveEvery: 1,
+    goldDrop: [6, 14],
+    xpReward: 30,
+    backRank: true,
+    manaTax: 2,
+    ignoreDefense: true,
+    lootTable: [
+      { itemId: "potion-mana", count: 1, chance: 0.28 },
+      { itemId: "scroll-magic-arrow", count: 1, chance: 0.1 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/flying-eye-idle.png",
+      hit: "/sprites/monsters/flying-eye-idle.png",
+      attack: "/sprites/monsters/flying-eye-idle.png"
+    },
+    spriteScale: 0.9,
+    meleeType: "dark",
+    resists: { dark: RESIST, light: WEAK },
+    actions: [
+      {
+        kind: "fear",
+        chance: 0.2,
+        maxUses: 1,
+        telegraph: "\u0423\u0416\u0410\u0421"
+      }
+    ]
+  },
+  "cave-troll": {
+    type: "cave-troll",
+    name: "\u041F\u0435\u0449\u0435\u0440\u043D\u044B\u0439 \u0442\u0440\u043E\u043B\u043B\u044C",
+    hpMax: 88,
+    damage: { n: 2, d: 8, bonus: 3 },
+    defense: 4,
+    dex: 8,
+    accuracy: 5,
+    vision: 8,
+    moveEvery: 1,
+    goldDrop: [8, 18],
+    xpReward: 68,
+    lootTable: [
+      { itemId: "potion-health", count: 1, chance: 0.35 },
+      { itemId: "warhammer", count: 1, chance: 0.08 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/cave-troll-idle.png",
+      hit: "/sprites/monsters/cave-troll-hit.png",
+      attack: "/sprites/monsters/cave-troll-attack.png"
+    },
+    idle2: "/sprites/monsters/cave-troll-idle2.png",
+    spriteScale: 1.18,
+    meleeType: "bludgeoning",
+    resists: { poison: RESIST, fire: WEAK },
+    regeneration: {
+      amount: 6,
+      blockedBy: ["fire"],
+      blockTurns: 2
+    },
+    actions: [
+      {
+        kind: "swing",
+        chance: 0.25,
+        cooldown: 2,
+        damageMult: 0.5,
+        telegraph: "\u0420\u0410\u0417\u041C\u0410\u0428\u0418\u0421\u0422\u042B\u0419 \u0423\u0414\u0410\u0420"
+      }
+    ]
+  },
+  "black-knight": {
+    type: "black-knight",
+    name: "\u0427\u0451\u0440\u043D\u044B\u0439 \u0440\u044B\u0446\u0430\u0440\u044C",
+    hpMax: 72,
+    damage: { n: 2, d: 8, bonus: 4 },
+    defense: 7,
+    dex: 11,
+    accuracy: 5,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [20, 35],
+    xpReward: 64,
+    lootTable: [
+      { itemId: "chainmail", count: 1, chance: 0.12 },
+      { itemId: "potion-health", count: 1, chance: 0.25 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/black-knight-idle.png",
+      hit: "/sprites/monsters/black-knight-hit.png",
+      attack: "/sprites/monsters/black-knight-attack.png"
+    },
+    idle2: "/sprites/monsters/black-knight-idle2.png",
+    spriteScale: 1.1,
+    meleeType: "slashing",
+    resists: { dark: RESIST, slashing: 25, lightning: WEAK },
+    actions: [
+      {
+        kind: "guard",
+        chance: 0.25,
+        cooldown: 2,
+        defenseBonus: 4,
+        counterDamageMult: 0.5,
+        telegraph: "\u0427\u0401\u0420\u041D\u0410\u042F \u0421\u0422\u041E\u0419\u041A\u0410"
+      },
+      {
+        kind: "heavy-strike",
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 1.5,
+        heavy: true,
+        telegraph: "\u041A\u0410\u0417\u041D\u042F\u0429\u0418\u0419 \u0423\u0414\u0410\u0420"
+      }
+    ]
+  },
+  "night-lady": {
+    type: "night-lady",
+    name: "\u041D\u043E\u0447\u043D\u0430\u044F \u043B\u0435\u0434\u0438",
+    hpMax: 64,
+    damage: { n: 2, d: 6, bonus: 3 },
+    defense: 4,
+    dex: 14,
+    accuracy: 5,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [18, 32],
+    xpReward: 58,
+    lifesteal: 0.5,
+    lootTable: [
+      { itemId: "potion-health", count: 1, chance: 0.35 },
+      { itemId: "potion-mana", count: 1, chance: 0.2 },
+      { itemId: "scroll-holy-bolt", count: 1, chance: 0.08 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/night-lady-idle.png",
+      hit: "/sprites/monsters/night-lady-hit.png",
+      attack: "/sprites/monsters/night-lady-attack.png"
+    },
+    idle2: "/sprites/monsters/night-lady-idle2.png",
+    spriteScale: 1.05,
+    meleeType: "piercing",
+    resists: { dark: RESIST, poison: RESIST, light: WEAK },
+    actions: [
+      {
+        kind: "blood-bite",
+        chance: 0.25,
+        cooldown: 2,
+        damageOverride: { n: 2, d: 6, bonus: 4 },
+        damageType: "piercing",
+        lifesteal: 1,
+        telegraph: "\u041A\u0420\u041E\u0412\u0410\u0412\u042B\u0419 \u0423\u041A\u0423\u0421"
+      }
+    ],
+    milestones: [
+      {
+        hpRatio: 0.5,
+        banner: "\u0416\u0410\u0416\u0414\u0410",
+        log: "\u041D\u043E\u0447\u043D\u0430\u044F \u043B\u0435\u0434\u0438 \u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0432 \u0436\u0430\u0436\u0434\u0443 \u2014 \u0432\u0430\u043C\u043F\u0438\u0440\u0438\u0437\u043C \u0443\u0441\u0438\u043B\u0438\u0432\u0430\u0435\u0442\u0441\u044F!",
+        thirst: { lifesteal: 0.75, accuracyBonus: 1 }
+      }
+    ]
+  },
+  "labyrinth-minotaur": {
+    type: "labyrinth-minotaur",
+    name: "\u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440 \u041B\u0430\u0431\u0438\u0440\u0438\u043D\u0442\u0430",
+    hpMax: 105,
+    damage: { n: 3, d: 6, bonus: 3 },
+    defense: 6,
+    dex: 10,
+    accuracy: 4,
+    vision: 9,
+    moveEvery: 1,
+    goldDrop: [40, 70],
+    xpReward: 100,
+    maxStunTurns: 1,
+    lootTable: [
+      { itemId: "potion-health", count: 2, chance: 0.55 },
+      { itemId: "warhammer", count: 1, chance: 0.12 },
+      { itemId: "monster-door-key", count: 1, chance: 1 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/labyrinth-minotaur-idle.png",
+      hit: "/sprites/monsters/labyrinth-minotaur-hit.png",
+      attack: "/sprites/monsters/labyrinth-minotaur-attack.png"
+    },
+    idle2: "/sprites/monsters/labyrinth-minotaur-idle2.png",
+    spriteScale: 1.1,
+    meleeType: "slashing",
+    actions: [
+      {
+        kind: "swing",
+        chance: 0.2,
+        cooldown: 2,
+        damageMult: 0.45,
+        telegraph: "\u041A\u0420\u0423\u0413\u041E\u0412\u041E\u0419 \u0423\u0414\u0410\u0420"
+      },
+      {
+        kind: "charge",
+        chance: 0.22,
+        cooldown: 2,
+        heavy: true,
+        damageOverride: { n: 3, d: 6, bonus: 4 },
+        damageType: "bludgeoning",
+        ignoreDefense: false,
+        offBalancePenalty: 3,
+        telegraph: "\u0420\u0410\u0417\u0411\u0415\u0413"
+      }
+    ]
+  },
+  "crimson-sorcerer": {
+    type: "crimson-sorcerer",
+    name: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D",
+    hpMax: 108,
+    damage: { n: 1, d: 8, bonus: 2 },
+    defense: 5,
+    dex: 12,
+    accuracy: 5,
+    vision: 10,
+    moveEvery: 1,
+    goldDrop: [60, 100],
+    xpReward: 125,
+    backRank: true,
+    ignoreDefense: true,
+    lootTable: [
+      { itemId: "potion-mana", count: 2, chance: 0.55 },
+      { itemId: "archmage-staff", count: 1, chance: 0.1 },
+      { itemId: "scroll-disintegrate", count: 1, chance: 0.12 }
+    ],
+    spritePaths: {
+      idle: "/sprites/monsters/crimson-sorcerer-idle.png",
+      hit: "/sprites/monsters/crimson-sorcerer-hit.png",
+      attack: "/sprites/monsters/crimson-sorcerer-attack.png"
+    },
+    idle2: "/sprites/monsters/crimson-sorcerer-idle2.png",
+    spriteScale: 1.05,
+    meleeType: "lightning",
+    resists: { dark: RESIST, poison: STRONG_RESIST },
+    actions: [
+      {
+        kind: "curse",
+        chance: 0.22,
+        cooldown: 3,
+        atkDebuff: 3,
+        statusTurns: 2,
+        telegraph: "\u041F\u0415\u0427\u0410\u0422\u042C \u0421\u041B\u0410\u0411\u041E\u0421\u0422\u0418"
+      }
+    ],
+    milestones: [
+      {
+        hpRatio: 0.7,
+        banner: "\u041F\u0420\u0418\u0417\u042B\u0412 \u041F\u0410\u0414\u0410\u041B\u042C\u0429\u0418\u041A\u041E\u0412",
+        log: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D \u043F\u0440\u0438\u0437\u044B\u0432\u0430\u0435\u0442 \u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u043E\u0432!",
+        summon: { type: "kobold-scavenger", count: 2 }
+      },
+      {
+        hpRatio: 0.5,
+        banner: "\u041F\u0410\u041D\u0426\u0418\u0420\u042C \u0420\u0410\u0421\u041A\u0420\u042B\u0422",
+        log: "\u0417\u043E\u043B\u043E\u0442\u0430\u044F \u043C\u0430\u0441\u043A\u0430 \u0440\u0430\u0441\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u2014 \u043F\u0430\u043D\u0446\u0438\u0440\u044C \u043E\u0442\u043A\u0440\u044B\u0442!",
+        phase: {
+          defense: 2,
+          resists: { dark: RESIST, poison: STRONG_RESIST, light: WEAK },
+          damage: { n: 2, d: 6, bonus: 2 },
+          stormEvery: 3,
+          stormDamage: { n: 1, d: 4, bonus: 2 },
+          stormType: "dark",
+          stormTelegraph: "\u0411\u0410\u0413\u0420\u041E\u0412\u0410\u042F \u0411\u0423\u0420\u042F"
+        }
+      }
+    ]
+  },
   skeleton: {
     type: "skeleton",
     name: "\u0421\u043A\u0435\u043B\u0435\u0442",
@@ -755,8 +1214,8 @@ var ENEMIES = {
     meleeType: "bludgeoning",
     // massive iron fists
     actions: [
-      { kind: "swing", chance: 0.35, heavy: true, telegraph: "\u0420\u0410\u0417\u041C\u0410\u0425" },
-      { kind: "stun", chance: 0.23, heavy: true, telegraph: "\u041E\u0413\u041B\u0423\u0428\u0410\u042E\u0429\u0418\u0419 \u0423\u0414\u0410\u0420" }
+      { kind: "swing", chance: 0.35, telegraph: "\u0420\u0410\u0417\u041C\u0410\u0425" },
+      { kind: "stun", chance: 0.23, telegraph: "\u041E\u0413\u041B\u0423\u0428\u0410\u042E\u0429\u0418\u0419 \u0423\u0414\u0410\u0420" }
     ]
   },
   necromancer: {
@@ -787,7 +1246,7 @@ var ENEMIES = {
     // Steeped in death magic — shrugs off the dark, scorched by the light.
     resists: { dark: RESIST, light: WEAK, poison: STRONG_RESIST },
     actions: [
-      { kind: "summon", chance: 0.5, requires: "summon-space", heavy: true, telegraph: "\u041F\u0420\u0418\u0417\u042B\u0412" }
+      { kind: "summon", chance: 0.5, requires: "summon-space", summonType: "skeleton", summonCount: 2, telegraph: "\u041F\u0420\u0418\u0417\u042B\u0412" }
     ]
   },
   goblin: {

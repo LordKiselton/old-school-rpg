@@ -3,7 +3,7 @@ import type { GameMap } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 import type { Character } from '../party/character';
 import type { Enemy } from '../world/enemy';
-import type { EnemyState, EnemyActionKind, EnemyActionGuard } from '../data/enemies';
+import type { EnemyState, EnemyActionKind, EnemyActionGuard, EnemyType, EnemyMilestone } from '../data/enemies';
 import { ENEMIES, rollEnemyLoot } from '../data/enemies';
 import { makeEnemy } from '../world/enemy';
 import type { Prop } from '../world/prop';
@@ -62,6 +62,7 @@ import {
   pickEnemyTarget,
   rollAttack,
   getResist,
+  activeManaTax,
 } from '../combat/engine';
 import { clearSave, loadSave, writeSave } from './save';
 import { matchTriggers, firedKey, type TriggerEvent } from './triggers';
@@ -292,14 +293,6 @@ let questToastSeq = 0;
 
 /** Monotonic id for the enemy-special banner so it remounts/replays. */
 let specialBannerSeq = 0;
-
-/** Telegraph (windup) mechanic for `heavy` enemy actions — DORMANT. When
- *  enabled (alongside the planned windup animations), a heavy action will
- *  announce on one turn and strike on the next, giving the party a counterplay
- *  window. Until then specials resolve same-turn as before; the `telegraph`/
- *  `heavy` data is laid in and ready. */
-const ENEMY_TELEGRAPH = false;
-void ENEMY_TELEGRAPH;
 
 /** Engagement radius² (squared euclid) shared with input.ts. 4 tiles — pulls
  *  nearby standers into the fight (no enemies idling in the combat backdrop)
@@ -641,7 +634,13 @@ export const useGame = create<GameState>((set, get) => {
    * hazards. Applies HP/status and emits one unified feedback event
    * (floating number + vignette + portrait flash, in or out of combat).
    */
-  function damageHero(heroId: string, dmg: number, dtype: DamageType = 'physical', crit = false): number {
+  function damageHero(
+    heroId: string,
+    dmg: number,
+    dtype: DamageType = 'physical',
+    crit = false,
+    sourceEnemy?: Enemy,
+  ): number {
     const s = get();
     if (!s.party) return 0;
     const idx = s.party.findIndex((c) => c.id === heroId);
@@ -687,7 +686,33 @@ export const useGame = create<GameState>((set, get) => {
       target: { kind: 'hero', partyIdx: idx },
     });
     if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
+    if (sourceEnemy) applyCorrosionFrom(sourceEnemy, heroId);
     return resistPct;
+  }
+
+  /** Slime corrosion — refresh a flat defense penalty (does not stack). */
+  function applyCorrosionFrom(enemy: Enemy, heroId: string) {
+    const corr = ENEMIES[enemy.type].corrosion;
+    if (!corr) return;
+    const hero = get().party?.find((c) => c.id === heroId);
+    if (!hero || hero.status !== 'ok') return;
+    set({
+      party: get().party!.map((c) =>
+        c.id === heroId
+          ? { ...c, defBuff: { amount: -corr.defensePenalty, turns: corr.turns } }
+          : c,
+      ),
+    });
+    appendLog({
+      kind: 'info',
+      text: `${hero.name}: коррозия (−${corr.defensePenalty} защиты, ${corr.turns} р.).`,
+    });
+    pushFloater({
+      kind: 'status',
+      text: `−${corr.defensePenalty} защ`,
+      target: { kind: 'hero', partyIdx: get().party!.findIndex((c) => c.id === heroId) },
+      t0: performance.now(),
+    });
   }
 
   /** Apply typed damage to an enemy with its resistances. Returns the final
@@ -698,7 +723,203 @@ export const useGame = create<GameState>((set, get) => {
     const resistPct = getResist(enemy, dtype);
     const final = Math.round(raw * resistMultiplier(resistPct));
     applyDamageToEnemy(enemyId, final);
+    const shell = ENEMIES[enemy.type].shell;
+    const after = get().enemies.find((e) => e.id === enemyId);
+    if (final > 0 && shell && !enemy.shellBroken && dtype === shell.breakType && after && after.hp > 0) {
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemyId
+            ? { ...e, shellBroken: true, defense: shell.defenseAfterBreak }
+            : e,
+        ),
+        specialBanners: [
+          ...get().specialBanners,
+          { id: ++specialBannerSeq, text: shell.breakText },
+        ],
+      });
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${shell.breakText}!` });
+      pushFloater({
+        kind: 'status',
+        text: shell.breakText,
+        target: { kind: 'enemy', enemyId },
+        t0: performance.now(),
+      });
+    }
+    const regeneration = ENEMIES[enemy.type].regeneration;
+    const afterShell = get().enemies.find((e) => e.id === enemyId);
+    if (
+      final > 0
+      && regeneration
+      && regeneration.blockedBy.includes(dtype)
+      && afterShell
+      && afterShell.hp > 0
+    ) {
+      const wasBlocked = afterShell.regenBlockedTurns > 0;
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemyId
+            ? { ...e, regenBlockedTurns: regeneration.blockTurns }
+            : e,
+        ),
+      });
+      if (!wasBlocked) {
+        set({
+          specialBanners: [
+            ...get().specialBanners,
+            { id: ++specialBannerSeq, text: 'РЕГЕНЕРАЦИЯ ОСТАНОВЛЕНА' },
+          ],
+        });
+        appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: регенерация остановлена!` });
+      }
+    }
+    if (final > 0) {
+      checkEnemyMilestones(enemyId);
+      checkEnemySplit(enemyId);
+    }
     return { final, resistPct };
+  }
+
+  /** Cap stun duration when the enemy def has `maxStunTurns`. */
+  function clampEnemyStun(type: EnemyType, turns: number): number {
+    const max = ENEMIES[type].maxStunTurns;
+    return max != null ? Math.min(Math.max(0, turns), max) : Math.max(0, turns);
+  }
+
+  /** Phase config from the deepest fired milestone that defines a phase
+   *  (lowest hpRatio among fired — the last threshold crossed as HP falls). */
+  function getEnemyPhaseConfig(enemy: Enemy): NonNullable<EnemyMilestone['phase']> | null {
+    const fired = (ENEMIES[enemy.type].milestones ?? []).filter(
+      (m) => m.phase && enemy.milestonesFired.includes(m.hpRatio),
+    );
+    if (fired.length === 0) return null;
+    fired.sort((a, b) => a.hpRatio - b.hpRatio);
+    return fired[0].phase ?? null;
+  }
+
+  /** Fire any unfired HP-ratio milestones now that the enemy's HP has dropped. */
+  function checkEnemyMilestones(enemyId: string) {
+    let enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0) return;
+    const milestones = ENEMIES[enemy.type].milestones;
+    if (!milestones?.length) return;
+    const ratio = enemy.hp / enemy.hpMax;
+    const toFire = milestones
+      .filter((m) => !enemy!.milestonesFired.includes(m.hpRatio) && ratio <= m.hpRatio)
+      .sort((a, b) => b.hpRatio - a.hpRatio);
+    for (const m of toFire) {
+      enemy = get().enemies.find((e) => e.id === enemyId);
+      if (!enemy || enemy.hp <= 0) return;
+      let next: Enemy = {
+        ...enemy,
+        milestonesFired: [...enemy.milestonesFired, m.hpRatio],
+      };
+      if (m.phase) {
+        next = {
+          ...next,
+          phase: next.phase + 1,
+          phaseTurn: 0,
+          defense: m.phase.defense,
+          resistsOverride: m.phase.resists ?? null,
+          damageOverride: m.phase.damage ?? null,
+          windup: null,
+        };
+      }
+      if (m.thirst) {
+        next = {
+          ...next,
+          lifestealOverride: m.thirst.lifesteal,
+          accuracy: next.accuracy + (m.thirst.accuracyBonus ?? 0),
+        };
+      }
+      set({
+        enemies: get().enemies.map((e) => (e.id === enemyId ? next : e)),
+        specialBanners: [
+          ...get().specialBanners,
+          { id: ++specialBannerSeq, text: m.banner },
+        ],
+      });
+      appendLog({ kind: 'crit', text: m.log });
+      if (m.summon) {
+        spawnCombatSummons(m.summon.type, m.summon.count, true);
+      }
+    }
+  }
+
+  /** Slime split — once per fight when HP first drops to the threshold. */
+  function checkEnemySplit(enemyId: string) {
+    const enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0 || enemy.splitUsed) return;
+    const split = ENEMIES[enemy.type].split;
+    if (!split) return;
+    if (enemy.hp / enemy.hpMax > split.hpRatio) return;
+
+    set({
+      enemies: get().enemies.map((e) =>
+        e.id === enemyId ? { ...e, splitUsed: true } : e,
+      ),
+    });
+    const spawned = spawnCombatSummons(split.offspringType, split.count, false);
+    set({
+      specialBanners: [
+        ...get().specialBanners,
+        { id: ++specialBannerSeq, text: split.banner },
+      ],
+    });
+    appendLog({ kind: 'crit', text: split.log });
+    if (spawned.length === 0) {
+      appendLog({ kind: 'info', text: 'Нет места для новых слизей.' });
+      return;
+    }
+    const cost = split.parentHpCost * spawned.length;
+    appendLog({
+      kind: 'info',
+      text: `${ENEMIES[enemy.type].name} теряет ${cost} HP от деления (${spawned.length}).`,
+    });
+    // Direct HP cost — split already marked used, so this won't re-fire.
+    applyDamageToEnemy(enemyId, cost);
+  }
+
+  /** Conjure minions onto free staging tiles and join them to the live fight. */
+  function spawnCombatSummons(
+    summonType: EnemyType,
+    count: number,
+    summoned = true,
+  ): Enemy[] {
+    const tiles = necroSummonSlots(count);
+    if (tiles.length === 0) return [];
+    const now = performance.now();
+    const conjured = tiles.map((t) => makeEnemy(summonType, t.x, t.y, summoned));
+    set((st) => {
+      if (!st.combat) return st;
+      return {
+        enemies: [...st.enemies, ...conjured],
+        combat: {
+          ...st.combat,
+          enemyIds: [...st.combat.enemyIds, ...conjured.map((e) => e.id)],
+          waitingIds: [...st.combat.waitingIds, ...conjured.map((e) => e.id)],
+          turnOrder: [
+            ...st.combat.turnOrder,
+            ...conjured.map((e) => ({ kind: 'enemy' as const, id: e.id })),
+          ],
+        },
+      };
+    });
+    for (const e of conjured) {
+      fireSummonVfx(enemyVfxScreenPos(e.id));
+      pushVfx({
+        kind: 'world-flash',
+        id: vfxId(),
+        x: e.x + 0.5,
+        y: e.y + 0.5,
+        r: 110,
+        g: 215,
+        b: 90,
+        radius: 4.0,
+        strength: 1.0,
+        t0: now,
+      });
+    }
+    return conjured;
   }
 
 
@@ -1020,9 +1241,12 @@ export const useGame = create<GameState>((set, get) => {
             c.id === hero.id ? { ...c, poison: remaining > 0 ? { turns: remaining, power: c.poison!.power } : null } : c,
           ),
         });
-        appendLog({ kind: 'damage', text: `${hero.name} страдает от яда: ${dmg}.` });
         damageHero(hero.id, dmg, 'poison');
         const after = get().party?.find((c) => c.id === hero.id);
+        const dealt = after
+          ? hero.hp - after.hp + hero.shield - after.shield
+          : dmg;
+        appendLog({ kind: 'damage', text: `${hero.name} страдает от яда: ${dealt}.` });
         if (!after || after.status !== 'ok') { advanceTurn(); return; }
       }
       const h2 = get().party?.find((c) => c.id === ref.id);
@@ -1032,7 +1256,7 @@ export const useGame = create<GameState>((set, get) => {
         advanceTurn();
         return;
       }
-      // Tick down a timed attack buff (blessing) at the start of the hero's turn.
+      // Tick down timed buffs at the start of the hero's turn.
       if (h2 && h2.atkBuff && h2.atkBuff.turns > 0) {
         const remaining = h2.atkBuff.turns - 1;
         set({
@@ -1042,6 +1266,49 @@ export const useGame = create<GameState>((set, get) => {
               : c,
           ),
         });
+      }
+      if (h2 && h2.defBuff && h2.defBuff.turns > 0) {
+        const remaining = h2.defBuff.turns - 1;
+        set({
+          party: get().party!.map((c) =>
+            c.id === h2.id
+              ? { ...c, defBuff: remaining > 0 ? { amount: c.defBuff!.amount, turns: remaining } : null }
+              : c,
+          ),
+        });
+      }
+      const h3 = get().party?.find((c) => c.id === ref.id);
+      if (h3 && h3.forcedDefend) {
+        appendLog({
+          kind: 'info',
+          text: `${h3.name} в ужасе — вынужден защищаться.`,
+        });
+        set({
+          party: get().party!.map((c) =>
+            c.id === h3.id ? { ...c, forcedDefend: false } : c,
+          ),
+        });
+        const next = new Set(get().defending);
+        next.add(h3.id);
+        const now = performance.now();
+        set({
+          defending: next,
+          guarding: { ...get().guarding, [h3.id]: h3.id },
+          combat: {
+            ...get().combat!,
+            awaitingHero: false,
+            pending: {
+              actor: { kind: 'hero', id: h3.id },
+              target: null,
+              action: 'defend',
+              startedAt: now,
+              applyAt: now + 100,
+              endAt: now + 350,
+              resolved: true,
+            },
+          },
+        });
+        return;
       }
       set({ combat: { ...get().combat!, awaitingHero: true } });
     } else {
@@ -1095,11 +1362,29 @@ export const useGame = create<GameState>((set, get) => {
     if (!s.combat || !s.party) return;
     const ref = s.combat.turnOrder[s.combat.activeIdx];
     if (ref.kind !== 'enemy') return;
-    const enemy = s.enemies.find((e) => e.id === ref.id);
-    if (!enemy || enemy.hp <= 0) {
+    const foundEnemy = s.enemies.find((e) => e.id === ref.id);
+    if (!foundEnemy || foundEnemy.hp <= 0) {
       advanceTurn();
       return;
     }
+    // Cooldowns tick on the owner's turn before action selection. A value of
+    // 2 therefore guarantees one intervening turn where the action is locked.
+    const actionCooldowns = Object.fromEntries(
+      Object.entries(foundEnemy.actionCooldowns).map(([kind, turns]) => [
+        kind,
+        Math.max(0, (turns ?? 0) - 1),
+      ]),
+    ) as Enemy['actionCooldowns'];
+    let enemy: Enemy = {
+      ...foundEnemy,
+      actionCooldowns,
+      // Guard lasts until the owner's next turn, whether or not it countered.
+      guardBonus: 0,
+      counterReady: false,
+      // Off-balance (and similar) clears at the start of the owner's turn.
+      tempDefenseMod: 0,
+    };
+    set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)) });
     // A waiting enemy uses its OWN turn to step into a free front slot, then
     // attacks from it the same turn (move → strike). If the line is full it
     // keeps waiting (skips). `stepDelay` pushes the strike past the slide so the
@@ -1143,6 +1428,25 @@ export const useGame = create<GameState>((set, get) => {
         advanceTurn();
         return;
       }
+      enemy = after;
+    }
+    const regeneration = ENEMIES[enemy.type].regeneration;
+    if (regeneration) {
+      const current = get().enemies.find((e) => e.id === enemy.id);
+      if (!current || current.hp <= 0) {
+        advanceTurn();
+        return;
+      }
+      if (current.regenBlockedTurns > 0) {
+        enemy = { ...current, regenBlockedTurns: current.regenBlockedTurns - 1 };
+        set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)) });
+      } else {
+        const healed = healEnemy(current.id, regeneration.amount);
+        if (healed > 0) {
+          appendLog({ kind: 'heal', text: `${ENEMIES[enemy.type].name} восстанавливает ${healed} HP.` });
+        }
+        enemy = get().enemies.find((e) => e.id === current.id) ?? current;
+      }
     }
     // Stunned enemies skip their turn (mage frost/holy control).
     if (enemy.stunned > 0) {
@@ -1156,23 +1460,89 @@ export const useGame = create<GameState>((set, get) => {
       advanceTurn();
       return;
     }
-    // Special-attack selection is data-driven: walk EnemyDef.actions in order,
-    // honouring each action's eligibility guard, and take the first that rolls
-    // its chance — else fall through to a plain melee attack. (NB: the windup
-    // telegraph for `heavy` actions is laid into the data but not yet active;
-    // see EnemyAction.heavy / ENEMY_TELEGRAPH.)
+    // Phase cadence — count own acting turns; storm may replace the pick.
+    let forcedStorm = false;
+    if (enemy.phase > 0) {
+      const phaseTurn = enemy.phaseTurn + 1;
+      enemy = { ...enemy, phaseTurn };
+      set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)) });
+      const phaseCfg = getEnemyPhaseConfig(enemy);
+      if (phaseCfg?.stormEvery && phaseTurn % phaseCfg.stormEvery === 0) {
+        forcedStorm = true;
+      }
+    }
+    // Special-attack selection is data-driven: walk actions in order, honour
+    // eligibility/cooldowns, and take the first successful roll.
     const guardOk = (g?: EnemyActionGuard) =>
       g === 'summon-space' ? necroSummonSlots().length > 0
       : g === 'has-loot' ? get().inventory.some((st) => st.count > 0)
       : true;
     let attackKind: 'normal' | EnemyActionKind = 'normal';
-    for (const a of ENEMIES[enemy.type].actions ?? []) {
-      if (guardOk(a.requires) && Math.random() < a.chance) { attackKind = a.kind; break; }
+    let targetForAction = target;
+    if (enemy.windup) {
+      attackKind = enemy.windup.action;
+      targetForAction = s.party.find(
+        (hero) => hero.id === enemy.windup!.targetId && hero.status === 'ok',
+      ) ?? target;
+      enemy = { ...enemy, windup: null };
+      set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)) });
+    } else if (forcedStorm) {
+      attackKind = 'storm';
+    } else {
+      for (const a of ENEMIES[enemy.type].actions ?? []) {
+        const coolingDown = (enemy.actionCooldowns[a.kind] ?? 0) > 0;
+        const usesSpent = a.maxUses != null && (enemy.actionUses[a.kind] ?? 0) >= a.maxUses;
+        if (!coolingDown && !usesSpent && guardOk(a.requires) && Math.random() < a.chance) {
+          attackKind = a.kind;
+          enemy = {
+            ...enemy,
+            actionCooldowns: {
+              ...enemy.actionCooldowns,
+              [a.kind]: a.cooldown ?? 0,
+            },
+            actionUses: {
+              ...enemy.actionUses,
+              [a.kind]: (enemy.actionUses[a.kind] ?? 0) + 1,
+            },
+          };
+          // Any `heavy` action telegraphs and spends this turn winding up.
+          if (a.heavy) {
+            const label = a.telegraph ?? 'ТЯЖЁЛЫЙ УДАР';
+            enemy = {
+              ...enemy,
+              windup: { action: a.kind, targetId: target.id },
+            };
+            set({
+              enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)),
+              specialBanners: [
+                ...get().specialBanners,
+                { id: ++specialBannerSeq, text: `${label}: ${target.name}` },
+              ],
+            });
+            appendLog({
+              kind: 'crit',
+              text: `${ENEMIES[enemy.type].name} готовит ${label.toLowerCase()} против ${target.name}.`,
+            });
+            advanceTurn();
+            return;
+          }
+          set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? enemy : e)) });
+          break;
+        }
+      }
     }
     setEnemyState(enemy.id, 'attack');
     // Attack lunge — surge toward the party on a melee strike (not on ranged
     // specials like summon/steal), peaking at impact then pulling back.
-    if (attackKind === 'normal' || attackKind === 'stun' || attackKind === 'swing') {
+    if (
+      attackKind === 'normal'
+      || attackKind === 'stun'
+      || attackKind === 'swing'
+      || attackKind === 'venom'
+      || attackKind === 'heavy-strike'
+      || attackKind === 'charge'
+      || attackKind === 'blood-bite'
+    ) {
       const ddx = s.logical.x - originX, ddy = s.logical.y - originY;
       const dist = Math.hypot(ddx, ddy) || 1;
       const LUNGE = 0.5;
@@ -1182,7 +1552,13 @@ export const useGame = create<GameState>((set, get) => {
     }
     const pending: PendingAction = {
       actor: { kind: 'enemy', id: enemy.id },
-      target: attackKind === 'swing' || attackKind === 'summon' || attackKind === 'steal' ? null : { kind: 'hero', id: target.id },
+      target: attackKind === 'swing'
+        || attackKind === 'summon'
+        || attackKind === 'steal'
+        || attackKind === 'guard'
+        || attackKind === 'storm'
+        ? null
+        : { kind: 'hero', id: targetForAction.id },
       action: 'attack',
       attackKind,
       startedAt: now,
@@ -1193,6 +1569,53 @@ export const useGame = create<GameState>((set, get) => {
     // Use get().combat (not the stale snapshot) so a same-turn slot claim above
     // isn't clobbered.
     set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+  }
+
+  /** Heal an enemy (regen, future enemy heals). Caps at hpMax, emits the same
+   *  green floating number used for hero heals, returns the actual amount. */
+  function healEnemy(enemyId: string, amount: number): number {
+    const enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0 || amount <= 0) return 0;
+    const healed = Math.min(amount, enemy.hpMax - enemy.hp);
+    if (healed <= 0) return 0;
+    set({
+      enemies: get().enemies.map((e) =>
+        e.id === enemyId ? { ...e, hp: e.hp + healed } : e,
+      ),
+    });
+    pushFloater({
+      kind: 'heal',
+      text: `+${healed}`,
+      target: { kind: 'enemy', enemyId },
+      t0: performance.now(),
+    });
+    return healed;
+  }
+
+
+  /** Lifesteal from HP actually removed from a hero (shield does not feed it). */
+  function applyEnemyLifesteal(
+    enemy: Enemy,
+    hpDealt: number,
+    actionKind?: EnemyActionKind | 'normal',
+  ) {
+    if (hpDealt <= 0) return;
+    const action = actionKind && actionKind !== 'normal'
+      ? ENEMIES[enemy.type].actions?.find((a) => a.kind === actionKind)
+      : undefined;
+    const ratio = action?.lifesteal
+      ?? enemy.lifestealOverride
+      ?? ENEMIES[enemy.type].lifesteal
+      ?? 0;
+    if (ratio <= 0) return;
+    const heal = Math.max(1, Math.floor(hpDealt * ratio));
+    const healed = healEnemy(enemy.id, heal);
+    if (healed > 0) {
+      appendLog({
+        kind: 'info',
+        text: `${ENEMIES[enemy.type].name} вытягивает ${healed} HP.`,
+      });
+    }
   }
 
   /** Heal a hero by N HP (capped at hpMax). Healing does NOT revive — a downed
@@ -1291,7 +1714,13 @@ export const useGame = create<GameState>((set, get) => {
           const after = get().enemies.find((x) => x.id === e.id);
           if (def.rider && after && after.hp > 0 && Math.random() < def.rider.chance) {
             if (def.rider.status === 'stun') {
-              set({ enemies: get().enemies.map((x) => (x.id === e.id ? { ...x, stunned: Math.max(x.stunned, def.rider!.turns) } : x)) });
+              set({
+                enemies: get().enemies.map((x) =>
+                  x.id === e.id
+                    ? { ...x, stunned: clampEnemyStun(e.type, Math.max(x.stunned, def.rider!.turns)) }
+                    : x,
+                ),
+              });
               appendLog({ kind: 'info', text: `  ${ENEMIES[e.type].name} оглушён.` });
             } else {
               set({ enemies: get().enemies.map((x) => (x.id === e.id ? { ...x, poison: { turns: def.rider!.turns, power: def.rider!.power ?? 2 } } : x)) });
@@ -1344,8 +1773,7 @@ export const useGame = create<GameState>((set, get) => {
     }
   }
 
-  /** Golem special attacks: a sweeping blow that hits the whole party, and a
-   *  stunning strike that can make a hero skip their next turn. */
+  /** Resolve data-driven enemy specials that need more than a plain strike. */
   function resolveEnemySpecial(enemy: Enemy, p: PendingAction) {
     const s = get();
     if (!s.party) return;
@@ -1380,68 +1808,368 @@ export const useGame = create<GameState>((set, get) => {
     }
 
     if (p.attackKind === 'summon') {
-      const tiles = necroSummonSlots();
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'summon');
+      const summonType = action?.summonType ?? 'skeleton';
+      const summonCount = action?.summonCount ?? 2;
+      const tiles = necroSummonSlots(summonCount);
       if (tiles.length === 0) {
         appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} тщетно взывает к мёртвым.` });
         return;
       }
-      announce(`${nm}: ПРИЗЫВ`);
-      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ПРИЗЫВ — восстают скелеты!` });
-      // Skeletons claw up from the free tiles themselves (no slide-in).
-      const conjured = tiles.map((t) => makeEnemy('skeleton', t.x, t.y, true));
-      set((st) => {
-        if (!st.combat) return st;
-        return {
-          enemies: [...st.enemies, ...conjured],
-          combat: {
-            ...st.combat,
-            enemyIds: [...st.combat.enemyIds, ...conjured.map((e) => e.id)],
-            waitingIds: [...st.combat.waitingIds, ...conjured.map((e) => e.id)],
-            turnOrder: [...st.combat.turnOrder, ...conjured.map((e) => ({ kind: 'enemy' as const, id: e.id }))],
-          },
-        };
+      const label = action?.telegraph ?? 'ПРИЗЫВ';
+      announce(`${nm}: ${label}`);
+      appendLog({
+        kind: 'crit',
+        text: `${ENEMIES[enemy.type].name}: ${label} — появляются ${ENEMIES[summonType].name}!`,
       });
-      // Green necrotic burst + ground glow at each spawn tile.
-      for (const e of conjured) {
-        fireSummonVfx(enemyVfxScreenPos(e.id));
-        pushVfx({ kind: 'world-flash', id: vfxId(), x: e.x + 0.5, y: e.y + 0.5, r: 110, g: 215, b: 90, radius: 4.0, strength: 1.0, t0: now });
+      spawnCombatSummons(summonType, summonCount);
+      return;
+    }
+
+    if (p.attackKind === 'guard') {
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'guard');
+      const label = action?.telegraph ?? 'ЗАЩИТНАЯ СТОЙКА';
+      announce(`${nm}: ${label}`);
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemy.id
+            ? {
+                ...e,
+                guardBonus: action?.defenseBonus ?? 4,
+                counterReady: true,
+              }
+            : e,
+        ),
+      });
+      appendLog({
+        kind: 'crit',
+        text: `${ENEMIES[enemy.type].name} принимает стойку: защита повышена, готов контрудар.`,
+      });
+      return;
+    }
+
+    if (p.attackKind === 'curse') {
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'curse');
+      let target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+      if (!target) return;
+      const label = action?.telegraph ?? 'ПРОКЛЯТИЕ';
+      announce(`${nm}: ${label}`);
+      const amount = -(action?.atkDebuff ?? 3);
+      const turns = action?.statusTurns ?? 2;
+      set({
+        party: get().party!.map((c) =>
+          c.id === target!.id ? { ...c, atkBuff: { amount, turns } } : c,
+        ),
+      });
+      appendLog({
+        kind: 'crit',
+        text: `${ENEMIES[enemy.type].name} насылает ${label.toLowerCase()} на ${target.name}: ${amount} к атаке (${turns} р.).`,
+      });
+      const idx = get().party!.findIndex((c) => c.id === target!.id);
+      pushFloater({
+        kind: 'status',
+        text: `${amount} атк`,
+        target: { kind: 'hero', partyIdx: idx },
+        t0: now,
+      });
+      return;
+    }
+
+
+    if (p.attackKind === 'fear') {
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'fear');
+      let target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+      if (!target) return;
+      const label = action?.telegraph ?? 'УЖАС';
+      announce(`${nm}: ${label}`);
+      if (statusResistTurns(target) > 0) {
+        appendLog({
+          kind: 'info',
+          text: `${target.name} сопротивляется ужасу.`,
+        });
+        return;
+      }
+      set({
+        party: get().party!.map((c) =>
+          c.id === target!.id ? { ...c, forcedDefend: true } : c,
+        ),
+        specialBanners: [
+          ...get().specialBanners,
+          { id: ++specialBannerSeq, text: `${label}: ${target.name}` },
+        ],
+      });
+      appendLog({
+        kind: 'crit',
+        text: `${ENEMIES[enemy.type].name} вселяет ужас в ${target.name} — следующее действие станет обороной.`,
+      });
+      const idx = get().party!.findIndex((c) => c.id === target!.id);
+      pushFloater({
+        kind: 'status',
+        text: 'УЖАС',
+        target: { kind: 'hero', partyIdx: idx },
+        t0: now,
+      });
+      return;
+    }
+
+    if (p.attackKind === 'storm') {
+      const phaseCfg = getEnemyPhaseConfig(enemy);
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'storm');
+      const dice = phaseCfg?.stormDamage ?? action?.damageOverride ?? ENEMIES[enemy.type].damage;
+      const dtype = phaseCfg?.stormType ?? action?.damageType ?? 'dark';
+      const label = phaseCfg?.stormTelegraph ?? action?.telegraph ?? 'БУРЯ';
+      announce(`${nm}: ${label}`);
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: 1.2, t0: now });
+      for (const hero of s.party.filter((c) => c.status === 'ok')) {
+        const o = rollAttack(enemy, hero, s.defending.has(hero.id), {
+          damageOverride: dice,
+          dtype,
+          ignoreDefense: true,
+        });
+        if (o.miss) {
+          appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} → ${hero.name}: промах.` });
+          continue;
+        }
+        const hpBefore = hero.hp;
+        const shieldBefore = hero.shield;
+        const resistPct = damageHero(hero.id, o.damage, o.dtype, o.crit, enemy);
+        const after = get().party?.find((c) => c.id === hero.id);
+        const dealt = after
+          ? hpBefore - after.hp + shieldBefore - after.shield
+          : o.damage;
+        appendLog({
+          kind: o.crit ? 'crit' : 'damage',
+          text: `${ENEMIES[enemy.type].name} → ${hero.name}: ${dealt}.${o.crit ? ' КРИТ!' : ''}${resistSuffix(o.dtype, resistPct)}`,
+        });
       }
       return;
     }
 
     pushVfx({ kind: 'shake', id: vfxId(), magnitude: 1.1, t0: now });
 
+
+    if (p.attackKind === 'blood-bite') {
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'blood-bite');
+      let target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+      if (!target) return;
+      const guard = Object.entries(s.guarding).find(
+        ([guardianId, protectedId]) => protectedId === target!.id && guardianId !== target!.id,
+      );
+      if (guard) {
+        const guardian = s.party.find((c) => c.id === guard[0] && c.status === 'ok');
+        if (guardian) {
+          target = guardian;
+          appendLog({ kind: 'info', text: `${guardian.name} принимает удар на себя.` });
+        }
+      }
+      const label = action?.telegraph ?? 'КРОВАВЫЙ УКУС';
+      announce(`${nm}: ${label}`);
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+      const o = rollAttack(enemy, target, s.defending.has(target.id), {
+        damageOverride: action?.damageOverride,
+        dtype: action?.damageType,
+        ignoreDefense: action?.ignoreDefense,
+      });
+      if (o.miss) {
+        appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} → ${target.name}: промах.` });
+        return;
+      }
+      const hpBefore = target.hp;
+      const shieldBefore = target.shield;
+      const resistPct = damageHero(target.id, o.damage, o.dtype, o.crit, enemy);
+      const targetAfter = get().party?.find((c) => c.id === target!.id);
+      const hpDealt = targetAfter ? Math.max(0, hpBefore - targetAfter.hp) : 0;
+      const dealt = targetAfter
+        ? hpBefore - targetAfter.hp + shieldBefore - targetAfter.shield
+        : o.damage;
+      appendLog({
+        kind: o.crit ? 'crit' : 'damage',
+        text: `${ENEMIES[enemy.type].name} → ${target.name}: ${dealt}.${o.crit ? ' КРИТ!' : ''}${resistSuffix(o.dtype, resistPct)}`,
+      });
+      applyEnemyLifesteal(enemy, hpDealt, 'blood-bite');
+      return;
+    }
+
     if (p.attackKind === 'swing') {
-      announce(`${nm}: РАЗМАХ`);
-      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: РАЗМАХ — удар по всей партии!` });
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'swing');
+      const label = action?.telegraph ?? 'РАЗМАХ';
+      announce(`${nm}: ${label}`);
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label} — удар по всей партии!` });
       for (const hero of s.party.filter((c) => c.status === 'ok')) {
-        const o = rollAttack(enemy, hero, s.defending.has(hero.id), { damageMult: 0.5 });
-        if (!o.miss) damageHero(hero.id, o.damage, 'physical', o.crit);
+        const o = rollAttack(enemy, hero, s.defending.has(hero.id), {
+          damageMult: action?.damageMult ?? 0.5,
+        });
+        if (!o.miss) {
+          const hpBefore = hero.hp;
+          damageHero(hero.id, o.damage, o.dtype, o.crit, enemy);
+          const after = get().party?.find((c) => c.id === hero.id);
+          const hpDealt = after ? Math.max(0, hpBefore - after.hp) : 0;
+          applyEnemyLifesteal(enemy, hpDealt, 'swing');
+        }
       }
       return;
     }
 
-    // Stun blow — heavy single-target hit with a chance to stun.
-    const target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+    if (p.attackKind === 'charge') {
+      const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'charge');
+      let target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
+      if (!target) return;
+      const guard = Object.entries(s.guarding).find(
+        ([guardianId, protectedId]) => protectedId === target!.id && guardianId !== target!.id,
+      );
+      if (guard) {
+        const guardian = s.party.find((c) => c.id === guard[0] && c.status === 'ok');
+        if (guardian) {
+          target = guardian;
+          appendLog({ kind: 'info', text: `${guardian.name} принимает удар на себя.` });
+        }
+      }
+      const label = action?.telegraph ?? 'РАЗБЕГ';
+      announce(`${nm}: ${label}`);
+      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+      const defending = s.defending.has(target.id);
+      const o = rollAttack(enemy, target, defending, {
+        damageOverride: action?.damageOverride,
+        dtype: action?.damageType,
+        ignoreDefense: action?.ignoreDefense,
+      });
+      if (o.miss) {
+        appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} → ${target.name}: промах.` });
+      } else {
+        const hpBefore = target.hp;
+        const shieldBefore = target.shield;
+        const resistPct = damageHero(target.id, o.damage, o.dtype, o.crit, enemy);
+        const targetAfter = get().party?.find((c) => c.id === target!.id);
+        const dealt = targetAfter
+          ? hpBefore - targetAfter.hp + shieldBefore - targetAfter.shield
+          : o.damage;
+        const hpDealt = targetAfter ? Math.max(0, hpBefore - targetAfter.hp) : 0;
+        appendLog({
+          kind: o.crit ? 'crit' : 'damage',
+          text: `${ENEMIES[enemy.type].name} → ${target.name}: ${dealt}.${o.crit ? ' КРИТ!' : ''}${resistSuffix(o.dtype, resistPct)}`,
+        });
+        applyEnemyLifesteal(enemy, hpDealt, 'charge');
+      }
+      // Miss or braced target → the charger overextends and loses defense.
+      if (o.miss || (!o.miss && defending)) {
+        const penalty = action?.offBalancePenalty ?? 3;
+        set({
+          enemies: get().enemies.map((e) =>
+            e.id === enemy.id ? { ...e, tempDefenseMod: -penalty } : e,
+          ),
+          specialBanners: [
+            ...get().specialBanners,
+            { id: ++specialBannerSeq, text: 'ПОТЕРЯ РАВНОВЕСИЯ' },
+          ],
+        });
+        appendLog({
+          kind: 'info',
+          text: `${ENEMIES[enemy.type].name} теряет равновесие (−${penalty} защиты до следующего хода).`,
+        });
+      }
+      return;
+    }
+
+    const action = ENEMIES[enemy.type].actions?.find((a) => a.kind === p.attackKind);
+    // Targeted special — cover can intercept it just like a normal attack.
+    let target = s.party.find((c) => c.id === p.target?.id && c.status === 'ok') ?? pickEnemyTarget(s.party);
     if (!target) return;
-    announce(`${nm}: ОГЛУШАЮЩИЙ УДАР`);
-    appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ОГЛУШАЮЩИЙ УДАР!` });
-    const o = rollAttack(enemy, target, s.defending.has(target.id), { damageMult: 1.0 });
+    const guard = Object.entries(s.guarding).find(
+      ([guardianId, protectedId]) => protectedId === target!.id && guardianId !== target!.id,
+    );
+    if (guard) {
+      const guardian = s.party.find((c) => c.id === guard[0] && c.status === 'ok');
+      if (guardian) {
+        target = guardian;
+        appendLog({ kind: 'info', text: `${guardian.name} принимает удар на себя.` });
+      }
+    }
+    const label = action?.telegraph ?? (p.attackKind === 'venom' ? 'ЯДОВИТЫЙ УКУС' : 'ОГЛУШАЮЩИЙ УДАР');
+    announce(`${nm}: ${label}`);
+    appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+    const o = rollAttack(enemy, target, s.defending.has(target.id), {
+      damageMult: action?.damageMult ?? 1,
+    });
     if (o.miss) {
       appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} → ${target.name}: промах.` });
       return;
     }
-    damageHero(target.id, o.damage, 'physical', o.crit);
-    if (Math.random() < 0.3) {
+    const hpBefore = target.hp;
+    const shieldBefore = target.shield;
+    const resistPct = damageHero(target.id, o.damage, o.dtype, o.crit, enemy);
+    const targetAfter = get().party?.find((c) => c.id === target.id);
+    const dealt = targetAfter
+      ? hpBefore - targetAfter.hp + shieldBefore - targetAfter.shield
+      : o.damage;
+    const hpDealt = targetAfter ? Math.max(0, hpBefore - targetAfter.hp) : 0;
+    appendLog({
+      kind: o.crit ? 'crit' : 'damage',
+      text: `${ENEMIES[enemy.type].name} → ${target.name}: ${dealt}.${o.crit ? ' КРИТ!' : ''}${resistSuffix(o.dtype, resistPct)}`,
+    });
+    applyEnemyLifesteal(enemy, hpDealt, p.attackKind);
+    if (p.attackKind === 'venom' && Math.random() < (action?.statusChance ?? 1)) {
+      const cur = get().party?.find((c) => c.id === target.id);
+      if (cur && cur.status === 'ok') {
+        const turns = Math.max(1, (action?.statusTurns ?? 2) - statusResistTurns(cur));
+        const power = action?.statusPower ?? 2;
+        set({
+          party: get().party!.map((c) =>
+            c.id === target!.id ? { ...c, poison: { turns, power } } : c,
+          ),
+        });
+        appendLog({ kind: 'info', text: `${cur.name} отравлен.` });
+        pushFloater({
+          kind: 'status',
+          text: 'ЯД',
+          target: { kind: 'hero', partyIdx: get().party!.findIndex((c) => c.id === cur.id) },
+          t0: performance.now(),
+        });
+      }
+      return;
+    }
+    if (p.attackKind === 'stun' && Math.random() < (action?.statusChance ?? 0.3)) {
       const cur = get().party?.find((c) => c.id === target.id);
       // CON toughness can shrug off the stun entirely.
-      if (cur && cur.status === 'ok' && statusResistTurns(cur) < 1) {
-        set({ party: get().party!.map((c) => (c.id === target.id ? { ...c, stunned: 1 } : c)) });
+      if (cur && cur.status === 'ok' && statusResistTurns(cur) < (action?.statusTurns ?? 1)) {
+        set({ party: get().party!.map((c) => (c.id === target!.id ? { ...c, stunned: action?.statusTurns ?? 1 } : c)) });
         appendLog({ kind: 'info', text: `${target.name} оглушён!` });
         const idx = get().party!.findIndex((c) => c.id === target.id);
         pushFloater({ kind: 'status', text: 'ОГЛУШЁН', target: { kind: 'hero', partyIdx: idx }, t0: performance.now() });
       }
     }
+  }
+
+  function resolveEnemyCounter(enemyId: string, hero: Character) {
+    const enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0 || !enemy.counterReady) return;
+    const guardAction = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'guard');
+    set({
+      enemies: get().enemies.map((e) =>
+        e.id === enemy.id ? { ...e, counterReady: false } : e,
+      ),
+      specialBanners: [
+        ...get().specialBanners,
+        { id: ++specialBannerSeq, text: 'КОНТРУДАР' },
+      ],
+    });
+    const counter = rollAttack(enemy, hero, false, {
+      damageMult: guardAction?.counterDamageMult ?? 0.5,
+    });
+    if (counter.miss) {
+      appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: промах.` });
+      return;
+    }
+    const before = get().party?.find((c) => c.id === hero.id);
+    const counterResist = damageHero(hero.id, counter.damage, counter.dtype, counter.crit, enemy);
+    const after = get().party?.find((c) => c.id === hero.id);
+    const counterDealt = before && after
+      ? before.hp - after.hp + before.shield - after.shield
+      : counter.damage;
+    appendLog({
+      kind: counter.crit ? 'crit' : 'damage',
+      text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: ${counterDealt}.${counter.crit ? ' КРИТ!' : ''}${resistSuffix(counter.dtype, counterResist)}`,
+    });
   }
 
   function resolvePending() {
@@ -1474,7 +2202,7 @@ export const useGame = create<GameState>((set, get) => {
 
     // Enemy special attacks (golem swing / stun) — multi-target / status, so
     // they branch off the single-target path.
-    if (p.actor.kind === 'enemy' && (p.attackKind === 'swing' || p.attackKind === 'stun' || p.attackKind === 'summon' || p.attackKind === 'steal')) {
+    if (p.actor.kind === 'enemy' && p.attackKind && p.attackKind !== 'normal') {
       resolveEnemySpecial(actor as Enemy, p);
       set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
       return;
@@ -1554,6 +2282,9 @@ export const useGame = create<GameState>((set, get) => {
           target: { kind: 'enemy', enemyId: p.target!.id },
           t0: now,
         });
+        if (p.actor.kind === 'hero' && p.action === 'attack') {
+          resolveEnemyCounter(p.target!.id, actor as Character);
+        }
         // Class-specific melee particle slash on a successful hero hit
         if (p.actor.kind === 'hero' && 'attributes' in actor) {
           fireMeleeVfxForClass(actor.classId, enemyVfxScreenPos(p.target!.id));
@@ -1574,11 +2305,22 @@ export const useGame = create<GameState>((set, get) => {
           }
         }
       } else if (targetIsHero) {
-        const resistPct = damageHero(heroTargetId, outcome.damage, outcome.dtype, outcome.crit);
+        const beforeHero = s.party.find((c) => c.id === heroTargetId);
+        const resistPct = damageHero(heroTargetId, outcome.damage, outcome.dtype, outcome.crit, p.actor.kind === 'enemy' ? actor as Enemy : undefined);
+        const afterHero = get().party?.find((c) => c.id === heroTargetId);
+        const dealt = beforeHero && afterHero
+          ? beforeHero.hp - afterHero.hp + beforeHero.shield - afterHero.shield
+          : outcome.damage;
+        const hpDealt = beforeHero && afterHero
+          ? Math.max(0, beforeHero.hp - afterHero.hp)
+          : 0;
         appendLog({
           kind: outcome.crit ? 'crit' : 'damage',
-          text: `${actorName} → ${targetName}: ${outcome.damage}.${critTag}${resistSuffix(outcome.dtype, resistPct)}`,
+          text: `${actorName} → ${targetName}: ${dealt}.${critTag}${resistSuffix(outcome.dtype, resistPct)}`,
         });
+        if (p.actor.kind === 'enemy') {
+          applyEnemyLifesteal(actor as Enemy, hpDealt, p.attackKind ?? 'normal');
+        }
         // The necromancer's strike is venomous — poison the struck hero.
         if (p.actor.kind === 'enemy' && (actor as Enemy).type === 'necromancer') {
           const cur = get().party?.find((c) => c.id === heroTargetId);
@@ -1603,8 +2345,15 @@ export const useGame = create<GameState>((set, get) => {
     // the same enemy (main full damage, off-hand ~60%).
     if (p.actor.kind === 'hero' && targetIsEnemy && 'attributes' in actor) {
       const heroStats = effectiveStats(actor as Character);
+      const actingHero = get().party?.find((c) => c.id === actor.id);
       const stillThere = get().enemies.find((e) => e.id === p.target!.id);
-      if (heroStats.dualWield && heroStats.offhandDamage && stillThere && stillThere.hp > 0) {
+      if (
+        actingHero?.status === 'ok'
+        && heroStats.dualWield
+        && heroStats.offhandDamage
+        && stillThere
+        && stillThere.hp > 0
+      ) {
         const off = rollAttack(actor, stillThere, false, {
           damageOverride: heroStats.offhandDamage,
         });
@@ -1626,6 +2375,7 @@ export const useGame = create<GameState>((set, get) => {
           });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
           fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
+          resolveEnemyCounter(p.target!.id, actor as Character);
         }
       }
     }
@@ -1722,9 +2472,9 @@ export const useGame = create<GameState>((set, get) => {
     return tiles.filter((c) => tileAt(map, c.x, c.y) !== 'wall' && !blocked.has(`${c.x},${c.y}`));
   }
 
-  /** Free staging tiles a necromancer could conjure skeletons onto this turn.
+  /** Free staging tiles available for conjured minions this turn.
    *  Empty when the fight is already at the enemy cap or there's no room. */
-  function necroSummonSlots(): { x: number; y: number }[] {
+  function necroSummonSlots(count = 2): { x: number; y: number }[] {
     const s = get();
     if (!s.combat || !s.map) return [];
     const SUMMON_CAP = 6;
@@ -1736,7 +2486,7 @@ export const useGame = create<GameState>((set, get) => {
       s.enemies.filter((e) => e.hp > 0).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`),
     );
     const free = staging.filter((t) => !occupied.has(`${t.x},${t.y}`));
-    return free.slice(0, Math.min(2, room));
+    return free.slice(0, Math.min(count, room));
   }
 
   /** Match enemies to front slots respecting which SIDE each enemy stands on
@@ -2569,6 +3319,8 @@ export const useGame = create<GameState>((set, get) => {
         stunned: 0,
         shield: 0,
         atkBuff: null,
+        defBuff: null,
+        forcedDefend: false,
         poison: null,
       }));
       // Back-compat shim for enemies saved before pursuit/status fields existed.
@@ -2580,6 +3332,21 @@ export const useGame = create<GameState>((set, get) => {
         move: e.move ?? null,
         stunned: e.stunned ?? 0,
         poison: e.poison ?? null,
+        actionCooldowns: e.actionCooldowns ?? {},
+        actionUses: e.actionUses ?? {},
+        shellBroken: e.shellBroken ?? false,
+        regenBlockedTurns: e.regenBlockedTurns ?? 0,
+        guardBonus: e.guardBonus ?? 0,
+        counterReady: e.counterReady ?? false,
+        windup: e.windup ?? null,
+        tempDefenseMod: e.tempDefenseMod ?? 0,
+        phase: e.phase ?? 0,
+        phaseTurn: e.phaseTurn ?? 0,
+        milestonesFired: e.milestonesFired ?? [],
+        damageOverride: e.damageOverride ?? null,
+        resistsOverride: e.resistsOverride ?? null,
+        splitUsed: e.splitUsed ?? false,
+        lifestealOverride: e.lifestealOverride ?? null,
       }));
       const currentMapId = (save.currentMapId as MapId) ?? 'm1-dungeon';
       const map = buildMap(currentMapId);
@@ -2824,10 +3591,34 @@ export const useGame = create<GameState>((set, get) => {
         pendingEngage: null,
         pendingNpcTalk: null,
         // Clear any leftover combat statuses from a previous fight.
-        party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null, poison: null })),
+        party: party.map((c) => ({ ...c, stunned: 0, shield: 0, atkBuff: null, defBuff: null, forcedDefend: false, poison: null })),
         specialBanners: [],
         logical: { ...logical, facing },
-        enemies: nextEnemies.map((e) => ({ ...e, stunned: 0, poison: null })),
+        enemies: nextEnemies.map((e) =>
+          enemyIds.includes(e.id)
+            ? {
+                ...e,
+                defense: ENEMIES[e.type].defense,
+                stunned: 0,
+                poison: null,
+                actionCooldowns: {},
+                actionUses: {},
+                shellBroken: false,
+                regenBlockedTurns: 0,
+                guardBonus: 0,
+                counterReady: false,
+                windup: null,
+                tempDefenseMod: 0,
+                phase: 0,
+                phaseTurn: 0,
+                milestonesFired: [],
+                damageOverride: null,
+                resistsOverride: null,
+                splitUsed: false,
+                lifestealOverride: null,
+              }
+            : e,
+        ),
         anim: {
           from: { ...visual },
           to: { x: targetVisualX, y: targetVisualY, angle: to },
@@ -2875,8 +3666,24 @@ export const useGame = create<GameState>((set, get) => {
         guarding: {},
         hoveredEnemyId: null,
         specialBanners: [],
-        party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, stunned: 0, poison: null })) : party,
-        enemies: get().enemies.map((e) => ({ ...e, stunned: 0, poison: null })),
+        party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, defBuff: null, forcedDefend: false, stunned: 0, poison: null })) : party,
+        enemies: get().enemies.map((e) => ({
+          ...e,
+          stunned: 0,
+          poison: null,
+          regenBlockedTurns: 0,
+          guardBonus: 0,
+          counterReady: false,
+          windup: null,
+          tempDefenseMod: 0,
+          phase: 0,
+          phaseTurn: 0,
+          milestonesFired: [],
+          damageOverride: null,
+          resistsOverride: null,
+          splitUsed: false,
+          lifestealOverride: null,
+        })),
       });
       runTriggers({ kind: 'combat-end', mapId: get().currentMapId });
     },
@@ -2998,7 +3805,8 @@ export const useGame = create<GameState>((set, get) => {
       // Casting is gated by skill: mage spells need 'arcana', cleric 'divine'.
       const castSkill = def.school === 'mage' ? 'arcana' : 'divine';
       if (!hero.skills.includes(castSkill)) return;
-      if (hero.mana < def.manaCost) return;
+      const manaCost = def.manaCost + activeManaTax(s.enemies);
+      if (hero.mana < manaCost) return;
 
       // Build target list based on spell.target
       let target: PendingAction['target'] = null;
@@ -3046,7 +3854,7 @@ export const useGame = create<GameState>((set, get) => {
       // Deduct mana immediately so the bar updates the moment the cast is committed.
       set((cur) => ({
         party: cur.party!.map((c) =>
-          c.id === hero.id ? { ...c, mana: Math.max(0, c.mana - def.manaCost) } : c,
+          c.id === hero.id ? { ...c, mana: Math.max(0, c.mana - manaCost) } : c,
         ),
       }));
 

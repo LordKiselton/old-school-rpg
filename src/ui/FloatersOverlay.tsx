@@ -28,8 +28,9 @@ function enemyAnchor(enemyId: string): { x: number; y: number } | null {
   const proj = projectToView(vp.x, vp.y, s.visual.x, s.visual.y, s.visual.angle);
   if (!proj) return null;
   const v = viewportRect();
-  // Just above where the over-head HP bar sits, so numbers fly off the bar.
-  return { x: v.x + proj.fracX * v.w, y: v.y + v.h * 0.28 };
+  // Match CombatHud's over-head HP bar so heal/damage numbers rise from the same spot.
+  const barTopPct = Math.max(3, 50 - proj.sizeFrac * 50 - 2);
+  return { x: v.x + proj.fracX * v.w, y: v.y + (barTopPct / 100) * v.h };
 }
 
 function FloatingNumber({ f }: { f: Floater }) {

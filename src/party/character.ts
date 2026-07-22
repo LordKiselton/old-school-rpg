@@ -58,6 +58,10 @@ export interface Character {
   shield: number;
   /** Flat attack bonus for `turns` rounds (cleric blessing). Null = none. */
   atkBuff: { amount: number; turns: number } | null;
+  /** Flat defense bonus/penalty for `turns` rounds (blessing / corrosion). */
+  defBuff: { amount: number; turns: number } | null;
+  /** Next available action is forced to Defend (flying-eye fear). */
+  forcedDefend: boolean;
   /** Active poison (necromancer venom): `power` damage at the start of the
    *  hero's turn for `turns` more rounds. Null = not poisoned. */
   poison: { turns: number; power: number } | null;
@@ -460,6 +464,8 @@ export function makeCharacter(draft: CharacterDraft): Character {
     stunned: 0,
     shield: 0,
     atkBuff: null,
+    defBuff: null,
+    forcedDefend: false,
     poison: null,
   };
 }

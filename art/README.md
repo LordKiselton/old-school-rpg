@@ -12,6 +12,8 @@
 | [vfx-prompt.md](vfx-prompt.md) | VFX: slash, poof. Spell-проекции: Magic Arrow, Fireball, Lightning, Heal. | G.28, F |
 | [items-prompt.md](items-prompt.md) | Иконки инвентаря — оружие, броня, зелья, аксессуары. ~25 штук. | B (sword/axe/потя ✓), будущее |
 | [props-prompt.md](props-prompt.md) | Пропсы — двери, сундуки, факелы, алтари, мебель. ~20 штук. | A.1 (campfire ✓), D.13 (chest ✓), D.12, E |
+| [wall-decals.md](wall-decals.md) | Настенный декор (wall twins). **Канон ✓** 7 шт. + факел. Wiring TBD. | декор данжа |
+| [sound-brief.md](sound-brief.md) / [sound-brief.csv](sound-brief.csv) | Звук: **минимум** для композитора (~32 файла). Полный список — [sound-brief-full.csv](sound-brief-full.csv). | G.29 |
 
 ## Что уже готово (актуально на 2026-04-30)
 
@@ -23,6 +25,8 @@
 
 ### Тайлы
 - ✅ wall-stone, floor-stone (dungeon — подключены в код)
+- ✅ wall-stone-torch (глиф `*`, свет)
+- ✅ **wall-decals канон (2026-07-22):** banner, skull, chains, weapons, shelf, grille, relief — файлы в `tiles/`, **ещё не в коде** (см. [wall-decals.md](wall-decals.md))
 - ✅ wall-city, floor-city, floor-plank (есть файлы, **не подключены** — ждут Phase E)
 
 ### Props
@@ -96,6 +100,9 @@ props/chest-closed.png
 props/chest-open.png       ← {prop}-{state} для props со стейтами
 tiles/wall-stone.png       ← wall-{material} / floor-{material}
 tiles/floor-stone.png
+tiles/wall-stone-torch.png ← wall twin (свет), глиф *
+tiles/wall-stone-banner.png / -skull / -chains / -weapons / -shelf / -grille / -relief
+                           ← канон wall-decals (без света), wiring TBD — art/wall-decals.md
 portraits/knight-m-0.png   ← {class}-{gender}-{N} для героев
 ```
 

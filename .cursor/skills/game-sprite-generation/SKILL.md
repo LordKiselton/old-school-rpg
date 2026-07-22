@@ -19,9 +19,9 @@ From one supplied reference (usually a full-color idle sketch or canonical `idle
 
 **Naming:** inspect `C:\old-school-rpg\public\sprites` first and match the convention already used for that character (`ratgangster_idle.png` vs `goblin-idle.png`). Do not overwrite existing files unless requested.
 
-**Output location:** save all four files to `C:\old-school-rpg\public\sprites`.
+**Output location:** save enemy 4-packs to `C:\old-school-rpg\public\sprites\monsters\` (preferred for new bestiary). Legacy enemies may still live in `public\sprites\` root — match the path already used in `enemies.ts`.
 
-**Engine hookup:** in `src/data/enemies.ts`, map `idle`, `hit`, `attack`, and optional `idle2` to the new paths.
+**Engine hookup:** in `src/data/enemies.ts`, map `idle`, `hit`, `attack`, and optional `idle2` to the new paths (e.g. `/sprites/monsters/<name>-idle.png`).
 
 ## Asset contract
 
