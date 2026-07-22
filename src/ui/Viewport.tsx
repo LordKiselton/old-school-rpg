@@ -3,7 +3,7 @@ import { render as raycastRender, type SpriteRender } from '../engine/raycaster'
 import { useGame } from '../engine/state';
 import { ENEMIES, enemySpriteUrl } from '../data/enemies';
 import { NPCS, npcSpriteUrl } from '../data/npcs';
-import { PROPS } from '../data/props';
+import { PROPS, propSpriteUrl } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
 import { enemyVisualPos } from '../engine/projection';
 import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
@@ -35,6 +35,11 @@ export function Viewport() {
       urls.push(biome.wall, biome.floor, biome.door);
       if (biome.ceiling) urls.push(biome.ceiling);
       if (biome.wallTorch) urls.push(biome.wallTorch);
+      if (biome.wallDecals) {
+        for (const url of Object.values(biome.wallDecals)) {
+          if (url) urls.push(url);
+        }
+      }
       if (biome.wallTall) urls.push(biome.wallTall);
       if (biome.sky) urls.push(biome.sky);
       if (biome.wallTopper) urls.push(biome.wallTopper.url);
@@ -46,6 +51,7 @@ export function Viewport() {
     for (const def of Object.values(PROPS)) {
       urls.push(def.spritePath);
       if (def.spritePathOpen) urls.push(def.spritePathOpen);
+      if (def.idle2) urls.push(def.idle2);
     }
     const currentMap = useGame.getState().map;
     if (currentMap) {
@@ -203,13 +209,14 @@ export function Viewport() {
           const alpha = near ? 1 - hideBlend : 1;
           if (alpha < 0.02) continue; // fully faded out during combat
           const def = PROPS[p.type];
-          const url = p.opened && def.spritePathOpen ? def.spritePathOpen : def.spritePath;
+          const url = propSpriteUrl(def, { propId: p.id, now, opened: p.opened });
           sprites.push({
             x: p.x,
             y: p.y,
             image: getImage(url),
             spriteUrl: url,
             feetFrac: getMeta(url).feetFrac,
+            scale: def.spriteScale,
             alpha,
             highlight: !combat && p.id === hoveredPropId,
             // The campfire is a light source — it lights itself, so it never

@@ -140,7 +140,8 @@ interface Encounter {
   enemies: EnemyType[];
   cells: { x: number; y: number }[]; // spawn positions (for chest gating)
   dist: number; // BFS distance from start (play order)
-  hasGolem: boolean;
+  /** Mini-boss / final boss — used for climax-curve verdicts. */
+  isBoss: boolean;
 }
 
 interface ChestSite {
@@ -198,7 +199,12 @@ function extractEncounters(map: GameMap): Encounter[] {
     const types = idxs.map((i) => spawns[i].type);
     const cells = idxs.map((i) => ({ x: spawns[i].x, y: spawns[i].y }));
     const dist = Math.min(...idxs.map((i) => D[spawns[i].y * map.width + spawns[i].x]));
-    encounters.push({ enemies: types, cells, dist, hasGolem: types.includes('golem') });
+    encounters.push({
+      enemies: types,
+      cells,
+      dist,
+      isBoss: types.some((t) => t === 'labyrinth-minotaur' || t === 'crimson-sorcerer' || t === 'golem' || t === 'necromancer'),
+    });
   }
   encounters.sort((a, b) => a.dist - b.dist);
   return encounters;
@@ -612,7 +618,7 @@ const TIME = {
   walkTilesPerEncounter: 12, // explore + reach the next pack/room
   chest: 8,       // approach + open / pick / disarm decision
   door: 4,        // open / key / bash a door
-  doorsTotal: 5,  // golem & necro portals there-and-back + entry
+  doorsTotal: 6,  // minotaur & crimson portals there-and-back + niche lock + entry
   dialogue: 35,   // Bayun: intro + accept + reward (read lines + choices)
   rest: 6,        // campfire rest/save
 };
@@ -745,7 +751,7 @@ function run(
     const counts: Record<string, number> = {};
     for (const t of e.enemies) counts[t] = (counts[t] ?? 0) + 1;
     const parts = Object.entries(counts).map(([t, c]) => `${c}×${ENEMIES[t as EnemyType].name}`);
-    return `E${i + 1} ${e.hasGolem ? '[BOSS] ' : ''}${parts.join(' + ')}`;
+    return `E${i + 1} ${e.isBoss ? '[BOSS] ' : ''}${parts.join(' + ')}`;
   });
 
   const agg: RunAgg = {
@@ -885,23 +891,26 @@ function report(encounters: Encounter[], agg: RunAgg, title: string) {
   else flags.push(`✓ Вайп ${pct(wipeRate)} на полу — здоровый коридор (риск у живого игрока выше).`);
 
   const threats = agg.perEncounter.filter((c) => c.reached).map((c) => c.threat / c.reached);
-  const bossIdx = encounters.findIndex((e) => e.hasGolem);
+  const bossIdx = encounters.findIndex((e) => e.enemies.includes('crimson-sorcerer'));
+  const miniIdx = encounters.findIndex((e) => e.enemies.includes('labyrinth-minotaur'));
   threats.forEach((th, i) => {
-    if (th < 0.02 && !encounters[i].hasGolem) flags.push(`⚠ ${agg.perEncounter[i].label.split(' ').slice(0, 1)} почти без потерь (угроза ${pct(th)} на полу).`);
+    if (th < 0.02 && !encounters[i].isBoss) flags.push(`⚠ ${agg.perEncounter[i].label.split(' ').slice(0, 1)} почти без потерь (угроза ${pct(th)} на полу).`);
   });
-  const boss = agg.perEncounter[bossIdx];
-  if (boss) {
+  for (const idx of [miniIdx, bossIdx]) {
+    const boss = agg.perEncounter[idx];
+    if (!boss) continue;
     const bossKO = boss.kos / boss.reached;
-    if (bossKO < 0.3) flags.push(`⚠ Босс роняет ${bossKO.toFixed(2)} героя/бой — мало напряжения для климакса.`);
-    else flags.push(`✓ Босс роняет ${bossKO.toFixed(2)} героя/бой — ощутимое напряжение.`);
+    const name = encounters[idx].enemies.includes('crimson-sorcerer') ? 'Финал' : 'Мини-босс';
+    if (bossKO < 0.3) flags.push(`⚠ ${name} роняет ${bossKO.toFixed(2)} героя/бой — мало напряжения.`);
+    else flags.push(`✓ ${name} роняет ${bossKO.toFixed(2)} героя/бой — ощутимое напряжение.`);
   }
   if (heroMissRate > 0.35) flags.push(`⚠ Промахи героев ${pct(heroMissRate)} — многовато, ещё снизить HIT_BASE.`);
   else flags.push(`✓ Промахи героев ${pct(heroMissRate)} — комфортно (не miss-spam).`);
   if (bossIdx >= 0) {
     const bossThreat = threats[bossIdx];
-    const maxNonBoss = Math.max(...threats.filter((_, i) => i !== bossIdx));
-    if (bossThreat < maxNonBoss) flags.push(`⚠ Босс (угроза ${pct(bossThreat)}) НЕ самый опасный — пик у обычного боя (${pct(maxNonBoss)}). Кривая немонотонна.`);
-    else flags.push(`✓ Босс — пик угрозы (${pct(bossThreat)}). Кривая к климаксу.`);
+    const maxNonBoss = Math.max(...threats.filter((_, i) => i !== bossIdx && i !== miniIdx), 0);
+    if (bossThreat < maxNonBoss) flags.push(`⚠ Финал (угроза ${pct(bossThreat)}) НЕ самый опасный — пик у обычного боя (${pct(maxNonBoss)}). Кривая немонотонна.`);
+    else flags.push(`✓ Финал — пик угрозы (${pct(bossThreat)}). Кривая к климаксу.`);
   }
 
   // Mana starvation: caster encounters where mana spend hits its ceiling.
@@ -976,11 +985,9 @@ function findFile(rel: string): string {
   throw new Error(`Не нашёл ${rel}`);
 }
 
-/** The whole first-dungeon run: main hall → golem hall → necro lair, in order.
- *  Encounters from all three maps are concatenated; chests re-keyed to the
- *  combined index so loot is awarded after the fight that guards it. */
+/** The whole first-dungeon run: crawl → Яма Минотавра → Чертог Маски. */
 function buildCampaign(): { encounters: Encounter[]; chests: Map<number, ChestSite[]> } {
-  const files = ['m1-test.txt', 'm-golem.txt', 'm-necro.txt'];
+  const files = ['m1-test.txt', 'm-minotaur.txt', 'm-crimson.txt'];
   const encounters: Encounter[] = [];
   const chests = new Map<number, ChestSite[]>();
   for (const f of files) {

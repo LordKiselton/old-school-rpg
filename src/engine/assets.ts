@@ -13,6 +13,7 @@ import { PROPS } from '../data/props';
 import { ITEMS } from '../data/items';
 import { SPELLS } from '../data/spells';
 import { CLASSES } from '../data/classes';
+import { CUTSCENES } from '../data/cutscenes';
 import { waitForAsset } from './sprites';
 
 /** Every static image URL referenced by game data. Deduplicated. */
@@ -26,6 +27,11 @@ export function collectAssetUrls(): string[] {
     urls.add(biome.door);
     if (biome.doorQuest) urls.add(biome.doorQuest);
     if (biome.wallTorch) urls.add(biome.wallTorch);
+    if (biome.wallDecals) {
+      for (const url of Object.values(biome.wallDecals)) {
+        if (url) urls.add(url);
+      }
+    }
     if (biome.wallTall) urls.add(biome.wallTall);
     if (biome.sky) urls.add(biome.sky);
     if (biome.wallTopper) urls.add(biome.wallTopper.url);
@@ -41,12 +47,16 @@ export function collectAssetUrls(): string[] {
   for (const def of Object.values(PROPS)) {
     urls.add(def.spritePath);
     if (def.spritePathOpen) urls.add(def.spritePathOpen);
+    if (def.idle2) urls.add(def.idle2);
   }
   for (const def of Object.values(ITEMS)) {
     if (def.spritePath) urls.add(def.spritePath);
   }
   for (const def of Object.values(SPELLS)) {
     if (def.vfxPath) urls.add(def.vfxPath);
+  }
+  for (const cut of Object.values(CUTSCENES)) {
+    for (const shot of cut.shots) urls.add(shot.image);
   }
   // Portraits: every class × gender × first portrait variant.
   for (const cls of Object.values(CLASSES)) {

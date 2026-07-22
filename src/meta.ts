@@ -1,8 +1,8 @@
 /** Game-wide constants. */
 import type { Lang } from './i18n';
 
-/** Display titles. Shown on the loading screen and main menu (text fallback
- *  until /ui/logo-ru.png or /ui/logo-en.png loads). */
+/** Display titles. Shown on the loading screen and main menu as text for now
+ *  (bitmap logos live in /ui/logo-ru.png / logo-en.png when we switch back). */
 export const GAME_TITLE_RU = 'Багровая Башня';
 export const GAME_TITLE_EN = 'The Crimson Tower';
 

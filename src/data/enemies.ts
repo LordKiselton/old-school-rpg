@@ -519,6 +519,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'potion-health', count: 1, chance: 0.35 },
       { itemId: 'potion-mana', count: 1, chance: 0.2 },
+      { itemId: 'cloak-of-evasion', count: 1, chance: 0.15 },
       { itemId: 'scroll-holy-bolt', count: 1, chance: 0.08 },
     ],
     spritePaths: {
@@ -566,7 +567,6 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'potion-health', count: 2, chance: 0.55 },
       { itemId: 'warhammer', count: 1, chance: 0.12 },
-      { itemId: 'monster-door-key', count: 1, chance: 1 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/labyrinth-minotaur-idle.png',

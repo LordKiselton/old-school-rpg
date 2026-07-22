@@ -65,6 +65,7 @@ export type ItemId =
   | 'rations'
   | 'silver-key'
   | 'monster-door-key'
+  | 'minotaur-horn'
   | ScrollId;
 
 /** Concrete equipment slots on a character. */
@@ -528,12 +529,21 @@ const BASE_ITEMS = {
   },
   'monster-door-key': {
     id: 'monster-door-key',
-    name: 'Клык-ключ',
+    name: 'Ключ Баюна',
     type: 'misc',
     spritePath: '/sprites/items/axe.png',
-    description: 'Костяной клык на цепи. Подходит лишь к одной двери — той, что скалится в глубине.',
+    description: 'Тяжёлый ключ от Чертога Маски. Кот отдал его за рог минотавра.',
     stackable: false,
     weight: 0,
+  },
+  'minotaur-horn': {
+    id: 'minotaur-horn',
+    name: 'Рог минотавра',
+    type: 'misc',
+    spritePath: '/sprites/items/axe.png',
+    description: 'Обломанный рог с бронзовыми кольцами. Баюн ждёт его в Приюте за стеной.',
+    stackable: false,
+    weight: 1,
   },
 } satisfies Record<string, ItemDef>;
 

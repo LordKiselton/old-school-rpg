@@ -54,7 +54,7 @@ import { floaterId, floaterLifetime } from '../combat/floaters';
 import { createUiSlice, type UiSlice } from './slices/ui';
 import type { DamageFx, DamageType } from '../combat/damage';
 import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
-import { isCardinallyAdjacent } from '../world/adjacency';
+import { isCardinallyAdjacent, isCombatAdjacent, expandCombatCluster } from '../world/adjacency';
 import { tileAt } from '../world/map';
 import { buildMap, doorTargetFor, type MapId } from '../world/maps';
 import {
@@ -294,16 +294,16 @@ let questToastSeq = 0;
 /** Monotonic id for the enemy-special banner so it remounts/replays. */
 let specialBannerSeq = 0;
 
-/** Engagement radius² (squared euclid) shared with input.ts. 4 tiles — pulls
- *  nearby standers into the fight (no enemies idling in the combat backdrop)
- *  and raises the danger. */
-const ENGAGE_RADIUS_SQ = 16;
 /** Turn-in-place before NPC dialogue — matches combat entry (`startCombat`). */
 const TURN_TO_NPC_MS = 250;
 
-/** BFS one step from (sx,sy) toward (tx,ty) over walkable floor tiles, avoiding
- *  `blocked` tiles (other enemies). Returns the next tile to move onto, or null
- *  if unreachable / already adjacent (first step would land on the target). */
+/** BFS / greedy one step from (sx,sy) toward (tx,ty) over walkable floor tiles,
+ *  avoiding `blocked` tiles (other enemies). Returns the next tile to move onto,
+ *  or null if unreachable / already combat-adjacent (engage, don't step).
+ *
+ *  Prefers a greedy close that reduces Chebyshev distance (so hunters walk IN
+ *  rather than strafing parallel when the player sidesteps). Falls back to BFS
+ *  only when every improving neighbor is blocked (path around a wall). */
 function bfsStepToward(
   map: GameMap,
   sx: number,
@@ -312,7 +312,38 @@ function bfsStepToward(
   ty: number,
   blocked: Set<number>,
 ): { x: number; y: number } | null {
+  if (isCombatAdjacent(sx, sy, tx, ty)) return null;
+
   const key = (x: number, y: number) => y * map.width + x;
+  const distScore = (x: number, y: number) => {
+    const dx = Math.abs(x - tx);
+    const dy = Math.abs(y - ty);
+    // Chebyshev primary — closes the gap instead of sliding sideways;
+    // Manhattan breaks remaining ties.
+    return Math.max(dx, dy) * 1000 + (dx + dy);
+  };
+  const hereScore = distScore(sx, sy);
+
+  // Greedy: best orthogonal neighbor that strictly improves the score.
+  let greedy: { x: number; y: number } | null = null;
+  let greedyScore = hereScore;
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+    // N/S before E/W — when scores tie after Chebyshev, prefer closing the
+    // forward axis the player usually cares about in corridors.
+    const nx = sx + dx;
+    const ny = sy + dy;
+    if (nx === tx && ny === ty) return null; // would land on party — engage
+    if (tileAt(map, nx, ny) !== 'floor') continue;
+    if (blocked.has(key(nx, ny))) continue;
+    const sc = distScore(nx, ny);
+    if (sc < greedyScore) {
+      greedyScore = sc;
+      greedy = { x: nx, y: ny };
+    }
+  }
+  if (greedy) return greedy;
+
+  // No improving step (walled in on the direct approaches) — BFS around.
   const start = key(sx, sy);
   const goal = key(tx, ty);
   const prev = new Map<number, number>();
@@ -322,12 +353,12 @@ function bfsStepToward(
   while (queue.length && !found) {
     const next: [number, number][] = [];
     for (const [x, y] of queue) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
         const nx = x + dx, ny = y + dy;
         const k = key(nx, ny);
         if (seen.has(k)) continue;
         if (nx === tx && ny === ty) { prev.set(k, key(x, y)); found = true; break; }
-        if (tileAt(map, nx, ny) !== 'floor') continue; // walls + doors block
+        if (tileAt(map, nx, ny) !== 'floor') continue;
         if (blocked.has(k)) continue;
         seen.add(k);
         prev.set(k, key(x, y));
@@ -338,7 +369,6 @@ function bfsStepToward(
     queue = next;
   }
   if (!found) return null;
-  // Walk back from goal to the first step out of start.
   let cur = goal;
   let step = goal;
   while (prev.get(cur) !== start && prev.has(cur)) {
@@ -348,7 +378,7 @@ function bfsStepToward(
   step = prev.get(cur) === start ? cur : step;
   const fx = step % map.width;
   const fy = Math.floor(step / map.width);
-  if (fx === tx && fy === ty) return null; // already adjacent — engage, don't step
+  if (fx === tx && fy === ty) return null;
   return { x: fx, y: fy };
 }
 
@@ -1024,12 +1054,33 @@ export const useGame = create<GameState>((set, get) => {
       if (itemDrops.length > 0) {
         get().addItems(itemDrops);
       }
-      // World flags: boss deaths drive Bayun's quest (golem → fang-key, necro → reward).
+      // World flags: boss deaths drive Bayun's quest line.
       const killedType = (killedEnemy as Enemy).type;
       if (killedType === 'golem' || killedType === 'necromancer') {
         // NB: legacy bare keys (predate the dotted convention); kept as-is so
         // existing dialogue conditions & saves keep matching.
         get().setWorldFlag(killedType === 'golem' ? 'golem-slain' : 'necro-slain');
+      }
+      if (killedType === 'labyrinth-minotaur') {
+        get().setWorldFlag('minotaur-slain');
+        get().addItems([{ itemId: 'minotaur-horn', count: 1 }]);
+        get().advanceQuest('cat-bargain', 1);
+        appendLog({ kind: 'info', text: 'Вы добыли рог минотавра.' });
+      }
+      if (killedType === 'crimson-sorcerer') {
+        get().setWorldFlag('crimson-slain');
+        get().advanceQuest('cat-bargain', 2);
+        appendLog({ kind: 'info', text: 'Багровый колдун пал. Вернитесь к Баюну.' });
+        set((s) => ({
+          questToasts: [
+            ...s.questToasts,
+            { id: ++questToastSeq, text: 'Колдун повержен — вернитесь к Баюну', kind: 'completed' as const },
+          ].slice(-8),
+        }));
+      }
+      if (killedType === 'night-lady') {
+        const q = get().quests['quiet-niche'];
+        if (q?.status === 'active') get().completeQuest('quiet-niche');
       }
       // A slain thief drops whatever it pilfered — returned to the party.
       const stolen = (killedEnemy as Enemy).stolenItems;
@@ -1085,68 +1136,115 @@ export const useGame = create<GameState>((set, get) => {
     return null;
   }
 
-  /** Once per round: aggroed (or now-spotting) enemies OUTSIDE the fight take a
-   *  BFS step toward the party; if one ends up within the pull radius, with LOS
-   *  and a free staging tile (fight under the 6-cap), it JOINS — slides onto the
-   *  staging tile and is appended to the fight's queue + turn order (acting once
-   *  promoted into a freed front slot, i.e. next round at the earliest). Mirrors
-   *  the necromancer-summon join recipe. Wall-aware via staging-tile freeness. */
+  /**
+   * Once per new combat round: outsiders who are aggroed (or just spotted)
+   * walk one tile toward the party. Then anyone next to the party OR next to
+   * a living fighter already in the fight may JOIN (pack chain, cap 6).
+   *
+   * Join seating:
+   *  - Prefer an empty FRONT slot (slide in — attackable immediately).
+   *  - Else WAITING on the tile they stand on (no deep staging teleport).
+   */
   function reinforceStep(now: number) {
     const s = get();
     if (!s.combat || s.combat.ended || !s.map || !s.party) return;
     const map = s.map;
     const px = s.logical.x, py = s.logical.y;
-    const REINFORCE_PULL_SQ = 16; // ~4 tiles
     const ENEMY_CAP = 6;
 
-    const fightIds = new Set<string>([
-      ...(s.combat.frontSlots.map((sl) => sl.enemyId).filter(Boolean) as string[]),
-      ...s.combat.waitingIds,
-    ]);
-    let fightCount = fightIds.size;
-    if (fightCount >= ENEMY_CAP) return;
+    const fightIds = new Set<string>(s.combat.enemyIds);
+    let fightCount = [...fightIds].filter((id) => {
+      const e = s.enemies.find((x) => x.id === id);
+      return !!e && e.hp > 0;
+    }).length;
 
+    const occKey = (x: number, y: number) => Math.round(y) * map.width + Math.round(x);
     const occupied = new Set<number>();
-    for (const e of s.enemies) if (e.hp > 0) occupied.add(e.y * map.width + e.x);
-    const occKey = new Set(s.enemies.filter((e) => e.hp > 0).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
-    const stagingFree = computeStagingTiles(map, px, py, s.logical.facing)
-      .filter((t) => !occKey.has(`${t.x},${t.y}`));
+    for (const e of s.enemies) if (e.hp > 0) occupied.add(occKey(e.x, e.y));
+
+    let frontSlots = s.combat.frontSlots.map((sl) => ({ ...sl }));
+    let waitingIds = s.combat.waitingIds.slice();
+    let enemyIds = s.combat.enemyIds.slice();
+    let turnOrder = s.combat.turnOrder.slice();
 
     const moves = new Map<string, { x: number; y: number; fromX: number; fromY: number }>();
     const aggroed = new Set<string>();
-    const joinIds: string[] = [];
+    // Planned grid position after this pulse's walk (before formation slide).
+    const at = new Map<string, { x: number; y: number }>();
+    for (const e of s.enemies) if (e.hp > 0) at.set(e.id, { x: Math.round(e.x), y: Math.round(e.y) });
 
+    // ── 1. Walk ─────────────────────────────────────────────────────────
     for (const e of s.enemies) {
       if (e.hp <= 0 || fightIds.has(e.id)) continue;
       const def = ENEMIES[e.type];
       const d2 = (px - e.x) ** 2 + (py - e.y) ** 2;
       const sees = d2 <= def.vision * def.vision && hasLineOfSight(map, e.x, e.y, px, py);
-      if (!e.aggro && !sees) continue;          // not alerted → ignore
+      if (!e.aggro && !sees) continue;
       if (!e.aggro && sees) aggroed.add(e.id);
 
-      // March one tile toward the party.
-      occupied.delete(e.y * map.width + e.x);
+      occupied.delete(occKey(e.x, e.y));
       const step = bfsStepToward(map, e.x, e.y, px, py, occupied);
       const nx = step ? step.x : e.x;
       const ny = step ? step.y : e.y;
-      occupied.add(ny * map.width + nx);
+      occupied.add(occKey(nx, ny));
+      at.set(e.id, { x: nx, y: ny });
+      if (step) moves.set(e.id, { x: nx, y: ny, fromX: e.x, fromY: e.y });
+    }
 
-      const nd2 = (px - nx) ** 2 + (py - ny) ** 2;
-      if (fightCount < ENEMY_CAP && nd2 <= REINFORCE_PULL_SQ
-          && stagingFree.length > 0 && hasLineOfSight(map, nx, ny, px, py)) {
-        // Join: slide straight onto a free staging tile.
-        occupied.delete(ny * map.width + nx);
-        const tile = stagingFree.shift()!;
-        occupied.add(tile.y * map.width + tile.x);
-        moves.set(e.id, { x: tile.x, y: tile.y, fromX: e.x, fromY: e.y });
-        joinIds.push(e.id);
+    // Contact tiles for pack joins: party + every living fighter's grid seat,
+    // plus each joiner's ARRIVAL tile (kept even if they slide into a front
+    // slot — otherwise B standing behind A loses adjacency mid-pulse).
+    const contact: { x: number; y: number }[] = [{ x: px, y: py }];
+    for (const id of fightIds) {
+      const e = s.enemies.find((x) => x.id === id);
+      if (!e || e.hp <= 0) continue;
+      contact.push({ x: Math.round(e.x), y: Math.round(e.y) });
+    }
+
+    const nearFight = (x: number, y: number) =>
+      contact.some((a) => isCombatAdjacent(a.x, a.y, x, y));
+
+    // ── 2. Join passes (chain: A joins → B next to A's arrival can join) ─
+    let joined = 0;
+    let progress = true;
+    while (progress && fightCount < ENEMY_CAP) {
+      progress = false;
+      for (const e of s.enemies) {
+        if (e.hp <= 0 || fightIds.has(e.id) || fightCount >= ENEMY_CAP) continue;
+        if (!e.aggro && !aggroed.has(e.id)) continue;
+        const pos = at.get(e.id);
+        if (!pos || !nearFight(pos.x, pos.y)) continue;
+
+        fightIds.add(e.id);
         fightCount++;
-      } else if (step) {
-        moves.set(e.id, { x: nx, y: ny, fromX: e.x, fromY: e.y });
+        joined++;
+        progress = true;
+        contact.push({ x: pos.x, y: pos.y });
+        if (!enemyIds.includes(e.id)) enemyIds.push(e.id);
+        turnOrder = [...turnOrder, { kind: 'enemy' as const, id: e.id }];
+
+        const freeIdx = frontSlots.findIndex((sl) => !sl.enemyId);
+        const from = moves.get(e.id) ?? { x: e.x, y: e.y, fromX: e.x, fromY: e.y };
+        if (freeIdx >= 0) {
+          const slot = frontSlots[freeIdx];
+          frontSlots = frontSlots.map((sl, i) => (i === freeIdx ? { ...sl, enemyId: e.id } : sl));
+          occupied.delete(occKey(pos.x, pos.y));
+          occupied.add(occKey(slot.x, slot.y));
+          moves.set(e.id, {
+            x: slot.x,
+            y: slot.y,
+            fromX: from.fromX ?? e.x,
+            fromY: from.fromY ?? e.y,
+          });
+          at.set(e.id, { x: Math.round(slot.x), y: Math.round(slot.y) });
+          contact.push({ x: Math.round(slot.x), y: Math.round(slot.y) });
+        } else {
+          waitingIds = [...waitingIds, e.id];
+        }
       }
     }
 
-    if (moves.size === 0 && joinIds.length === 0 && aggroed.size === 0) return;
+    if (moves.size === 0 && joined === 0 && aggroed.size === 0) return;
 
     set((st) => {
       if (!st.combat) return st;
@@ -1157,19 +1255,17 @@ export const useGame = create<GameState>((set, get) => {
         if (m) ne = { ...ne, x: m.x, y: m.y, move: { fromX: m.fromX, fromY: m.fromY, t0: now, duration: 320 } };
         return ne;
       });
-      const combat = joinIds.length > 0
-        ? {
-            ...st.combat,
-            enemyIds: [...st.combat.enemyIds, ...joinIds.filter((id) => !st.combat!.enemyIds.includes(id))],
-            waitingIds: [...st.combat.waitingIds, ...joinIds],
-            turnOrder: [...st.combat.turnOrder, ...joinIds.map((id) => ({ kind: 'enemy' as const, id }))],
-          }
+      const combat = joined > 0
+        ? { ...st.combat, enemyIds, waitingIds, frontSlots, turnOrder }
         : st.combat;
       return { enemies, combat };
     });
 
-    if (joinIds.length > 0) {
-      appendLog({ kind: 'info', text: joinIds.length === 1 ? 'Враг присоединяется к бою!' : `Подкрепление: +${joinIds.length} врага!` });
+    if (joined > 0) {
+      appendLog({
+        kind: 'info',
+        text: joined === 1 ? 'Враг присоединяется к бою!' : `Подкрепление: +${joined} врага!`,
+      });
     }
   }
 
@@ -2564,32 +2660,54 @@ export const useGame = create<GameState>((set, get) => {
     const moved = new Map<string, { x: number; y: number }>();
     let changed = false;
 
-    // Phase 1: free slots whose enemies have passed the death-hold window.
+    const isLiving = (id: string | null | undefined) => {
+      if (!id) return false;
+      const e = s.enemies.find((en) => en.id === id);
+      return !!e && e.hp > 0;
+    };
+    const livingFrontCount = () => nextSlots.filter((sl) => isLiving(sl.enemyId)).length;
+    const livingWaiters = () => nextWaiting.some((id) => isLiving(id));
+
+    // Phase 1: free dead seats. Normally after DEATH_HOLD so the corpse can
+    // play out; IMMEDIATELY if the front has no living target but waiters are
+    // queued — otherwise the hero turn softlocks (`performHeroAction` needs a
+    // living front seat).
     for (let i = 0; i < nextSlots.length; i++) {
       const slot = nextSlots[i];
       if (!slot.enemyId) continue;
       const e = s.enemies.find((en) => en.id === slot.enemyId);
-      if (!e) continue;
+      if (!e) {
+        nextSlots[i] = { ...slot, enemyId: null };
+        changed = true;
+        continue;
+      }
       if (e.hp > 0 || e.diedAt == null) continue;
-      if (now - e.diedAt < DEATH_HOLD_MS) continue;
+      const softlocked = livingFrontCount() === 0 && livingWaiters();
+      if (!softlocked && now - e.diedAt < DEATH_HOLD_MS) continue;
       nextSlots[i] = { ...slot, enemyId: null };
       changed = true;
     }
 
-    // (Freed slots are now filled by waiting enemies on THEIR OWN turn — they
-    // march into the gap and strike the same turn, see startEnemyTurn. No
-    // tick-level auto-fill here any more.)
+    // Phase 2: slide waiters into empty front seats right away so they are
+    // attackable (and the fight can't stall with only back-rank bodies).
+    while (true) {
+      const freeIdx = nextSlots.findIndex((sl) => !sl.enemyId);
+      if (freeIdx < 0) break;
+      const waiterId = nextWaiting.find((id) => isLiving(id));
+      if (!waiterId) break;
+      nextWaiting = nextWaiting.filter((id) => id !== waiterId);
+      const slot = nextSlots[freeIdx];
+      nextSlots[freeIdx] = { ...slot, enemyId: waiterId };
+      moved.set(waiterId, { x: slot.x, y: slot.y });
+      changed = true;
+    }
 
     // Phase 3: a LONE survivor standing on a flank steps in to the centre
     // (one enemy off to the side looks odd). Only when a single enemy remains
     // and the centre is free — never a multi-enemy sideways shuffle. Gated to
     // round ≥ 2 so an enemy that just approached on a diagonal first SETTLES on
     // its near flank (round 1), then marches to the centre the NEXT round.
-    const live = nextSlots.filter((sl) => {
-      if (!sl.enemyId) return false;
-      const e = s.enemies.find((en) => en.id === sl.enemyId);
-      return e && e.hp > 0;
-    });
+    const live = nextSlots.filter((sl) => isLiving(sl.enemyId));
     if (live.length === 1 && (s.combat?.round ?? 1) >= 2 && nextSlots[0] && !nextSlots[0].enemyId) {
       const loneIdx = nextSlots.findIndex((sl) => sl.enemyId === live[0].enemyId);
       if (loneIdx > 0) {
@@ -2608,8 +2726,7 @@ export const useGame = create<GameState>((set, get) => {
         enemies: st.enemies.map((en) => {
           const m = moved.get(en.id);
           if (!m) return en;
-          // Reinforcement steps forward from its staging tile into the freed
-          // slot — slide (it's already on-screen in the rank), no fade-pop.
+          // Reinforcement / waiter steps into the freed front seat.
           return {
             ...en,
             x: m.x,
@@ -3122,9 +3239,7 @@ export const useGame = create<GameState>((set, get) => {
         questToasts: [],
         pendingCutscene: null,
       });
-      // The dungeon's through-line (golem → fang-key → necromancer) is driven
-      // by Bayun's quest, taken in conversation. The cache side-quest is ambient.
-      get().startQuest('hidden-cache');
+      // Quests start only via Bayun (or other authored handoffs) — no auto-sides.
       runTriggers({ kind: 'game-start' });
     },
 
@@ -3136,27 +3251,39 @@ export const useGame = create<GameState>((set, get) => {
       const py = s.logical.y;
       const now = performance.now();
 
-      // 1. Engagement is checked from CURRENT positions — an enemy already in
-      //    range engages from where it stands and does NOT take a pursuit step
-      //    this same turn (that step's slide would be cut short by the
-      //    combat-entry slide, looking like it "teleports" mid-stride).
-      //    Combat always wins over a peaceful NPC greet on the same step.
-      const inEngage = (e: Enemy) => {
+      // Seeds = combat-adjacent AND line-of-sight from the party. Diagonal
+      // Chebyshev contact around a wall corner has no LOS (see los.ts) — do
+      // not start a fight that would turn the camera into the wall. Pack
+      // buddies behind the seed are still pulled via expandCombatCluster.
+      const inEngage = (e: { hp: number; x: number; y: number }) => {
         if (e.hp <= 0) return false;
-        const dx = px - e.x;
-        const dy = py - e.y;
-        return dx * dx + dy * dy <= ENGAGE_RADIUS_SQ && hasLineOfSight(map, e.x, e.y, px, py);
+        const ex = Math.round(e.x);
+        const ey = Math.round(e.y);
+        return isCombatAdjacent(px, py, ex, ey) && hasLineOfSight(map, px, py, ex, ey);
       };
-      const group = s.enemies.filter(inEngage);
-      if (group.length > 0) {
+
+      const queueEngage = (seeds: Enemy[]) => {
+        const group = expandCombatCluster(seeds, get().enemies, 6);
+        if (group.length === 0) return;
+        const ids = new Set(group.map((e) => e.id));
         set({
-          enemies: s.enemies.map((e) =>
-            inEngage(e) && !e.aggro ? { ...e, aggro: true, aggroAt: now } : e),
+          enemies: get().enemies.map((e) =>
+            ids.has(e.id) && !e.aggro ? { ...e, aggro: true, aggroAt: now } : e),
         });
-        const focus = group.reduce((b, e) =>
-          (px - e.x) ** 2 + (py - e.y) ** 2 < (px - b.x) ** 2 + (py - b.y) ** 2 ? e : b, group[0]);
-        // Defer the fight until the party's step animation finishes (tickAnim).
+        // Face a LOS-visible fighter (seed), not a packmate behind the corner.
+        const visible = group.filter((e) =>
+          hasLineOfSight(map, px, py, Math.round(e.x), Math.round(e.y)));
+        const focusPool = visible.length > 0 ? visible : group;
+        const focus = focusPool.reduce((b, e) =>
+          (px - e.x) ** 2 + (py - e.y) ** 2 < (px - b.x) ** 2 + (py - b.y) ** 2 ? e : b,
+        focusPool[0]);
         set({ pendingEngage: { ids: group.map((e) => e.id), focusX: focus.x, focusY: focus.y }, pendingNpcTalk: null });
+      };
+
+      // 1. Already adjacent → engage pack (no pursuit this tick).
+      const immediate = s.enemies.filter(inEngage);
+      if (immediate.length > 0) {
+        queueEngage(immediate);
         return;
       }
 
@@ -3171,9 +3298,8 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
 
-      // 2. Nobody in range → aggro on sight + hunters step one tile toward the
-      //    party. (Pursuit only happens when NOT engaging, so a step always
-      //    finishes before any combat begins.)
+      // 2. Nobody adjacent → aggro on sight + hunters step one tile toward the
+      //    party. (Pursuit only when NOT engaging, so a step finishes cleanly.)
       const occupied = new Set<number>();
       for (const e of s.enemies) if (e.hp > 0) occupied.add(e.y * map.width + e.x);
 
@@ -3189,25 +3315,20 @@ export const useGame = create<GameState>((set, get) => {
         let aggroAt = e.aggroAt;
         const newlySpotted = sees && !aggro;
         if (newlySpotted) { aggro = true; aggroAt = now; }
-        // Lose interest only if it has wandered well out of sight range.
         if (!sees && aggro && d2 > (def.vision + 3) * (def.vision + 3)) { aggro = false; aggroAt = null; }
 
         if (!aggro) return e.aggro === aggro ? e : { ...e, aggro, aggroAt };
 
-        // The turn it FIRST spots the party it reacts in place (no lunge) —
-        // pursuit begins next tick.
+        // First sight: react in place; chase starts next tick.
         if (newlySpotted) return { ...e, aggro, aggroAt, moveTick: 0 };
 
-        // Cadence: accumulate `tickWeight` (a turn-in-place adds only 0.5, so a
-        // turn advances a hunter half as far as a real step) and move once it
-        // reaches `moveEvery` (golem lumbers at 2).
         const tick = e.moveTick + tickWeight;
         if (tick < def.moveEvery) return { ...e, aggro, aggroAt, moveTick: tick };
 
         occupied.delete(e.y * map.width + e.x);
         const step = bfsStepToward(map, e.x, e.y, px, py, occupied);
         if (!step) {
-          occupied.add(e.y * map.width + e.x); // stays put (adjacent or blocked)
+          occupied.add(e.y * map.width + e.x);
           return { ...e, aggro, aggroAt, moveTick: 0 };
         }
         occupied.add(step.y * map.width + step.x);
@@ -3222,6 +3343,9 @@ export const useGame = create<GameState>((set, get) => {
         };
       });
       set({ enemies: next });
+
+      // 3. A hunter may have just stepped adjacent — pull his pack too.
+      queueEngage(get().enemies.filter(inEngage));
     },
 
     /**
@@ -3493,8 +3617,7 @@ export const useGame = create<GameState>((set, get) => {
       const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
       if (inFight.length === 0) return;
 
-      // Quest: facing the golem advances the main quest to its boss stage.
-
+      // Boss encounters may advance quest stages via on-death hooks.
       const dx = faceX - logical.x;
       const dy = faceY - logical.y;
 
@@ -3532,24 +3655,17 @@ export const useGame = create<GameState>((set, get) => {
       const candidates = computeSlotCandidates(map, logical.x, logical.y, facing, blocked);
       const { slots, waiting } = assignEnemiesToSlots(candidates, inFight, logical.x, logical.y, facing);
 
-      // Front slots (active) + back staging tiles (reinforcements, visible).
+      // Front slots (active). Waiters stay on the tile they already occupy —
+      // no deep staging teleport (that parked overflow 3–5 tiles away and made
+      // them look like bystanders / untargetable ghosts).
       const formation = new Map<string, { x: number; y: number }>();
       for (const slot of slots) {
         if (slot.enemyId) formation.set(slot.enemyId, { x: slot.x, y: slot.y });
       }
-      const staging = computeStagingTiles(map, logical.x, logical.y, facing, blocked);
-      // Validated rally point when staging is wall-blocked / empty: fall back to
-      // a real front-slot tile (guard B guarantees ≥1), never a raw px+2 that
-      // could land inside a wall.
-      const rally = staging.length > 0
-        ? staging[staging.length - 1]
-        : (slots[0] ? { x: slots[0].x, y: slots[0].y } : { x: logical.x, y: logical.y });
-      waiting.forEach((id, i) => {
-        // Park each waiter on a staging tile; if we ran out, clump on the rally
-        // point behind the line — still slides forward on promotion.
-        const t = staging.length > 0 ? staging[Math.min(i, staging.length - 1)] : rally;
-        formation.set(id, t);
-      });
+      for (const id of waiting) {
+        const e = inFight.find((x) => x.id === id);
+        if (e) formation.set(id, { x: e.x, y: e.y });
+      }
       // Slide EVERY engaged enemy from where it stood into its formation tile
       // (front or back rank) — no snap, no fade-in from nowhere.
       const combatNow = performance.now();
@@ -3724,6 +3840,10 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     performHeroAction: (action, targetEnemyId, guardAllyId) => {
+      const s0 = get();
+      if (!s0.combat || s0.combat.pending || !s0.combat.awaitingHero || !s0.party) return;
+      // Break softlock: dead front + living waiters → promote before targeting.
+      checkSlotPromotion(performance.now());
       const s = get();
       if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
       const ref = s.combat.turnOrder[s.combat.activeIdx];

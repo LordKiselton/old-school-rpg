@@ -30,8 +30,9 @@
 - ✅ wall-city, floor-city, floor-plank (есть файлы, **не подключены** — ждут Phase E)
 
 ### Props
-- ✅ campfire (safe-tile, A.1)
-- ✅ chest-closed, chest-open (D.13 минимум, A.3-flow)
+- ✅ campfire (safe-tile, A.1) — паспорт `prop-campfire.md`
+- ✅ chest-closed, chest-open (D.13) — паспорт `prop-chest.md`
+- ✅ door-wood-closed + door-monster-closed (D.12) — паспорта `prop-door-wood.md`, `prop-door-monster.md`
 
 ### Items
 - ✅ sword, axe (оружие, B.5)

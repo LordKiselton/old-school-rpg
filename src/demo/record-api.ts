@@ -3,7 +3,7 @@
  * Movement and UI clicks happen in the browser via Playwright; this API
  * exposes pathfinding and state queries only.
  */
-import { useGame, type Facing } from '../engine/state';
+import { useGame, type Facing, angleForFacing } from '../engine/state';
 import { tileAt, type GameMap } from '../world/map';
 import { findPath } from './helpers';
 import { SPELLS } from '../data/spells';
@@ -334,6 +334,58 @@ export function installRecordApi(): void {
       }
       return true;
     },
+
+    /** Instant party placement for screenshot / showcase tooling. */
+    teleport(x: number, y: number, facing: Facing = 1): void {
+      const game = useGame.getState();
+      if (game.combat) return;
+      game.setLogical({ x, y, facing });
+      useGame.setState({
+        visual: { x: x + 0.5, y: y + 0.5, angle: angleForFacing(facing) },
+        anim: null,
+      });
+    },
+
+    playCutscene(id: string): void {
+      useGame.getState().playCutscene(id);
+    },
+
+    listAliveEnemies(): { id: string; type: string; x: number; y: number }[] {
+      return useGame.getState().enemies
+        .filter((e) => e.hp > 0)
+        .map((e) => ({ id: e.id, type: e.type, x: e.x, y: e.y }));
+    },
+
+    listNpcs(): { id: string; type: string; x: number; y: number }[] {
+      return useGame.getState().npcs
+        .filter((n) => !n.gone)
+        .map((n) => ({ id: n.id, type: n.type, x: n.x, y: n.y }));
+    },
+
+    hideRecordCursor(hide = true): void {
+      const cur = document.getElementById('record-cursor');
+      if (cur) cur.style.display = hide ? 'none' : '';
+    },
+
+    /** Start combat with nearby enemies (Chebyshev ≤ 1 + LOS), for screenshots. */
+    forceEngageNearby(): boolean {
+      const s = useGame.getState();
+      if (s.combat || !s.map) return false;
+      const { x: px, y: py } = s.logical;
+      const group = s.enemies.filter((e) => {
+        if (e.hp <= 0) return false;
+        const d = Math.max(Math.abs(e.x - px), Math.abs(e.y - py));
+        return d <= 1;
+      });
+      if (group.length === 0) return false;
+      const focus = group[0];
+      useGame.getState().startCombat(
+        group.map((e) => e.id),
+        focus.x,
+        focus.y,
+      );
+      return true;
+    },
   };
 }
 
@@ -358,6 +410,12 @@ declare global {
       spendAllLevelUpPoints: () => void;
       healPartyAfterCombat: () => void;
       waitCombatReady: () => boolean;
+      teleport: (x: number, y: number, facing?: Facing) => void;
+      playCutscene: (id: string) => void;
+      listAliveEnemies: () => { id: string; type: string; x: number; y: number }[];
+      listNpcs: () => { id: string; type: string; x: number; y: number }[];
+      hideRecordCursor: (hide?: boolean) => void;
+      forceEngageNearby: () => boolean;
     };
   }
 }

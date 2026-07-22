@@ -92,87 +92,193 @@ export const DIALOGUES: Record<string, Dialogue> = {
   bayun: {
     id: 'bayun',
     entries: [
-      // Necromancer dealt with → final payout.
-      { cond: { flag: 'necro-slain', questActive: 'cat-bargain' }, node: 'reward' },
-      // Golem down, key not yet handed over → give the fang-key.
-      { cond: { flag: 'golem-slain', questActive: 'cat-bargain', notFlag: 'cat-gave-key' }, node: 'give-key' },
-      // Key given, necromancer still alive → nudge toward the bone door.
-      { cond: { questActive: 'cat-bargain', flag: 'cat-gave-key' }, node: 'remind-necro' },
-      // Quest taken, golem still stomping → nudge toward the door.
-      { cond: { questActive: 'cat-bargain' }, node: 'remind-golem' },
+      { cond: { flag: 'crimson-slain', questActive: 'cat-bargain' }, node: 'reward' },
+      { cond: { flag: 'crimson-slain', questCompleted: 'cat-bargain' }, node: 'after-demo' },
+      {
+        cond: { flag: 'minotaur-slain', questActive: 'cat-bargain', notFlag: 'cat-gave-key', hasItem: 'minotaur-horn' },
+        node: 'give-key',
+      },
+      { cond: { questActive: 'cat-bargain', flag: 'cat-gave-key' }, node: 'remind-crimson' },
+      { cond: { questActive: 'cat-bargain' }, node: 'hub' },
+      { cond: { questCompleted: 'cat-bargain' }, node: 'after-demo' },
     ],
     start: 'intro',
     nodes: {
       intro: {
         text:
-          'Мрррр… живое, тёплое. Я — Баюн, кот этих залов. Спал бы да видел сны, но два горя не дают: железный истукан за дверью топочет, а в дальнем зале, за костяной створкой, скалится тот, кто будит мёртвых. Поможешь — отплачу́.',
+          'Мрр. Живые… редкость. Я Баюн. Колдун сбросил вас вниз, как и прочих. Выхода сверху нет — только через Чертог Маски. Дверь туда на мой ключ. Ключ — за рог минотавра из Ямы. Берётесь?',
         options: [
-          { text: 'Костяная створка? Кто там?', to: 'about-necro' },
-          { text: 'А железный?', to: 'about-golem' },
-          { text: 'Кто ты, кот?', to: 'about-self' },
-          { text: '(Отойти)', to: 'end' },
-        ],
-      },
-      'about-necro': {
-        text:
-          'Некромант. Это он тревожит мой сон и плодит костяков. Дверь к нему заперта на клык — и клык тот будет у меня, как уймёшь железного стража. Берёшься за оба дела?',
-        options: [
-          { text: 'Берусь.', effects: [{ kind: 'quest-start', quest: 'cat-bargain' }], to: 'accept' },
-          { text: 'Подумаю.', to: 'intro' },
-        ],
-      },
-      'about-golem': {
-        text:
-          'Железный голем — страж. Сердце из железа, поступь как гром. Свали его за обычной дверью — и я отдам тебе клык-ключ от костяной двери.',
-        options: [{ text: 'Ясно.', to: 'intro' }],
-      },
-      'about-self': {
-        text:
-          'Кот Баюн. Пою сны тем, кто слушает, и сказки тем, кто платит. Я был здесь ещё до этого камня… или камень был при мне? Мрр, не упомню.',
-        options: [
-          { text: 'Вернёмся к делу.', to: 'intro' },
+          {
+            text: 'Берусь.',
+            effects: [{ kind: 'quest-start', quest: 'cat-bargain' }],
+            to: 'accept',
+          },
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: 'Кто ты?', to: 'about-self' },
           { text: '(Отойти)', to: 'end' },
         ],
       },
       accept: {
-        text: 'Сперва железный — за обычной дверью. Свали его и возвращайся за ключом. Кот подождёт.',
-        options: [{ text: 'Иду.', to: 'end' }],
-      },
-      'remind-golem': {
-        text: 'Железный всё топчет за дверью — слышишь эхо? Свали его, и получишь клык-ключ.',
+        text:
+          'Сырой Склон ведёт к Яме. Свали минотавра, принеси рог — получишь ключ. Перед Ямой и перед Чертогом есть костры: грейтесь с умом.',
         options: [
-          { text: 'Уже иду.', to: 'end' },
-          { text: 'Напомни про дверь.', to: 'about-necro' },
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: 'Иду.', to: 'end' },
+        ],
+      },
+      hub: {
+        text: 'Ну? Рог ещё не пахнет камнем. Или хочешь слухов?',
+        options: [
+          { text: 'Напомни про Яму.', to: 'remind-horn' },
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: '(Отойти)', to: 'end' },
+        ],
+      },
+      'remind-horn': {
+        text: 'Сырой Склон — вниз по развилке. Тролль, потом костёр, потом дверь в Яму. Рог — мне.',
+        options: [
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: 'Иду.', to: 'end' },
+        ],
+      },
+      'sides-menu': {
+        text: 'Чешуя полна чужих дел. Слушай.',
+        options: [
+          {
+            text: 'Про тайник искателя.',
+            cond: { questInactive: 'hidden-cache' },
+            once: true,
+            to: 'side-cache',
+          },
+          {
+            text: 'Про Тихую Нишу.',
+            cond: { questInactive: 'quiet-niche' },
+            once: true,
+            to: 'side-niche',
+          },
+          {
+            text: 'Про тайник.',
+            cond: { questActive: 'hidden-cache' },
+            to: 'side-cache-remind',
+          },
+          {
+            text: 'Про нишу.',
+            cond: { questActive: 'quiet-niche' },
+            to: 'side-niche-remind',
+          },
+          {
+            text: 'Про тайник.',
+            cond: { questCompleted: 'hidden-cache' },
+            to: 'side-cache-done',
+          },
+          {
+            text: 'Про нишу.',
+            cond: { questCompleted: 'quiet-niche' },
+            to: 'side-niche-done',
+          },
+          {
+            text: 'Берусь за уговор.',
+            cond: { questInactive: 'cat-bargain' },
+            effects: [{ kind: 'quest-start', quest: 'cat-bargain' }],
+            to: 'accept',
+          },
+          { text: 'Хватит.', to: 'end' },
+        ],
+      },
+      'side-cache': {
+        text:
+          'В Залах Чешуи сундук погибшего. Замок злой, ловушка злее. Вскроете — добыча ваша.',
+        options: [
+          {
+            text: 'Запомню.',
+            effects: [{ kind: 'quest-start', quest: 'hidden-cache' }],
+            to: 'sides-menu',
+          },
+          { text: 'Не сейчас.', to: 'sides-menu' },
+        ],
+      },
+      'side-cache-remind': {
+        text: 'Сундук всё ещё в Чешуе. Зубастый. Не торопись с отмычкой.',
+        options: [{ text: 'Ясно.', to: 'sides-menu' }],
+      },
+      'side-cache-done': {
+        text: 'Тайник пуст. Хорошо: меньше чужих костей под ногами.',
+        options: [{ text: 'Ага.', to: 'sides-menu' }],
+      },
+      'side-niche': {
+        text:
+          'Ещё в Чешуе — Тихая Ниша. Там шепчет она. Не царапайте понемногу — она этим сыта. Бейте наверняка.',
+        options: [
+          {
+            text: 'Запомню.',
+            effects: [{ kind: 'quest-start', quest: 'quiet-niche' }],
+            to: 'sides-menu',
+          },
+          { text: 'Не сейчас.', to: 'sides-menu' },
+        ],
+      },
+      'side-niche-remind': {
+        text: 'Ниша ждёт. Шёпот не для слабых ударов.',
+        options: [{ text: 'Иду.', to: 'sides-menu' }],
+      },
+      'side-niche-done': {
+        text: 'Тишина. Редко так бывает в Чешуе.',
+        options: [{ text: 'Да.', to: 'sides-menu' }],
+      },
+      'about-self': {
+        text: 'Кот Баюн. Сплю в щелях камня. Знаю двери, костры и тех, кто не вышел.',
+        options: [
+          { text: 'К делу.', to: 'intro' },
+          { text: '(Отойти)', to: 'end' },
         ],
       },
       'give-key': {
         text:
-          'Слышу — железный смолк. Кот держит слово. Вот клык-ключ: костяная дверь в дальнем зале отворится. За ней — некромант. Покончи с ним.',
+          'Рог пахнет камнем и кровью. Кот держит слово. Ключ от Чертога — ваш. Перед дверью костёр: последний тёплый свет.',
         options: [
           {
-            text: '(Взять клык-ключ)',
+            text: '(Отдать рог, взять ключ)',
             effects: [
+              { kind: 'take-item', item: 'minotaur-horn', count: 1 },
               { kind: 'give-item', item: 'monster-door-key', count: 1 },
               { kind: 'set-flag', flag: 'cat-gave-key' },
-              { kind: 'quest-advance', quest: 'cat-bargain' },
+              { kind: 'quest-advance', quest: 'cat-bargain', stage: 2 },
             ],
             to: 'end',
           },
         ],
       },
-      'remind-necro': {
-        text: 'Клык у тебя. Костяная дверь в дальнем зале ждёт. Без некроманта не будет мне сна.',
-        options: [{ text: 'Иду.', to: 'end' }],
+      'remind-crimson': {
+        text: 'Ключ у вас. Чертог Маски — за клыкастой дверью у последнего костра. Стража, потом он.',
+        options: [
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: 'Иду.', to: 'end' },
+        ],
       },
       reward: {
         text:
-          'Тихо… по-настоящему тихо. Ни железной поступи, ни мёртвых голосов. Ты вернул мне сон, искатель. Кот не забывает доброты — прими, и ступай с миром.',
+          'Маска пала. Выхода всё ещё нет — ярус ниже спит. Но вы первые за век, кто дошёл так далеко. Возьмите плату. Отдыхайте.',
         options: [
           {
-            text: 'Рад был помочь.',
-            effects: [{ kind: 'quest-complete', quest: 'cat-bargain' }, { kind: 'leave' }],
-            to: 'end',
+            text: 'Спасибо, кот.',
+            effects: [
+              { kind: 'quest-complete', quest: 'cat-bargain' },
+              { kind: 'set-flag', flag: 'demo-won' },
+            ],
+            to: 'demo-win',
           },
+        ],
+      },
+      'demo-win': {
+        speaker: 'narration',
+        text: 'Демо пройдено. Нижний ярус — скоро.',
+        options: [{ text: '(Кивнуть)', to: 'end' }],
+      },
+      'after-demo': {
+        text: 'Спите у костра. Нижний ярус ещё не зовёт — но уже шевелится во сне.',
+        options: [
+          { text: 'Что ещё знаешь?', to: 'sides-menu' },
+          { text: '(Отойти)', to: 'end' },
         ],
       },
     },

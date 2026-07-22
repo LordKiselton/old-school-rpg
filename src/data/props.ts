@@ -7,6 +7,12 @@ export interface PropDef {
   name: string;
   spritePath: string;
   spritePathOpen?: string;
+  /** Optional second idle frame (e.g. campfire flicker). */
+  idle2?: string;
+  /** Idle↔idle2 half-cycle length in ms. Default matches NPC breathe. */
+  idle2CycleMs?: number;
+  /** Billboard scale multiplier (1 = default). */
+  spriteScale?: number;
   blocking: boolean;
   interactive: boolean;
 }
@@ -15,7 +21,9 @@ export const PROPS: Record<PropType, PropDef> = {
   campfire: {
     type: 'campfire',
     name: 'Костёр',
-    spritePath: '/sprites/props/campfire.png',
+    spritePath: '/sprites/props/campfire-idle.png',
+    idle2: '/sprites/props/campfire-idle2.png',
+    idle2CycleMs: 560,
     blocking: false,
     interactive: true,
   },
@@ -24,6 +32,7 @@ export const PROPS: Record<PropType, PropDef> = {
     name: 'Сундук',
     spritePath: '/sprites/props/chest-closed.png',
     spritePathOpen: '/sprites/props/chest-open.png',
+    spriteScale: 0.8,
     blocking: false,
     interactive: true,
   },
@@ -35,6 +44,26 @@ export const PROPS: Record<PropType, PropDef> = {
     interactive: true,
   },
 };
+
+const DEFAULT_IDLE2_CYCLE_MS = 2400;
+
+function hashPropId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/** Billboard URL for a prop at `now` (supports idle↔idle2 flicker). */
+export function propSpriteUrl(
+  def: PropDef,
+  opts: { propId: string; now: number; opened?: boolean },
+): string {
+  if (opts.opened && def.spritePathOpen) return def.spritePathOpen;
+  if (!def.idle2) return def.spritePath;
+  const cycle = def.idle2CycleMs ?? DEFAULT_IDLE2_CYCLE_MS;
+  const phase = (opts.now + hashPropId(opts.propId) * 400) % cycle;
+  return phase < cycle / 2 ? def.spritePath : def.idle2;
+}
 
 export interface ChestLoot {
   items: { itemId: ItemId; count: number }[];

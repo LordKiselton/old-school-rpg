@@ -1,8 +1,7 @@
 import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
-
-const ENGAGE_RADIUS_SQ = 16; // 4 tiles (kept in sync with state.ts)
+import { isCombatAdjacent, expandCombatCluster } from '../world/adjacency';
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;
@@ -184,19 +183,32 @@ function apply(action: Action) {
   }
 }
 
-function tryEngage(triggerX: number, triggerY: number, focusX: number, focusY: number): boolean {
+function tryEngage(triggerX: number, triggerY: number): boolean {
   const game = useGame.getState();
   if (!game.map) return false;
   const map = game.map;
-  const group = game.enemies.filter((e) => {
+  const px = game.logical.x;
+  const py = game.logical.y;
+  // Seeds: adjacent to the contact tile AND visible from the party.
+  // Diagonal-around-corner adjacency without LOS used to start a fight while
+  // facing a wall — keep pack expand, but only seed on clear sight.
+  const seeds = game.enemies.filter((e) => {
     if (e.hp <= 0) return false;
-    const dx = e.x - triggerX;
-    const dy = e.y - triggerY;
-    if (dx * dx + dy * dy > ENGAGE_RADIUS_SQ) return false;
-    return hasLineOfSight(map, triggerX, triggerY, e.x, e.y);
+    const ex = Math.round(e.x);
+    const ey = Math.round(e.y);
+    return isCombatAdjacent(triggerX, triggerY, ex, ey)
+      && hasLineOfSight(map, px, py, ex, ey);
   });
+  const group = expandCombatCluster(seeds, game.enemies, 6);
   if (group.length === 0) return false;
-  game.startCombat(group.map((e) => e.id), focusX, focusY);
+  // Face a visible seed when possible (not a pack buddy behind the corner).
+  const visible = group.filter((e) =>
+    hasLineOfSight(map, px, py, Math.round(e.x), Math.round(e.y)));
+  const focusPool = visible.length > 0 ? visible : group;
+  const focus = focusPool.reduce((b, e) =>
+    (px - e.x) ** 2 + (py - e.y) ** 2 < (px - b.x) ** 2 + (py - b.y) ** 2 ? e : b,
+  focusPool[0]);
+  game.startCombat(group.map((e) => e.id), focus.x, focus.y);
   return true;
 }
 
@@ -226,7 +238,7 @@ function tryMove(nx: number, ny: number) {
     (e) => e.hp > 0 && e.x === nx && e.y === ny,
   );
   if (onTile) {
-    tryEngage(nx, ny, nx, ny);
+    tryEngage(nx, ny);
     return;
   }
   // Walking into an NPC — talk on contact (NPCs block the tile, like enemies).

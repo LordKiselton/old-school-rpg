@@ -11,7 +11,8 @@
     "sim": "esbuild sim/balance.ts --bundle --platform=node --format=esm --outfile=sim/.out/balance.mjs && node sim/.out/balance.mjs",
     "check": "esbuild tools/validate-content.ts --bundle --platform=node --format=esm --outfile=tools/.out/validate.mjs && node tools/.out/validate.mjs",
     "record": "node tools/record_gameplay.mjs",
-    "record:golem": "node tools/record_gameplay.mjs --golem"
+    "record:golem": "node tools/record_gameplay.mjs --golem",
+    "screenshots": "node tools/capture_screenshots.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

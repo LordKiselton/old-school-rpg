@@ -1,11 +1,24 @@
 # Настенный декор (wall twins, как факел)
 
 > **Статус:** ✅ **канон (2026-07-22)** — арт утверждён, используем эти 7 + факел.  
-> Wiring глифов в движок — следующий шаг (сейчас в коде только `*` = факел).
+> Wiring глифов в движок — ✅ (2026-07-22).
 
 > **Модель:** как `wall-stone-torch.png` — **полная** текстура стены `wall-stone` + один декор по центру.  
 > **Не** отдельный alpha-биллборд. Раскастер подменяет текстуру стены на этот twin.  
 > **Свет:** только у факела. Эти ассеты **не** светят (у полки — только painted flame, не light source).
+
+## Глифы (ASCII-карта)
+
+| Глиф | ID | Файл | Свет |
+|---|---|---|---|
+| `*` | torch | `wall-stone-torch.png` | да |
+| `^` | banner | `wall-stone-banner.png` | нет |
+| `@` | skull | `wall-stone-skull.png` | нет |
+| `&` | chains | `wall-stone-chains.png` | нет |
+| `%` | weapons | `wall-stone-weapons.png` | нет |
+| `:` | shelf | `wall-stone-shelf.png` | нет |
+| `\|` | grille | `wall-stone-grille.png` | нет |
+| `~` | relief | `wall-stone-relief.png` | нет |
 
 ## Канонический набор (утверждён)
 

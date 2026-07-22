@@ -2,6 +2,9 @@
  * Cutscene player — fullscreen cinematic panels with short fades between shots.
  * Caption sits on a bottom plate over the art; skip / counter match menu chrome.
  * On finish/skip: hold black, dismiss, then fade from darkness into the game.
+ *
+ * Caption chrome is OUTSIDE the fading stage so the plate never pops/jerks when
+ * a cutscene opens (first paint used to flash idle → shot-in).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
@@ -24,7 +27,8 @@ export function CutsceneOverlay() {
   const [shotIdx, setShotIdx] = useState(0);
   const [typed, setTyped] = useState(0);
   const [imgFailed, setImgFailed] = useState(false);
-  const [phase, setPhase] = useState<Phase>('idle');
+  /** Start in shot-in so the first paint never flashes full-opacity then snaps. */
+  const [phase, setPhase] = useState<Phase>('shot-in');
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const fadeTimer = useRef(0);
   const busy = useRef(false);
@@ -51,7 +55,9 @@ export function CutsceneOverlay() {
   }, [shotIdx, full, shot]);
 
   useEffect(() => {
+    if (!id) return;
     setShotIdx(0);
+    setTyped(0);
     setPhase('shot-in');
     busy.current = false;
     const t = window.setTimeout(() => setPhase('idle'), SHOT_FADE_MS);
@@ -108,9 +114,6 @@ export function CutsceneOverlay() {
       onClick={advance}
       role="presentation"
     >
-      <div className="cutscene-letterbox cutscene-letterbox--top" aria-hidden />
-      <div className="cutscene-letterbox cutscene-letterbox--bot" aria-hidden />
-
       <div className="cutscene-stage">
         <div className="cutscene-frame">
           {!imgFailed ? (
@@ -126,19 +129,19 @@ export function CutsceneOverlay() {
           )}
           <div className="cutscene-vignette" aria-hidden />
         </div>
+      </div>
 
-        <div className="cutscene-caption">
-          <div className="cutscene-caption-inner">
-            <p className="cutscene-text">
-              {full.slice(0, typed)}
-              <span className={done ? 'cs-caret done' : 'cs-caret'}>▌</span>
-            </p>
-            <div className="cutscene-caption-foot">
-              <span className="cutscene-counter">{shotIdx + 1} / {total}</span>
-              <span className={`cutscene-advance${done ? ' is-on' : ''}`} aria-hidden>
-                ▼
-              </span>
-            </div>
+      <div className="cutscene-caption">
+        <div className="cutscene-caption-inner">
+          <p className="cutscene-text">
+            {full.slice(0, typed)}
+            <span className={done ? 'cs-caret done' : 'cs-caret'}>▌</span>
+          </p>
+          <div className="cutscene-caption-foot">
+            <span className="cutscene-counter">{shotIdx + 1} / {total}</span>
+            <span className={`cutscene-advance${done ? ' is-on' : ''}`} aria-hidden>
+              ▼
+            </span>
           </div>
         </div>
       </div>

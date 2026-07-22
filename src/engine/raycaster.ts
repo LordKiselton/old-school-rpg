@@ -109,6 +109,8 @@ export interface RaycastInput {
     door?: string;
     doorQuest?: string;
     wallTorch?: string;
+    /** Decorative wall twins keyed by decal id (no light). */
+    wallDecals?: Partial<Record<string, string>>;
     /** Texture for tall walls (height > 1), mapped 1:1 over the wall's full
      *  height — the slot for window / stained-glass / mural art on two-storey
      *  walls. If absent, the base `wall` texture is tiled vertically instead. */
@@ -353,6 +355,14 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const wallReady = !!wallImg && imageReady(wallImg);
   const torchImg = tileset?.wallTorch ? getImage(tileset.wallTorch) : null;
   const torchReady = !!torchImg && imageReady(torchImg);
+  const decalImgs = new Map<string, ReturnType<typeof getImage>>();
+  if (tileset?.wallDecals) {
+    for (const [id, url] of Object.entries(tileset.wallDecals)) {
+      if (!url) continue;
+      const img = getImage(url);
+      if (imageReady(img)) decalImgs.set(id, img);
+    }
+  }
   const doorImg = tileset?.door ? getImage(tileset.door) : null;
   const doorReady = !!doorImg && imageReady(doorImg);
   const questDoorImg = tileset?.doorQuest ? getImage(tileset.doorQuest) : null;
@@ -484,11 +494,13 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const fade = fog(perpDist * rayLen);
     const darkness = 1 - fade * sideShade * AMBIENT;
 
-    // Torch walls render with the biome's lit-torch texture twin.
+    // Torch walls / decorative twins render with the biome's wall texture twin.
+    const decalId = hitTile === 'wall' ? map.wallDecals.get(hitIdx) : undefined;
+    const decalImg = decalId ? decalImgs.get(decalId) : undefined;
     const isTorchWall =
       hitTile === 'wall' && torchReady && map.torchWalls.has(hitIdx);
-    const faceImg = isTorchWall ? torchImg! : wallImg;
-    const faceReady = isTorchWall ? true : wallReady;
+    const faceImg = isTorchWall ? torchImg! : decalImg ? decalImg : wallImg;
+    const faceReady = isTorchWall || !!decalImg ? true : wallReady;
 
     // wallHit = texture U-coord at the hit point. The mirror flag matches the
     // ray side so neighbouring columns sample left↔right coherently.
@@ -546,9 +558,10 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     }
 
     // Door overlay — runs regardless of wallReady so doors stay visible
-    // even before the biome's wall texture lands. Doors are always height 1,
-    // so the band is the bottom unit of the wall. The PNG has transparent
-    // margins so the wall (or fallback fill) shows through.
+    // even before the biome's wall texture lands. Door art covers the BOTTOM
+    // unit; taller door-cells (high halls) keep wall texture on the storeys
+    // above so there is no black void under the ceiling. The PNG has
+    // transparent margins so the wall shows through around the frame.
     if (hitTile === 'door' && wallDstH > 0) {
       // Quest doors wear the monster-door texture; everything else the plain
       // door. Each falls back to the other if its image hasn't loaded yet.

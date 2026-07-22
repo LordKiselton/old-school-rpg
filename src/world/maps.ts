@@ -4,9 +4,13 @@ import mTestRoomText from './maps/m-test-room.txt?raw';
 import mDoorTestText from './maps/m-door-test.txt?raw';
 import mGolemText from './maps/m-golem.txt?raw';
 import mNecroText from './maps/m-necro.txt?raw';
-import { loadMap, type GameMap } from './map';
+import mMinotaurText from './maps/m-minotaur.txt?raw';
+import mCrimsonText from './maps/m-crimson.txt?raw';
+import { loadMap, type GameMap, type WallDecalId } from './map';
 import { registerMapTriggers } from './map-meta';
 import type { Facing } from '../engine/state';
+
+export type { WallDecalId };
 
 export type MapId =
   | 'm1-dungeon'
@@ -14,7 +18,9 @@ export type MapId =
   | 'test-room'
   | 'door-test'
   | 'm1-golem'
-  | 'm1-necro';
+  | 'm1-necro'
+  | 'm1-minotaur'
+  | 'm1-crimson';
 
 const MAP_TEXTS: Record<MapId, string> = {
   'm1-dungeon': m1Text,
@@ -23,6 +29,8 @@ const MAP_TEXTS: Record<MapId, string> = {
   'door-test': mDoorTestText,
   'm1-golem': mGolemText,
   'm1-necro': mNecroText,
+  'm1-minotaur': mMinotaurText,
+  'm1-crimson': mCrimsonText,
 };
 
 /**
@@ -47,6 +55,8 @@ export interface BiomeTileset {
   /** Optional "twin" of the wall texture with a lit torch on it. Tiles marked
    *  as torch walls (glyph `*`) render with this and emit light. */
   wallTorch?: string;
+  /** Decorative wall twins (no light) — glyphs `^ @ & % : | ~`. See art/wall-decals.md. */
+  wallDecals?: Partial<Record<WallDecalId, string>>;
   /**
    * Optional texture for TALL walls (glyph `H`, height 2). Mapped 1:1 over the
    * wall's full two-storey height — the slot for high features (windows,
@@ -103,6 +113,15 @@ export const BIOMES: Record<string, BiomeTileset> = {
     door: '/sprites/props/door-wood-closed.png',
     doorQuest: '/sprites/props/door-monster-closed.png',
     wallTorch: '/sprites/tiles/wall-stone-torch.png',
+    wallDecals: {
+      banner: '/sprites/tiles/wall-stone-banner.png',
+      skull: '/sprites/tiles/wall-stone-skull.png',
+      chains: '/sprites/tiles/wall-stone-chains.png',
+      weapons: '/sprites/tiles/wall-stone-weapons.png',
+      shelf: '/sprites/tiles/wall-stone-shelf.png',
+      grille: '/sprites/tiles/wall-stone-grille.png',
+      relief: '/sprites/tiles/wall-stone-relief.png',
+    },
   },
   grass: {
     wall: '/sprites/tiles/wall-grass-edge.png',
@@ -126,6 +145,8 @@ export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
   'door-test': 'stone',
   'm1-golem': 'stone',
   'm1-necro': 'stone',
+  'm1-minotaur': 'stone',
+  'm1-crimson': 'stone',
 };
 
 /**
@@ -141,19 +162,17 @@ export interface DoorTarget {
 }
 
 export const DOOR_LINKS: Record<string, DoorTarget> = {
-  // ── Main dungeon → sub-locations ──
-  // Normal door (junction east wall) → the golem hall.
-  'm1-dungeon|15,7': { mapId: 'm1-golem', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
-  // Golem hall return door → back beside the dungeon door.
-  'm1-golem|0,4': { mapId: 'm1-dungeon', exitX: 14, exitY: 7, exitFacing: 3 /* west */ },
-  // Quest door (south room east wall, needs the golem's fang-key) → necro lair.
-  'm1-dungeon|16,13': { mapId: 'm1-necro', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
-  // Necro lair return door → back beside the dungeon quest door.
-  'm1-necro|0,4': { mapId: 'm1-dungeon', exitX: 15, exitY: 13, exitFacing: 3 /* west */ },
+  // ── Казематы Низвержения → арены ──
+  'm1-dungeon|9,36': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },
+  'm1-minotaur|0,5': { mapId: 'm1-dungeon', exitX: 9, exitY: 35, exitFacing: 0 /* north */ },
+  'm1-dungeon|5,25': { mapId: 'm1-crimson', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
+  'm1-crimson|0,4': { mapId: 'm1-dungeon', exitX: 5, exitY: 24, exitFacing: 0 /* north */ },
 
-  // ── Test room (Тестовая комната) doors → shared chamber and back ──
-  // D (north), = (west wall, locked), Q (south) on hub 1; all open into the
-  // shared door-test chamber. Coords track the 3-hub tiered layout.
+  // ── Legacy arena return stubs (maps still on disk) ──
+  'm1-golem|0,4': { mapId: 'm1-dungeon', exitX: 9, exitY: 35, exitFacing: 0 },
+  'm1-necro|0,4': { mapId: 'm1-dungeon', exitX: 5, exitY: 24, exitFacing: 0 },
+
+  // ── Test room doors ──
   'test-room|4,0': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
   'test-room|0,7': { mapId: 'door-test', exitX: 6, exitY: 3, exitFacing: 3 /* west */ },
   'test-room|4,14': { mapId: 'door-test', exitX: 4, exitY: 4, exitFacing: 0 /* north */ },

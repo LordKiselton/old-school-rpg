@@ -3,6 +3,16 @@ import type { PropType, ChestTier } from '../data/props';
 import type { ItemId } from '../data/items';
 import type { NpcId } from '../data/npcs';
 
+/** Wall-decal twin ids (no light). Glyphs below / art/wall-decals.md. */
+export type WallDecalId =
+  | 'banner'
+  | 'skull'
+  | 'chains'
+  | 'weapons'
+  | 'shelf'
+  | 'grille'
+  | 'relief';
+
 export type Tile = 'wall' | 'floor' | 'door';
 
 export interface EnemySpawn {
@@ -59,6 +69,8 @@ export interface GameMap {
   /** Wall-tile indices (y*width+x) that carry a lit torch — rendered with the
    *  biome's torch wall texture and emitting light. */
   torchWalls: Set<number>;
+  /** Wall-tile indices → decorative twin (no light). See art/wall-decals.md. */
+  wallDecals: Map<number, WallDecalId>;
   /** Door-tile indices that are quest doors — rendered with the biome's
    *  `doorQuest` texture instead of the plain door. */
   questDoors: Set<number>;
@@ -172,9 +184,20 @@ const STATIC_SPRITE_GLYPHS: Record<
   },
 };
 
+/** Wall-decal glyphs (full wall twins, no light). Torch stays `*`. */
+const WALL_DECAL_GLYPHS: Record<string, WallDecalId> = {
+  '^': 'banner',
+  '@': 'skull',
+  '&': 'chains',
+  '%': 'weapons',
+  ':': 'shelf',
+  '|': 'grille',
+  '~': 'relief',
+};
+
 /** Door glyph variants. `D` = plain door (open on contact / map portal),
  *  `=` = locked door (silver key / pick / bash), `Q` = quest door (opens only
- *  with its unique key — here the monster-door fang-key). */
+ *  with its unique key — here Bayun's key to the Crimson Hall). */
 const DOOR_VARIANTS: Record<
   string,
   { doorLocked?: boolean; questDoor?: boolean; keyId?: ItemId }
@@ -207,6 +230,7 @@ export function loadMap(text: string): GameMap {
   const propSpawns: PropSpawn[] = [];
   const staticSpriteSpawns: StaticSpriteSpawn[] = [];
   const torchWalls = new Set<number>();
+  const wallDecals = new Map<number, WallDecalId>();
   const questDoors = new Set<number>();
   let startX = 1;
   let startY = 1;
@@ -277,6 +301,17 @@ export function loadMap(text: string): GameMap {
           tiles[i] = 'wall';
           torchWalls.add(i);
           break;
+        case '^':
+        case '@':
+        case '&':
+        case '%':
+        case ':':
+        case '|':
+        case '~': {
+          tiles[i] = 'wall';
+          wallDecals.set(i, WALL_DECAL_GLYPHS[ch]);
+          break;
+        }
         case '.':
         case '<':
         case '>':
@@ -334,6 +369,30 @@ export function loadMap(text: string): GameMap {
     }
   }
 
+  // Door cells default to height 1, which leaves a black void under a tall
+  // ceiling (door art only covers the bottom storey). Raise each door to the
+  // tallest neighbouring wall / room ceiling so the upper band draws as wall
+  // and the door overlay still sits on the bottom unit.
+  for (let i = 0; i < width * height; i++) {
+    if (tiles[i] !== 'door') continue;
+    const x = i % width;
+    const y = (i / width) | 0;
+    let h = wallHeights[i] ?? 1;
+    const nb = [
+      x > 0 ? i - 1 : -1,
+      x < width - 1 ? i + 1 : -1,
+      y > 0 ? i - width : -1,
+      y < height - 1 ? i + width : -1,
+    ];
+    for (const ni of nb) {
+      if (ni < 0) continue;
+      if (tiles[ni] === 'wall') h = Math.max(h, wallHeights[ni] ?? 1);
+      else h = Math.max(h, ceilingHeights[ni] ?? 1);
+    }
+    wallHeights[i] = h;
+    ceilingHeights[i] = Math.max(ceilingHeights[i] ?? 1, h);
+  }
+
   return {
     width,
     height,
@@ -347,6 +406,7 @@ export function loadMap(text: string): GameMap {
     propSpawns,
     staticSpriteSpawns,
     torchWalls,
+    wallDecals,
     questDoors,
   };
 }
