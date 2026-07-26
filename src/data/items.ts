@@ -717,7 +717,7 @@ const BASE_ITEMS = {
     type: 'misc',
     rarity: 'rare',
     spritePath: '/sprites/items/monster-door-key.png',
-    description: 'Ключ от Чертога Маски. Награда за рог минотавра.',
+    description: 'Ключ от Чертога Колдуна Маски. Награда за рог минотавра.',
     stackable: false,
     weight: 0,
   },
