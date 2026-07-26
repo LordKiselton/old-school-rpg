@@ -3,6 +3,7 @@ import { useSettings, type BoolSettings } from '../engine/settings';
 import { useT, LANGS, LANG_LABEL } from '../i18n';
 
 const TOGGLE_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
+  { key: 'music', labelKey: 'settings.music' },
   { key: 'shake', labelKey: 'settings.shake' },
   { key: 'dust', labelKey: 'settings.dust' },
   { key: 'damageNumbers', labelKey: 'settings.damageNumbers' },

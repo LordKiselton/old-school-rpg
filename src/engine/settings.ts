@@ -14,6 +14,8 @@ export interface BoolSettings {
   dust: boolean;
   /** Floating damage/heal numbers. */
   damageNumbers: boolean;
+  /** Background music beds (menu / explore / combat). */
+  music: boolean;
 }
 
 export interface Settings extends BoolSettings {
@@ -25,6 +27,7 @@ const DEFAULTS: Settings = {
   shake: true,
   dust: true,
   damageNumbers: true,
+  music: true,
   lang: 'ru',
 };
 
@@ -48,7 +51,11 @@ interface SettingsStore extends Settings {
 function persist(s: Settings) {
   try {
     localStorage.setItem(KEY, JSON.stringify({
-      shake: s.shake, dust: s.dust, damageNumbers: s.damageNumbers, lang: s.lang,
+      shake: s.shake,
+      dust: s.dust,
+      damageNumbers: s.damageNumbers,
+      music: s.music,
+      lang: s.lang,
     }));
   } catch {
     /* ignore */

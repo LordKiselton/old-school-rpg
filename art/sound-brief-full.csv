@@ -1,6 +1,7 @@
 priority,package,category,file_id,where_used,expected_sound,length,notes,bank_source,status
-P3,D,music,mus_dungeon_explore,"Фоновая петля в исследовании (scene: dungeon)","Низкий дроун + редкие хоралы/струны; средневековье, тревога без мелодрамы; loopable без щелчка",60-90 с петля,loop,,todo
-P3,D,music,mus_combat_loop,Фоновая петля в бою,"Пульс, ударные, напряжение; громче explore, не забивает SFX",45-70 с петля,loop,,todo
+P3,D,music,mus_menu,Главное меню / создание партии,"Атмосфера башни + Баюн; loopable без щелчка",60-90 с петля,loop,public/audio/music/mus_menu.wav,done
+P3,D,music,mus_dungeon_explore,"Фоновая петля в исследовании (scene: dungeon)","Низкий дроун + редкие хоралы/струны; средневековье, тревога без мелодрамы; loopable без щелчка",60-90 с петля,loop,public/audio/music/mus_dungeon_explore.wav,done
+P3,D,music,mus_combat_loop,Фоновая петля в бою,"Пульс, ударные, напряжение; громче explore, не забивает SFX",45-70 с петля,loop,public/audio/music/mus_combat_loop.wav,done
 P3,D,music,mus_campfire,У костра / в момент отдыха,"Тёплые угли, мягкая лютня/флейта далеко; покой",40-60 с петля,loop,,todo
 P1,A,music,mus_stinger_victory,Победа в бою (модалка добычи),"Короткий светлый/героический аккорд, не фанфары цирка",2-4 с,stinger,,todo
 P1,A,music,mus_stinger_wipe,Вайп партии,Низкий мрачный удар + затухание,2-4 с,stinger,,todo

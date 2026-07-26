@@ -21,6 +21,7 @@ import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
 import { LoadingChrome } from './ui/LoadingChrome';
+import { MusicDirector } from './ui/MusicDirector';
 import {
   BOOT_CROSSFADE_MS,
   CURTAIN_IN_MS,
@@ -122,6 +123,7 @@ export function App() {
   if (onMenu) {
     return (
       <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+        <MusicDirector />
         <div className="start-menu">
           <MenuKeyArt />
           <div className="menu-scrim" />
@@ -145,6 +147,7 @@ export function App() {
 
   return (
     <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+      <MusicDirector />
       <div className="app">
         <Viewport />
         <Hud />
