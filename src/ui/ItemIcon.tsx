@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { ItemDef, ItemId, ItemType } from '../data/items';
-import { assetUrl } from '../engine/assets';
+import { assetUrl } from '../engine/asset-url';
 
 const COLOR_BY_TYPE: Record<ItemType, string> = {
   weapon: '#8a92a0',

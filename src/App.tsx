@@ -56,13 +56,26 @@ export function App() {
 
   useEffect(() => {
     let alive = true;
-    loadAllAssets((f) => {
+
+    // Menu must never wait on preload. Show it immediately; chrome fades out
+    // on the normal bootLeaving timer. Warming is cosmetic progress only.
+    setAssetsReady(true);
+
+    void loadAllAssets((f) => {
       if (alive) setLoadProgress(f);
-    }).then(() => {
-      if (alive) setAssetsReady(true);
+    }).catch((err) => {
+      console.warn('[boot] loadAllAssets rejected', err);
+      if (alive) setLoadProgress(1);
     });
+
+    // Cosmetic: if warming is slow/hung, still fill the bar so it doesn't sit at 0%.
+    const failSafe = window.setTimeout(() => {
+      if (alive) setLoadProgress(1);
+    }, 1200);
+
     return () => {
       alive = false;
+      window.clearTimeout(failSafe);
     };
   }, []);
 

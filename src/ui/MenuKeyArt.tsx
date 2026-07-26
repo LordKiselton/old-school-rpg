@@ -2,7 +2,7 @@
  * Main-menu / loading key-art: full-bleed storm plate + occasional lightning.
  */
 import { useEffect, useState } from 'react';
-import { assetUrl } from '../engine/assets';
+import { assetUrl } from '../engine/asset-url';
 
 const FLASH_MS = 720;
 /** First strike soon after the menu appears; later strikes stay sparse. */

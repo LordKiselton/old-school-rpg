@@ -1,12 +1,8 @@
 /**
  * Asset manifest + progress-tracked preloader.
  *
- * Boot must NOT go through chroma-key processing (getImage/waitForAsset): that
- * can freeze the main thread for a long time when many large PNGs are already
- * in the HTTP cache — the loading bar stays at 0% with no paints.
- *
- * Warming here only decodes images via a bare Image(). Sprite chroma runs
- * lazily the first time gameplay asks for a billboard.
+ * Boot warming uses bare Image() only — never chroma-key processing.
+ * The menu is not gated on this completing (see App fail-safe).
  */
 import { BIOMES } from '../world/maps';
 import { ENEMIES } from '../data/enemies';
@@ -16,16 +12,9 @@ import { ITEMS } from '../data/items';
 import { SPELLS } from '../data/spells';
 import { CLASSES } from '../data/classes';
 import { CUTSCENES } from '../data/cutscenes';
+import { assetUrl } from './asset-url';
 
-/** Bump when replacing files at stable public/ URLs so browsers skip stale cache. */
-export const ASSET_CACHE_VER = '20260727a';
-
-export function assetUrl(path: string): string {
-  if (!path || path.startsWith('data:') || path.includes('://')) return path;
-  if (path.includes(`v=${ASSET_CACHE_VER}`)) return path;
-  const join = path.includes('?') ? '&' : '?';
-  return `${path}${join}v=${ASSET_CACHE_VER}`;
-}
+export { assetUrl, ASSET_CACHE_VER } from './asset-url';
 
 /** Every static image URL referenced by game data. Deduplicated. */
 export function collectAssetUrls(): string[] {
@@ -98,7 +87,6 @@ export function collectBootAssetUrls(): string[] {
   for (const id of ['inventory', 'character', 'spells', 'quests', 'map', 'settings']) {
     urls.add(`/ui/nav/${id}.png`);
   }
-  // Stone biome only — demo start map; skip grass/sky until needed.
   const stone = BIOMES.stone;
   if (stone) {
     urls.add(stone.wall);
@@ -163,19 +151,34 @@ function loadUrlList(
 }
 
 /**
- * Fast path for the loading screen: menu + stone tiles only, short backstop.
- * Kicks off full-cache warming in the background after boot resolves.
+ * Warm boot assets; always resolves (never rejects).
+ * Background-warms the rest after boot list finishes or times out.
  */
 export function loadAllAssets(
   onProgress: (fraction: number) => void,
-  maxWaitMs = 2500,
+  maxWaitMs = 2000,
 ): Promise<void> {
-  const boot = collectBootAssetUrls();
-  return loadUrlList(boot, onProgress, maxWaitMs).then(() => {
-    // Warm the rest without blocking the menu (no chroma here).
-    const all = collectAssetUrls();
-    const bootSet = new Set(boot);
-    const rest = all.filter((u) => !bootSet.has(u));
-    for (const url of rest) warmImage(url, () => {});
-  });
+  try {
+    const boot = collectBootAssetUrls();
+    return loadUrlList(boot, onProgress, maxWaitMs)
+      .then(() => {
+        try {
+          const all = collectAssetUrls();
+          const bootSet = new Set(boot);
+          for (const url of all) {
+            if (!bootSet.has(url)) warmImage(url, () => {});
+          }
+        } catch (err) {
+          console.warn('[assets] background warm failed', err);
+        }
+      })
+      .catch((err) => {
+        console.warn('[assets] boot warm failed', err);
+        onProgress(1);
+      });
+  } catch (err) {
+    console.warn('[assets] boot setup failed', err);
+    onProgress(1);
+    return Promise.resolve();
+  }
 }

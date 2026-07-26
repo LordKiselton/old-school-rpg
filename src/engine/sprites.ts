@@ -3,7 +3,7 @@ import {
   isChromaPixel,
   SPRITE_CHROMA_HEX,
 } from './sprite-chroma';
-import { assetUrl } from './assets';
+import { assetUrl } from './asset-url';
 
 const sourceCache = new Map<string, HTMLImageElement>();
 const processedCache = new Map<string, HTMLCanvasElement>();

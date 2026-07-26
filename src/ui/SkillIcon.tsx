@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { SKILLS, type SkillId } from '../data/character-skills';
 import type { ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
-import { assetUrl } from '../engine/assets';
+import { assetUrl } from '../engine/asset-url';
 
 /** Class exploration skills shown in the character sheet footer. */
 export type ClassSkillIconId = 'athletics' | 'knowledge' | 'locks-traps' | 'healing';

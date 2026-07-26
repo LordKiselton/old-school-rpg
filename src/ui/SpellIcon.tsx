@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { SpellDef, SpellId, SpellSchool } from '../data/spells';
-import { assetUrl } from '../engine/assets';
+import { assetUrl } from '../engine/asset-url';
 
 const COLOR_BY_SCHOOL: Record<SpellSchool, string> = {
   mage: '#9b6dd1',
