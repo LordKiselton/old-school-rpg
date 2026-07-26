@@ -2,7 +2,7 @@
 import type { Lang } from './i18n';
 
 /** Display titles. Shown on the loading screen and main menu as text for now
- *  (bitmap logos live in /ui/logo-ru.png / logo-en.png when we switch back). */
+ *  (bitmap logos deferred — text title for now). */
 export const GAME_TITLE_RU = 'Багровая Башня';
 export const GAME_TITLE_EN = 'The Crimson Tower';
 

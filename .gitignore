@@ -8,3 +8,6 @@ sim/.out
 public/audio/sfx/Багровая*
 public/audio/sfx/Первичка/
 public/audio/sfx/_candidates/
+# Art scratch — never deploy (Vite copies all of public/)
+**/_candidates/
+recordings/
