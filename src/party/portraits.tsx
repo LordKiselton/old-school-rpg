@@ -9,8 +9,11 @@ interface Props {
   size?: number;
 }
 
-/** Party HUD + character sheet — keep in sync with `:root { --portrait-size }`. */
+/** Party HUD — keep in sync with `:root { --portrait-size }`. */
 export const PORTRAIT_SIZE_PARTY = 96;
+
+/** Character sheet only — ~2× party size; keep in sync with `--portrait-size-sheet`. */
+export const PORTRAIT_SIZE_SHEET = 192;
 
 export function Portrait({ classId, gender, portraitId, size = 80 }: Props) {
   const url = `/sprites/portraits/${classId}-${gender}-${portraitId}.png`;

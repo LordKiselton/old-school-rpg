@@ -14,6 +14,7 @@ import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { useGame } from '../engine/state';
 import { buildMap } from '../world/maps';
 import { useMenuFlow } from './menu-flow';
+import { ClassSkillIcon } from './SkillIcon';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
@@ -257,7 +258,7 @@ export function CharacterCreation() {
             </div>
             <div className="identity-name">{draft.name.trim() || '…'}</div>
             <div className="identity-class">
-              <span className="glyph" style={{ color: cls.color }}>{cls.glyph}</span>
+              <ClassSkillIcon classId={cls.id} size={28} />
               {cls.name}
             </div>
           </aside>
@@ -277,7 +278,7 @@ export function CharacterCreation() {
                       onMouseEnter={() => showTip(classTooltip(c))}
                       onMouseLeave={hideTip}
                     >
-                      <span className="class-card-glyph" style={{ color: c.color }}>{c.glyph}</span>
+                      <ClassSkillIcon classId={cid} size={40} />
                       <span className="class-card-name">{c.name}</span>
                     </button>
                   );

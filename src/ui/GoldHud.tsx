@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { goldCount } from '../data/items';
 
 const GAIN_FLASH_MS = 1400;
 
 export function GoldHud() {
-  const gold = useGame((s) => s.gold);
+  const inventory = useGame((s) => s.inventory);
+  const gold = goldCount(inventory);
   const lastGoldGainAt = useGame((s) => s.lastGoldGainAt);
   const lastGoldGainAmount = useGame((s) => s.lastGoldGainAmount);
   const party = useGame((s) => s.party);

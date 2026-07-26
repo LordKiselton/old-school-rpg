@@ -1,7 +1,8 @@
 /**
- * Procedural placeholder icon for spells. Round-ish coloured block with a
- * single glyph. Colour by school, glyph by spell. No PNG dependency.
+ * Spell UI icon — PNG tile from `/sprites/spells/<id>.png` with glyph fallback
+ * if the asset fails to load.
  */
+import { useEffect, useState } from 'react';
 import type { SpellDef, SpellId, SpellSchool } from '../data/spells';
 
 const COLOR_BY_SCHOOL: Record<SpellSchool, string> = {
@@ -32,6 +33,10 @@ const GLYPH_BY_ID: Partial<Record<SpellId, string>> = {
   resurrection:        '☥',
 };
 
+export function spellIconPath(id: SpellId): string {
+  return `/sprites/spells/${id}.png`;
+}
+
 export function SpellIcon({
   spell,
   size = 32,
@@ -39,6 +44,25 @@ export function SpellIcon({
   spell: SpellDef;
   size?: number;
 }) {
+  const url = spellIconPath(spell.id);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+
+  if (!failed) {
+    return (
+      <img
+        className="spell-icon spell-icon-img"
+        src={url}
+        width={size}
+        height={size}
+        alt=""
+        aria-label={spell.name}
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
   const color = COLOR_BY_SCHOOL[spell.school];
   const glyph = GLYPH_BY_ID[spell.id] ?? '✦';
   const fontSize = Math.max(12, Math.floor(size * 0.62));

@@ -88,7 +88,7 @@ export function SpellsSheet() {
   const spells = hero.spells.map((id) => SPELLS[id]).filter(Boolean);
 
   const tipDef = hoverId ? SPELLS[hoverId] : null;
-  const TIP_W = 280, TIP_H = 280;
+  const TIP_W = 300, TIP_H = 400;
   const tipLeft = Math.min(mouse.x + 18, window.innerWidth - TIP_W - 12);
   const tipTop = Math.min(Math.max(mouse.y - 10, 12), window.innerHeight - TIP_H - 12);
 
@@ -135,7 +135,7 @@ export function SpellsSheet() {
                     onMouseEnter={() => setHoverId(sp.id)}
                     onMouseLeave={() => setHoverId((h) => (h === sp.id ? null : h))}
                   >
-                    <SpellIcon spell={sp} size={40} />
+                    <SpellIcon spell={sp} size={48} />
                     <div className="spell-card-meta">
                       <div className="spell-card-name">{sp.name}</div>
                       <div className="spell-card-tags">
@@ -160,7 +160,7 @@ export function SpellsSheet() {
       {tipDef && (
         <div className="item-tooltip" style={{ left: tipLeft, top: tipTop }}>
           <div className="tt-head">
-            <SpellIcon spell={tipDef} size={34} />
+            <SpellIcon spell={tipDef} size={136} />
             <div>
               <div className="tt-name">{tipDef.name}</div>
               <div className="tt-type">{EFFECT_LABEL[tipDef.effect] ?? tipDef.effect}</div>

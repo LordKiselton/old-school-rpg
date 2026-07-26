@@ -18,9 +18,13 @@ const DEFAULT_META: SpriteMeta = { feetFrac: 1.0 };
 
 export type SpriteImage = HTMLImageElement | HTMLCanvasElement;
 
-/** Chroma-key billboards (enemies/props/items/NPCs), not wall/floor tile sheets. */
+/** Chroma-key billboards (enemies/props/items/NPCs). Skip tiles and opaque UI tiles. */
 function shouldChromaKey(url: string): boolean {
-  return url.startsWith('/sprites/') && !url.startsWith('/sprites/tiles/');
+  if (!url.startsWith('/sprites/')) return false;
+  if (url.startsWith('/sprites/tiles/')) return false;
+  if (url.startsWith('/sprites/spells/')) return false;
+  if (url.startsWith('/sprites/portraits/')) return false;
+  return true;
 }
 
 export function getImage(url: string): SpriteImage {

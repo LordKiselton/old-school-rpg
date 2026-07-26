@@ -13,9 +13,10 @@ import { DTYPE_LABEL } from '../combat/damage';
 import { formatDice } from '../combat/dice';
 import { STAT_HARD_CAP } from '../party/character';
 import { SKILLS } from '../data/character-skills';
-import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
+import { Portrait, PORTRAIT_SIZE_SHEET } from '../party/portraits';
 import { OverlayTabs } from './OverlayTabs';
 import { HeroStrip } from './HeroStrip';
+import { SkillIcon, ClassSkillIcon } from './SkillIcon';
 
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
 
@@ -113,7 +114,7 @@ export function CharacterSheet() {
                 classId={hero.classId}
                 gender={hero.gender}
                 portraitId={hero.portraitId}
-                size={PORTRAIT_SIZE_PARTY}
+                size={PORTRAIT_SIZE_SHEET}
               />
             </div>
             <div className="sheet-name">{hero.name}</div>
@@ -165,7 +166,8 @@ export function CharacterSheet() {
                   className="hint-row skill-row"
                   {...hov({ title: SKILLS[sid].name, body: SKILLS[sid].description })}
                 >
-                  {SKILLS[sid].name}
+                  <SkillIcon skillId={sid} size={36} />
+                  <span className="skill-row-name">{SKILLS[sid].name}</span>
                 </li>
               ))}
             </ul>
@@ -236,7 +238,7 @@ export function CharacterSheet() {
         {/* Featured class skill — full width below body */}
         <div className="sheet-class-skill">
           <div className="class-skill-header">
-            <span className="class-skill-glyph" style={{ color: cls.color }}>{cls.glyph}</span>
+            <ClassSkillIcon classId={hero.classId} size={52} />
             <div className="class-skill-meta">
               <div className="class-skill-name">{cls.skill.name}</div>
               <div className="class-skill-class">Класс-скилл · {cls.name}</div>

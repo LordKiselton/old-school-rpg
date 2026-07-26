@@ -54,6 +54,7 @@ export function collectAssetUrls(): string[] {
   }
   for (const def of Object.values(SPELLS)) {
     if (def.vfxPath) urls.add(def.vfxPath);
+    urls.add(`/sprites/spells/${def.id}.png`);
   }
   for (const cut of Object.values(CUTSCENES)) {
     for (const shot of cut.shots) urls.add(shot.image);
@@ -63,6 +64,16 @@ export function collectAssetUrls(): string[] {
     for (const gender of ['m', 'f'] as const) {
       urls.add(`/sprites/portraits/${cls.id}-${gender}-0.png`);
     }
+  }
+  for (const id of ['inventory', 'character', 'spells', 'quests', 'map', 'settings']) {
+    urls.add(`/ui/nav/${id}.png`);
+  }
+  urls.add('/sprites/ui/xp.png');
+  for (const id of [
+    'dual-blades', 'heavy-weapons', 'arcana', 'divine',
+    'athletics', 'knowledge', 'locks-traps', 'healing',
+  ]) {
+    urls.add(`/sprites/skills/${id}.png`);
   }
 
   return [...urls];

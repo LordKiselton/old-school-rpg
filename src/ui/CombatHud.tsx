@@ -3,13 +3,13 @@ import { useGame } from '../engine/state';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
 import { loadSave } from '../engine/save';
-import { ITEMS, type ItemId } from '../data/items';
+import { ITEMS, RARITY_COLOR, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../world/enemy';
 import { projectToView, enemyVisualPos } from '../engine/projection';
 import { hitChance, getCritChance, activeManaTax } from '../combat/engine';
-import { ItemIcon, MiscIcon } from './ItemIcon';
+import { ItemIcon, XpIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
 import { ViewportPicker } from './ViewportPicker';
@@ -396,7 +396,7 @@ export function CombatHud() {
                   }}
                   title={sp.description}
                 >
-                  <SpellIcon spell={sp} size={28} />
+                  <SpellIcon spell={sp} size={36} />
                   <span className="cast-spell-name">{sp.name}</span>
                   <span className="cast-spell-cost">{spellCost}M{manaTax > 0 ? ` (+${manaTax})` : ''}</span>
                 </button>
@@ -424,7 +424,7 @@ export function CombatHud() {
                   onClick={() => setCastFlow({ phase: 'item-target', itemId: stack.itemId })}
                   title={def.description}
                 >
-                  <ItemIcon item={def} size={28} />
+                  <ItemIcon item={def} size={36} />
                   <span className="cast-spell-name">{def.name}</span>
                   <span className="cast-spell-cost">×{stack.count}</span>
                 </button>
@@ -547,14 +547,14 @@ export function CombatHud() {
                 <ul className="haul-list">
                   {combat.loot.xp > 0 && (
                     <li>
-                      <MiscIcon color="#5a8db5" glyph="↑" size={24} />
+                      <XpIcon size={44} />
                       <span className="haul-name">Опыт</span>
                       <span className="haul-count">+{combat.loot.xp} XP</span>
                     </li>
                   )}
                   {combat.loot.gold > 0 && (
                     <li>
-                      <MiscIcon color="#c9a64a" glyph="★" size={24} />
+                      <ItemIcon item={ITEMS.gold} size={44} />
                       <span className="haul-name">Золото</span>
                       <span className="haul-count">+{combat.loot.gold}</span>
                     </li>
@@ -563,8 +563,13 @@ export function CombatHud() {
                     const def = ITEMS[stack.itemId];
                     return (
                       <li key={stack.itemId}>
-                        <ItemIcon item={def} size={24} />
-                        <span className="haul-name">{def.name}</span>
+                        <ItemIcon item={def} size={44} />
+                        <span
+                          className="haul-name"
+                          style={{ color: RARITY_COLOR[def.rarity ?? 'common'] }}
+                        >
+                          {def.name}
+                        </span>
                         <span className="haul-count">×{stack.count}</span>
                       </li>
                     );
