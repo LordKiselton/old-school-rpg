@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { buildMap } from '../world/maps';
 import { buildReferenceParty } from '../data/reference-party';
 import { STARTER_PARTY_ITEMS } from '../party/character';
@@ -36,6 +37,7 @@ export function StartMenu() {
   const { enterGame } = useMenuFlow();
 
   const switchPanel = useCallback((next: Panel) => {
+    playSfx('ui_menu_select');
     setPanelPhase('out');
     window.setTimeout(() => {
       setPanel(next);
@@ -44,6 +46,7 @@ export function StartMenu() {
   }, []);
 
   const onRecommended = () => {
+    playSfx('ui_menu_select');
     enterGame(() => {
       const game = useGame.getState();
       game.init(buildMap('m1-dungeon'));
@@ -53,19 +56,27 @@ export function StartMenu() {
       game.playCutscene('intro');
     });
   };
-  const onCreate = () => useGame.getState().setScene('creation');
+  const onCreate = () => {
+    playSfx('ui_menu_select');
+    useGame.getState().setScene('creation');
+  };
   const onLoad = () => {
+    playSfx('ui_menu_select');
     enterGame(() => {
       const ok = useGame.getState().loadFromSave();
       if (ok) useGame.getState().setScene('dungeon');
     });
   };
   const onTestRoom = () => {
+    playSfx('ui_menu_select');
     enterGame(() => {
       useGame.getState().initTestRoom(buildMap('test-room'));
     });
   };
-  const onExit = () => window.close();
+  const onExit = () => {
+    playSfx('ui_menu_select');
+    window.close();
+  };
 
   return (
     <div className="start-chrome">

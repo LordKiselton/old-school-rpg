@@ -4,3 +4,7 @@ dist
 *.log
 .DS_Store
 sim/.out
+# Composer raw dumps (Cyrillic names) — keep local; game uses sfx_*/mus_* ids
+public/audio/sfx/Багровая*
+public/audio/sfx/Первичка/
+public/audio/sfx/_candidates/

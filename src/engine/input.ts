@@ -2,6 +2,7 @@ import { useGame, angleForFacing, type Facing } from './state';
 import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 import { isCombatAdjacent, expandCombatCluster } from '../world/adjacency';
+import { playSfx } from './audio';
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;
@@ -252,6 +253,7 @@ function tryMove(nx: number, ny: number) {
   // out under the combat overlay (no big deal visually).
   game.setLogical({ ...game.logical, x: nx, y: ny });
   game.startAnim(nx + 0.5, ny + 0.5, game.visual.angle, STEP_DURATION_MS);
+  playSfx('step_stone');
 
   // The world takes its turn: enemies that can see the party aggro and step
   // toward it. Engagement (incl. walking up to a non-aggro enemy) is QUEUED as

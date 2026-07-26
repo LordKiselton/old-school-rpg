@@ -5,13 +5,13 @@ exploration,sfx_step_stone_02,Шаг партии,Сапог по камню; с
 exploration,sfx_step_stone_03,Шаг партии,Сапог по камню; сухой (вариация),0.15-0.35 с,variation 3 of 3,,todo
 exploration,sfx_bump_wall,Упёрлись в стену,Глухой толчок о камень,0.2-0.4 с,,,todo
 combat,sfx_combat_start,Старт боя,Whoosh + лёгкий удар,0.5-1.0 с,,,todo
-combat,sfx_melee_swing,Замах героя,Свист оружия,0.2-0.4 с,,,todo
-combat,sfx_melee_hit_01,Попадание ближним,Металл/плоть по доспеху,0.25-0.5 с,variation 1 of 3,,todo
-combat,sfx_melee_hit_02,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 2 of 3,,todo
-combat,sfx_melee_hit_03,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 3 of 3,,todo
-combat,sfx_melee_miss,Промах,Свист мимо,0.2-0.4 с,,,todo
+combat,sfx_melee_swing,Замах героя,Свист оружия,0.2-0.4 с,from Метнул чето,composer,done
+combat,sfx_melee_hit_01,Попадание ближним,Металл/плоть по доспеху,0.25-0.5 с,variation 1; доспеху 2,composer,done
+combat,sfx_melee_hit_02,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 2; доспеху 4,composer,done
+combat,sfx_melee_hit_03,Попадание ближним,Металл/плоть по доспеху (вариация),0.25-0.5 с,variation 3; хуевому доспеху 3,composer,done
+combat,sfx_melee_miss,Промах,Свист мимо,0.2-0.4 с,Промах 2 с чиркашом,composer,done
 combat,sfx_melee_crit,Крит,Ярче обычного хита,0.4-0.7 с,,,todo
-combat,sfx_enemy_hit,Удар врага по герою (общий),Универсальный удар (коготь/клинок/магия — один нейтральный),0.25-0.5 с,,,todo
+combat,sfx_enemy_hit,Удар врага по герою (общий),Универсальный удар (коготь/клинок/магия — один нейтральный),0.25-0.5 с,мужик помельче,composer,done
 combat,sfx_enemy_death,Смерть врага,Падение / распад,0.5-1.0 с,,,todo
 combat,sfx_hero_ko,Герой без сознания,Падение + короткий выдох,0.5-1.0 с,,,todo
 combat,sfx_defend,Герой в обороне,Щит: глухой металлический клац,0.25-0.45 с,,,todo
@@ -19,16 +19,17 @@ magic,sfx_item_potion_drink,Зелье,Глоток + короткий refresh,0
 magic,sfx_spell_cast,Каст любого заклинания,Искры / короткий whoosh,0.3-0.6 с,,,todo
 magic,sfx_spell_impact,Урон магией,Магический удар,0.35-0.7 с,,,todo
 magic,sfx_spell_heal,Лечение,Мягкий светлый chime,0.5-1.0 с,,,todo
-world,sfx_door_open,Дверь открылась,Скрип тяжёлой двери,0.6-1.2 с,,,todo
+world,sfx_door_open,Дверь открылась,Скрип тяжёлой двери,0.6-1.2 с,Дверь 2,composer,done
 world,sfx_door_locked,Дверь заперта,Глухой стук + засов,0.3-0.6 с,,,todo
-world,sfx_chest_open,Сундук,Дерево/металл крышки,0.5-1.0 с,,,todo
+world,sfx_chest_open,Сундук,Дерево/металл крышки,0.5-1.0 с,Дверь 3 сундук,composer,done
 world,sfx_loot_gain,Лут / золото,Короткий chime + монеты,0.4-0.8 с,,,todo
 world,sfx_campfire_rest,Отдых у костра,Вспышка огня + облегчение,0.8-1.5 с,,,todo
 ui,sfx_ui_click,Клик UI,Тихий dry click,0.05-0.12 с,,,todo
+ui,sfx_ui_menu_select,Пункт главного меню,Нож/удар выбора,0.3-0.8 с,installed from composer pack,composer,done
 ui,sfx_ui_open,Открытие панели,Лёгкий whoosh,0.15-0.3 с,,,todo
 ui,sfx_ui_close,Закрытие панели,Обратный короткий whoosh,0.12-0.25 с,,,todo
 ui,sfx_ui_error,Нельзя / ошибка,Мягкий отказ,0.15-0.3 с,,,todo
 progress,sfx_level_up,Уровень вверх,Светлый подъём,1.0-1.8 с,,,todo
 progress,sfx_save,Сохранение,Тихая печать/запись,0.3-0.6 с,,,todo
-music,mus_stinger_victory,Победа в бою,Короткий светлый аккорд (не цирковые фанфары),2-4 с,stinger,,todo
+music,mus_stinger_victory,Победа в бою,Короткий светлый аккорд (не цирковые фанфары),2-4 с,stinger; from Победа 4,composer,done
 music,mus_stinger_wipe,Вайп партии,Низкий мрачный удар,2-4 с,stinger,,todo

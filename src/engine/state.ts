@@ -18,6 +18,7 @@ import { ITEMS, ASPECT_LABEL, goldCount, mergeLegacyGold, rollGoldTheft } from '
 import { rollChestLoot } from '../data/props';
 import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
 import { rollDice } from '../combat/dice';
+import { playSfx, playHeroHurtSfx } from './audio';
 
 /** Chest-trap damage dice — sprung on every conscious hero. */
 const TRAP_DICE = { n: 2, d: 6 };
@@ -439,6 +440,7 @@ export const useGame = create<GameState>((set, get) => {
     if (prop.trapped && !prop.disarmed) springTrap();
     const loot = rollChestLoot(prop.lootTier);
     const goldGain = loot.gold[0];
+    playSfx('chest_open');
     set((s) => ({
       props: s.props.map((p) =>
         p.id === prop.id ? { ...p, opened: true, disarmed: true } : p,
@@ -464,6 +466,7 @@ export const useGame = create<GameState>((set, get) => {
       set({ doorPropId: null });
       return;
     }
+    playSfx('door_open');
     // Map portal: keep party HP/mana/inventory/gold/equipment/spells/xp — only
     // the world (map, enemies, props, visited) gets swapped.
     const cur = get();
@@ -705,6 +708,7 @@ export const useGame = create<GameState>((set, get) => {
     const idx = s.party.findIndex((c) => c.id === heroId);
     const hero = s.party[idx];
     if (!hero || hero.status === 'dead') return 0;
+    if (sourceEnemy) playHeroHurtSfx(hero.gender);
     // Resistance first (elemental / physical sub-type), then the faith ward,
     // then real HP.
     const resistPct = getResist(hero, dtype);
@@ -1403,8 +1407,10 @@ export const useGame = create<GameState>((set, get) => {
       set({ combat: { ...get().combat!, ended } });
       if (ended === 'victory') {
         appendLog({ kind: 'death', text: 'Победа.' });
+        playSfx('stinger_victory');
       } else {
         appendLog({ kind: 'death', text: 'Партия пала.' });
+        playSfx('stinger_wipe');
       }
       return;
     }
@@ -1923,6 +1929,7 @@ export const useGame = create<GameState>((set, get) => {
       }
       case 'heal':
       case 'heal-all': {
+        playSfx('spell_heal');
         for (const c of heroTargets(false)) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
           appendLog({ kind: 'heal', text: `  → ${c.name}: +${result.amount} HP.` });
@@ -2472,6 +2479,7 @@ export const useGame = create<GameState>((set, get) => {
 
     if (outcome.miss) {
       appendLog({ kind: 'miss', text: `${actorName} → ${targetName}: промах.` });
+      playSfx('melee_miss');
       pushFloater({
         kind: 'miss',
         text: 'мимо',
@@ -2482,6 +2490,7 @@ export const useGame = create<GameState>((set, get) => {
       const critTag = outcome.crit ? ' КРИТ!' : '';
       const shakeMag = outcome.crit ? 1.0 : 0.5;
       pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
+      if (targetIsEnemy) playSfx(outcome.crit ? 'melee_crit' : 'melee_hit');
 
       // Enemy hits show a number over the enemy; hero hits go through
       // damageHero (unified feedback). Resistance is applied at the sink.
@@ -2578,10 +2587,12 @@ export const useGame = create<GameState>((set, get) => {
         const now2 = performance.now();
         if (off.miss) {
           appendLog({ kind: 'miss', text: `${actorName} (вторая рука) → ${targetName}: промах.` });
+          playSfx('melee_miss');
           pushFloater({ kind: 'miss', text: 'мимо', target: { kind: 'enemy', enemyId: p.target!.id }, seq: 1, t0: now2 });
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
           const { final, resistPct } = damageEnemyTyped(p.target!.id, off.damage, off.dtype);
+          playSfx(off.crit ? 'melee_crit' : 'melee_hit');
           appendLog({
             kind: off.crit ? 'crit' : 'damage',
             text: `${actorName} (вторая рука) → ${targetName}: ${final}.${critTag}${resistSuffix(off.dtype, resistPct)}`,
@@ -3149,7 +3160,11 @@ export const useGame = create<GameState>((set, get) => {
 
     closeDialogue: () => set({ dialogue: null }),
 
-    promptDoor: (propId) => set({ doorPropId: propId }),
+    promptDoor: (propId) => {
+      const prop = get().props.find((p) => p.id === propId);
+      if (prop && (prop.doorLocked || prop.questDoor)) playSfx('door_locked');
+      set({ doorPropId: propId });
+    },
     closeDoorPrompt: () => set({ doorPropId: null }),
 
     openDoor: (propId) => {
@@ -4031,6 +4046,7 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
       if (!enemy) return;
+      playSfx('melee_swing');
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
         target: { kind: 'enemy', id: enemy.id },
@@ -4150,6 +4166,7 @@ export const useGame = create<GameState>((set, get) => {
       // Don't let the player waste a charge on a full bar.
       if (kind === 'heal-hp' && target.hp >= target.hpMax) return false;
       if (kind === 'heal-mana' && (target.manaMax === 0 || target.mana >= target.manaMax)) return false;
+      if (kind === 'heal-hp') playSfx('spell_heal');
       set((cur) => ({
         inventory: cur.inventory
           .map((st) => (st.itemId === itemId ? { ...st, count: st.count - 1 } : st))
@@ -4215,6 +4232,7 @@ export const useGame = create<GameState>((set, get) => {
       const { kind, amount } = itemDef.consumeEffect;
       const now = performance.now();
       if (kind === 'heal-hp') {
+        playSfx('spell_heal');
         applyHealToHero(targetHeroId, amount);
         appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} HP.` });
         pushFloater({ kind: 'heal', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });

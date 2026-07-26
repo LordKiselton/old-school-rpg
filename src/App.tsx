@@ -30,6 +30,7 @@ import {
   type CurtainPhase,
 } from './ui/menu-flow';
 import { initInput } from './engine/input';
+import { startBootMusic } from './engine/audio';
 import { useGame } from './engine/state';
 import { initDemoRecordMode, isDemoRecordMode } from './demo';
 
@@ -44,6 +45,14 @@ export function App() {
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const curtainBusy = useRef(false);
   const curtainTimer = useRef(0);
+
+  useEffect(() => {
+    startBootMusic();
+  }, []);
+
+  useEffect(() => {
+    if (assetsReady) startBootMusic();
+  }, [assetsReady]);
 
   useEffect(() => {
     let alive = true;

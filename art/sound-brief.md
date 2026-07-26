@@ -68,6 +68,30 @@ CSV для Sheets/Excel: [sound-brief.csv](sound-brief.csv).
 
 ---
 
+## SFX (частично в игре)
+
+Из корня `sfx/` + `sfx/Первичка/`, установлены под `file_id`:
+
+| ID | Событие |
+|---|---|
+| `sfx_ui_menu_select` | Пункт главного меню |
+| `sfx_ui_click` / `sfx_ui_open` | Клики настроек / открытие панелей |
+| `sfx_step_stone_01…03` | Шаг партии |
+| `sfx_door_open` / `sfx_door_locked` | Дверь / запертая дверь |
+| `sfx_chest_open` | Сундук |
+| `sfx_melee_swing` | Замах |
+| `sfx_melee_hit_01…08` | Попадание по врагу (random) |
+| `sfx_melee_crit` | Крит |
+| `sfx_melee_miss` | Промах |
+| `sfx_enemy_hit_m_01…02` | Удар по герою-мужчине |
+| `sfx_enemy_hit_f_01…04` | Удар по героине |
+| `sfx_spell_heal` | Лечение (спелл / зелье HP) |
+| `mus_stinger_victory` / `mus_stinger_wipe` | Победа / вайп |
+
+Сырые кириллические имена и `Первичка/` локально (gitignore на кириллицу в корне sfx).
+
+---
+
 ## Что сознательно НЕ просим сейчас
 
 - Уникальные спецы монстров (яд, заряд, вампиризм…)

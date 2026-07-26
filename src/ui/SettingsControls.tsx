@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSettings, type BoolSettings } from '../engine/settings';
+import { playSfx } from '../engine/audio';
 import { useT, LANGS, LANG_LABEL } from '../i18n';
 
 const TOGGLE_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
@@ -22,10 +23,12 @@ export function SettingsControls() {
   }, []);
 
   const cycleLang = () => {
+    playSfx('ui_click');
     const i = LANGS.indexOf(settings.lang);
     settings.setLang(LANGS[(i + 1) % LANGS.length]);
   };
   const toggleFullscreen = () => {
+    playSfx('ui_click');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else document.documentElement.requestFullscreen().catch(() => {});
   };
@@ -43,7 +46,15 @@ export function SettingsControls() {
         </span>
       </button>
       {TOGGLE_ROWS.map((row) => (
-        <button key={row.key} type="button" className="settings-item" onClick={() => settings.toggle(row.key)}>
+        <button
+          key={row.key}
+          type="button"
+          className="settings-item"
+          onClick={() => {
+            playSfx('ui_click');
+            settings.toggle(row.key);
+          }}
+        >
           <span>{t(row.labelKey)}</span>
           <span className={`toggle ${settings[row.key] ? 'on' : 'off'}`}>
             {settings[row.key] ? t('common.on') : t('common.off')}
