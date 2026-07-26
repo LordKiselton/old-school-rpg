@@ -3162,6 +3162,7 @@ export const useGame = create<GameState>((set, get) => {
     promptDoor: (propId) => {
       const prop = get().props.find((p) => p.id === propId);
       if (prop && (prop.doorLocked || prop.questDoor)) playSfx('door_locked');
+      else playSfx('ui_open');
       set({ doorPropId: propId });
     },
     closeDoorPrompt: () => set({ doorPropId: null }),
@@ -3270,10 +3271,16 @@ export const useGame = create<GameState>((set, get) => {
       };
     },
 
-    promptChest: (propId) => set({ chestPromptId: propId, hoveredPropId: null }),
+    promptChest: (propId) => {
+      playSfx('ui_open');
+      set({ chestPromptId: propId, hoveredPropId: null });
+    },
     closeChestPrompt: () => set({ chestPromptId: null, hoveredPropId: null }),
 
-    promptCampfire: (propId) => set({ campfirePromptId: propId, hoveredPropId: null }),
+    promptCampfire: (propId) => {
+      playSfx('ui_open');
+      set({ campfirePromptId: propId, hoveredPropId: null });
+    },
     closeCampfirePrompt: () => set({ campfirePromptId: null, hoveredPropId: null }),
 
     pickLock: (propId) => {
@@ -4135,7 +4142,7 @@ export const useGame = create<GameState>((set, get) => {
           ? [target]
           : [];
       fireSpellParticles(spellId, refsForVfx, hero.id);
-      if (def.kind === 'heal' || def.kind === 'heal-all') playSfx('spell_heal');
+      if (def.effect === 'heal' || def.effect === 'heal-all') playSfx('spell_heal');
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },

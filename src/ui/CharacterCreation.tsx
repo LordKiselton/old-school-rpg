@@ -12,6 +12,7 @@ import { ATTRIBUTE_HINTS } from '../data/attribute-hints';import {
 import { randomName } from '../data/names';
 import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { buildMap } from '../world/maps';
 import { useMenuFlow } from './menu-flow';
 import { ClassSkillIcon } from './SkillIcon';
@@ -105,11 +106,13 @@ export function CharacterCreation() {
   const pointsUnspent = remainingPoints > 0;
 
   const selectClass = (cid: ClassId) => {
+    playSfx('ui_click');
     if (cid !== draft.classId) setPortraitFade((n) => n + 1);
     setDraft({ ...draft, classId: cid });
   };
 
   const applyPreset = () => {
+    playSfx('ui_click');
     setDraft({ ...draft, attributes: { ...CLASS_STAT_PRESETS[draft.classId] } });
   };
 
@@ -117,6 +120,7 @@ export function CharacterCreation() {
     const v = draft.attributes[a] + delta;
     if (v < PB_MIN || v > PB_MAX) return;
     if (delta > 0 && remainingPoints <= 0) return;
+    playSfx('ui_click');
     setDraft({ ...draft, attributes: { ...draft.attributes, [a]: v } });
   };
 
@@ -131,6 +135,7 @@ export function CharacterCreation() {
   const selectSlot = (n: number) => {
     if (n > openSlot) return;
     if (n === activeSlot) return;
+    playSfx('ui_click');
 
     if (party[activeSlot] !== null) {
       commitDraft(activeSlot, draft);
@@ -153,6 +158,7 @@ export function CharacterCreation() {
 
   const confirm = () => {
     if (pointsUnspent) return;
+    playSfx('ui_menu_select');
     const wasNew = party[activeSlot] === null;
     const updated = [...party];
     updated[activeSlot] = characterFromDraft(draft, party[activeSlot]);
@@ -183,7 +189,10 @@ export function CharacterCreation() {
   const showTip = (t: TooltipData) => setTooltip(t);
   const hideTip = () => setTooltip(null);
 
-  const onBack = () => useGame.getState().setScene('start');
+  const onBack = () => {
+    playSfx('ui_click');
+    useGame.getState().setScene('start');
+  };
 
   return (
     <div className="creation-chrome">
@@ -295,7 +304,10 @@ export function CharacterCreation() {
                       key={g}
                       type="button"
                       className={`btn ${g === draft.gender ? 'on' : ''}`}
-                      onClick={() => setDraft({ ...draft, gender: g, name: randomName(g) })}
+                      onClick={() => {
+                        playSfx('ui_click');
+                        setDraft({ ...draft, gender: g, name: randomName(g) });
+                      }}
                     >
                       {g === 'm' ? '♂' : '♀'}
                     </button>
@@ -313,7 +325,10 @@ export function CharacterCreation() {
                   <button
                     type="button"
                     className="btn small"
-                    onClick={() => setDraft({ ...draft, name: randomName(draft.gender) })}
+                    onClick={() => {
+                      playSfx('ui_click');
+                      setDraft({ ...draft, name: randomName(draft.gender) });
+                    }}
                     title="Случайное имя"
                   >
                     ⟳
@@ -326,7 +341,10 @@ export function CharacterCreation() {
                     key={n}
                     type="button"
                     className={`portrait-btn ${n === draft.portraitId ? 'on' : ''}`}
-                    onClick={() => setDraft({ ...draft, portraitId: n })}
+                    onClick={() => {
+                      playSfx('ui_click');
+                      setDraft({ ...draft, portraitId: n });
+                    }}
                     aria-label={`Портрет ${n + 1}`}
                   >
                     <Portrait classId={draft.classId} gender={draft.gender} portraitId={n} size={PICKER_PORTRAIT} />

@@ -1,7 +1,6 @@
 /** On-screen navigation for the adventure screen — quick access to the
  *  per-hero overlays, journal and settings (mirrors the I/C/B/J hotkeys). */
 import { useGame, type Overlay } from '../engine/state';
-import { playSfx } from '../engine/audio';
 
 const BUTTONS: {
   overlay: Exclude<Overlay, null>;
@@ -26,12 +25,7 @@ export function NavBar() {
         <button
           key={b.overlay}
           className={`nav-btn${overlay === b.overlay ? ' on' : ''}`}
-          onClick={() => {
-            const next = overlay === b.overlay ? null : b.overlay;
-            if (next) playSfx('ui_open');
-            else playSfx('ui_click');
-            setOverlay(next);
-          }}
+          onClick={() => setOverlay(overlay === b.overlay ? null : b.overlay)}
           title={b.label}
         >
           <img className="nav-icon" src={b.icon} alt="" draggable={false} width={64} height={64} />

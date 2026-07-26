@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
@@ -31,7 +32,7 @@ export function CampfirePrompt() {
   const rations = inventory.find((s) => s.itemId === 'rations')?.count ?? 0;
 
   return (
-    <div className={`overlay-root ${phase}`} onClick={close}>
+    <div className={`overlay-root ${phase}`} onClick={() => { playSfx('ui_click'); close(); }}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={PROPS.campfire.spritePath} alt="" />
@@ -47,13 +48,14 @@ export function CampfirePrompt() {
               className="door-btn primary"
               disabled={rations <= 0}
               onClick={() => {
+                playSfx('ui_click');
                 restParty();
                 close();
               }}
             >
               Отдохнуть (−1 паёк)
             </button>
-            <button className="door-btn" onClick={close}>
+            <button className="door-btn" onClick={() => { playSfx('ui_click'); close(); }}>
               Отойти
             </button>
           </div>

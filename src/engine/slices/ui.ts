@@ -5,6 +5,7 @@
  * their own fields, so it composes by spread with zero coupling.
  */
 import type { GameState, Scene, Overlay } from '../state';
+import { playSfx } from '../audio';
 
 type Set = (partial: Partial<GameState> | ((s: GameState) => Partial<GameState>)) => void;
 type Get = () => GameState;
@@ -23,7 +24,7 @@ export interface UiSlice {
   openOverlayForHero: (overlay: Overlay, heroIdx: number) => void;
 }
 
-export function createUiSlice(set: Set, _get: Get): UiSlice {
+export function createUiSlice(set: Set, get: Get): UiSlice {
   return {
     scene: 'start',
     overlay: null,
@@ -32,8 +33,21 @@ export function createUiSlice(set: Set, _get: Get): UiSlice {
     lastLevelUpName: null,
     lastLevelUpLevel: 0,
     setScene: (scene) => set({ scene }),
-    setOverlay: (overlay) => set({ overlay }),
-    setActiveHeroIdx: (idx) => set({ activeHeroIdx: idx }),
-    openOverlayForHero: (overlay, heroIdx) => set({ overlay, activeHeroIdx: heroIdx }),
+    setOverlay: (overlay) => {
+      const prev = get().overlay;
+      if (overlay === prev) return;
+      if (overlay) playSfx(prev ? 'ui_click' : 'ui_open');
+      else playSfx('ui_click');
+      set({ overlay });
+    },
+    setActiveHeroIdx: (idx) => {
+      if (get().activeHeroIdx !== idx) playSfx('ui_click');
+      set({ activeHeroIdx: idx });
+    },
+    openOverlayForHero: (overlay, heroIdx) => {
+      const prev = get().overlay;
+      if (overlay !== prev) playSfx(prev ? 'ui_click' : 'ui_open');
+      set({ overlay, activeHeroIdx: heroIdx });
+    },
   };
 }

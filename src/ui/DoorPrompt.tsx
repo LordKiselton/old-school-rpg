@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
 import { ITEMS } from '../data/items';
 import { bestRogue, bestBruiser, successChance, DOOR_LOCK_DC, FORCE_DC } from '../data/skills';
@@ -64,8 +65,10 @@ export function DoorPrompt() {
         : 'Тяжёлая дверь, окованная железом. Заперта на замок.'
       : 'Тяжёлая дубовая дверь. Не заперта.';
 
+  const click = (fn: () => void) => () => { playSfx('ui_click'); fn(); };
+
   return (
-    <div className={`overlay-root ${phase}`} onClick={closeDoorPrompt}>
+    <div className={`overlay-root ${phase}`} onClick={() => { playSfx('ui_click'); closeDoorPrompt(); }}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={artSrc} alt="" />
@@ -81,7 +84,7 @@ export function DoorPrompt() {
           <div className="door-prompt-buttons">
             {/* Plain unlocked door */}
             {!isQuest && !locked && (
-              <button className="door-btn primary" onClick={() => openDoor(doorPropId)}>
+              <button className="door-btn primary" onClick={click(() => openDoor(doorPropId))}>
                 Открыть
               </button>
             )}
@@ -92,7 +95,7 @@ export function DoorPrompt() {
                 className="door-btn primary"
                 disabled={!hasQuestKey}
                 title={hasQuestKey ? '' : `Нужен предмет: ${questKeyName}`}
-                onClick={() => setResult(unlockDoor(doorPropId))}
+                onClick={click(() => setResult(unlockDoor(doorPropId)))}
               >
                 {hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`}
               </button>
@@ -105,7 +108,7 @@ export function DoorPrompt() {
                   className="door-btn primary"
                   disabled={silverKeys < 1}
                   title={silverKeys < 1 ? 'Нет серебряного ключа' : ''}
-                  onClick={() => setResult(unlockDoor(doorPropId))}
+                  onClick={click(() => setResult(unlockDoor(doorPropId)))}
                 >
                   Серебряный ключ{silverKeys > 0 ? ` (${silverKeys})` : ''}
                 </button>
@@ -114,7 +117,7 @@ export function DoorPrompt() {
                     className="door-btn"
                     disabled={!rogue}
                     title={rogue ? `Шанс ${successChance(rogue.attributes.dex, DOOR_LOCK_DC)}% — при провале замок заклинит` : 'Нужен плут'}
-                    onClick={() => setResult(pickDoorLock(doorPropId))}
+                    onClick={click(() => setResult(pickDoorLock(doorPropId)))}
                   >
                     Взломать
                     {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%</span>}
@@ -124,7 +127,7 @@ export function DoorPrompt() {
                   className="door-btn risky"
                   disabled={!bruiser}
                   title={bruiser ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%` : 'Некому ломать'}
-                  onClick={() => setResult(bashDoor(doorPropId))}
+                  onClick={click(() => setResult(bashDoor(doorPropId)))}
                 >
                   Выломать
                   {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
@@ -132,7 +135,7 @@ export function DoorPrompt() {
               </>
             )}
 
-            <button className="door-btn" onClick={closeDoorPrompt}>
+            <button className="door-btn" onClick={click(closeDoorPrompt)}>
               Отойти
             </button>
           </div>

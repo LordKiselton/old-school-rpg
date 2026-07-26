@@ -4,6 +4,7 @@
  * automatically and lets the player spend the free point(s), then confirm.
  */
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import { STAT_HARD_CAP } from '../party/character';
 
@@ -50,7 +51,7 @@ export function LevelUpModal() {
                         className="la-plus"
                         disabled={!canSpend}
                         title={capped ? 'Максимум' : 'Вложить очко'}
-                        onClick={() => spend(c.id, a)}
+                        onClick={() => { playSfx('ui_click'); spend(c.id, a); }}
                       >
                         +
                       </button>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
 import { loadSave } from '../engine/save';
@@ -302,11 +303,11 @@ export function CombatHud() {
               </div>
             </div>
             <div className="action-buttons">
-              <button className="act-btn act-attack" disabled={!showActionMenu} onClick={() => performAction('attack', targetId ?? undefined)}>
+              <button className="act-btn act-attack" disabled={!showActionMenu} onClick={() => { playSfx('ui_click'); performAction('attack', targetId ?? undefined); }}>
                 <span className="act-icon">{ACTION_ICON.attack}</span>
                 <span>Атаковать</span>
               </button>
-              <button className={`act-btn act-defend${castFlow?.phase === 'guard-target' ? ' open' : ''}`} disabled={!showActionMenu} onClick={() => setCastFlow({ phase: 'guard-target' })}>
+              <button className={`act-btn act-defend${castFlow?.phase === 'guard-target' ? ' open' : ''}`} disabled={!showActionMenu} onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'guard-target' }); }}>
                 <span className="act-icon">{ACTION_ICON.defend}</span>
                 <span>Защита</span>
               </button>
@@ -320,7 +321,7 @@ export function CombatHud() {
                       ? 'Не хватает маны'
                       : 'Выбрать заклинание'
                 }
-                onClick={() => setCastFlow({ phase: 'spell-list' })}
+                onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'spell-list' }); }}
               >
                 <span className="act-icon">{ACTION_ICON.cast}</span>
                 <span>Каст</span>
@@ -329,7 +330,7 @@ export function CombatHud() {
                 className={`act-btn act-item${castFlow?.phase === 'item-list' || castFlow?.phase === 'item-target' ? ' open' : ''}`}
                 disabled={!showActionMenu || !canUseItem}
                 title={canUseItem ? 'Использовать предмет' : 'Нет расходников'}
-                onClick={() => setCastFlow({ phase: 'item-list' })}
+                onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'item-list' }); }}
               >
                 <span className="act-icon">{ACTION_ICON.item}</span>
                 <span>Предмет</span>
@@ -352,14 +353,14 @@ export function CombatHud() {
               <button
                 key={c.id}
                 className="cast-target-row ally"
-                onClick={() => { performAction('defend', undefined, c.id); setCastFlow(null); }}
+                onClick={() => { playSfx('ui_click'); performAction('defend', undefined, c.id); setCastFlow(null); }}
               >
                 <span>{c.id === activeHero.id ? `${c.name} (оборона)` : c.name}</span>
                 <span className="target-hp">{c.hp}/{c.hpMax}</span>
               </button>
             ))}
           </div>
-          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>← Отмена</button>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>← Отмена</button>
         </div>
       )}
 
@@ -378,6 +379,7 @@ export function CombatHud() {
                   className={`cast-spell-row${noMana ? ' no-mana' : ''}`}
                   disabled={noMana}
                   onClick={() => {
+                    playSfx('ui_click');
                     if (sp.target === 'aoe-enemies' || sp.target === 'self' || sp.target === 'all-allies') {
                       // No target pick needed — hits everyone / the caster.
                       performSpell(sp.id);
@@ -403,7 +405,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>
             ← Отмена
           </button>
         </div>
@@ -421,7 +423,7 @@ export function CombatHud() {
                 <button
                   key={stack.itemId}
                   className="cast-spell-row"
-                  onClick={() => setCastFlow({ phase: 'item-target', itemId: stack.itemId })}
+                  onClick={() => { playSfx('ui_click'); setCastFlow({ phase: 'item-target', itemId: stack.itemId }); }}
                   title={def.description}
                 >
                   <ItemIcon item={def} size={36} />
@@ -431,7 +433,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow(null)}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>
             ← Отмена
           </button>
         </div>
@@ -465,7 +467,7 @@ export function CombatHud() {
               );
             })}
           </div>
-          <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow({ phase: 'item-list' })}>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow({ phase: 'item-list' }); }}>
             ← Назад
           </button>
         </div>
@@ -526,7 +528,7 @@ export function CombatHud() {
                 <div className="cast-target-empty">Некого воскрешать.</div>
               )}
             </div>
-            <button type="button" className="settings-item settings-item--back" onClick={() => setCastFlow({ phase: 'spell-list' })}>
+            <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow({ phase: 'spell-list' }); }}>
               ← Назад
             </button>
           </div>
@@ -588,15 +590,15 @@ export function CombatHud() {
             </div>
           )}
           {ended === 'victory' ? (
-            <button onClick={endCombat}>Продолжить</button>
+            <button onClick={() => { playSfx('ui_click'); endCombat(); }}>Продолжить</button>
           ) : (
             <div className="combat-end-buttons">
               {hasSave && (
-                <button className="confirm" onClick={onLoadSave}>
+                <button className="confirm" onClick={() => { playSfx('ui_click'); onLoadSave(); }}>
                   Загрузить сохранение
                 </button>
               )}
-              <button onClick={returnToMenu}>В главное меню</button>
+              <button onClick={() => { playSfx('ui_click'); returnToMenu(); }}>В главное меню</button>
             </div>
           )}
         </div>

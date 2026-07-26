@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
 import { bestRogue, bestBruiser, successChance, LOCK_DC, TRAP_DC, FORCE_DC } from '../data/skills';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
@@ -50,8 +51,10 @@ export function ChestPrompt() {
   // A sealed lid (locked or jammed) can always be smashed open by force.
   const sealed = locked || broken;
 
+  const click = (fn: () => void) => () => { playSfx('ui_click'); fn(); };
+
   return (
-    <div className={`overlay-root ${phase}`} onClick={close}>
+    <div className={`overlay-root ${phase}`} onClick={click(close)}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={def.spritePath} alt="" />
@@ -80,7 +83,7 @@ export function ChestPrompt() {
                 className="door-btn"
                 disabled={!rogue}
                 title={rogue ? `Шанс ${successChance(rogue.attributes.dex, TRAP_DC)}%` : 'Нужен плут'}
-                onClick={() => setResult(disarmTrap(prop.id))}
+                onClick={click(() => setResult(disarmTrap(prop.id)))}
               >
                 Обезвредить ловушку
                 {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, TRAP_DC)}%</span>}
@@ -91,7 +94,7 @@ export function ChestPrompt() {
                 className="door-btn"
                 disabled={!rogue}
                 title={rogue ? `Один шанс: ${successChance(rogue.attributes.dex, LOCK_DC)}% — при провале замок сломается` : 'Нужен плут'}
-                onClick={() => setResult(pickLock(prop.id))}
+                onClick={click(() => setResult(pickLock(prop.id)))}
               >
                 Взломать замок
                 {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, LOCK_DC)}%</span>}
@@ -100,7 +103,7 @@ export function ChestPrompt() {
             {canOpen && (
               <button
                 className="door-btn primary"
-                onClick={() => { openChest(prop.id); close(); }}
+                onClick={click(() => { openChest(prop.id); close(); })}
               >
                 Открыть
               </button>
@@ -108,7 +111,7 @@ export function ChestPrompt() {
             {!canOpen && !sealed && trapActive && (
               <button
                 className="door-btn risky"
-                onClick={() => { openChest(prop.id); close(); }}
+                onClick={click(() => { openChest(prop.id); close(); })}
                 title="Открыть, не обезвредив — ловушка сработает"
               >
                 Открыть, не обезвредив (рискнуть)
@@ -123,17 +126,17 @@ export function ChestPrompt() {
                     ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%${trapActive ? ' — ловушка сработает' : ''}`
                     : 'Некому ломать'
                 }
-                onClick={() => {
+                onClick={click(() => {
                   const r = forceChest(prop.id);
                   setResult(r);
-                  if (r.ok) close(); // chest opened → drop the prompt so movement resumes
-                }}
+                  if (r.ok) close();
+                })}
               >
                 Выломать силой
                 {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
               </button>
             )}
-            <button className="door-btn" onClick={close}>
+            <button className="door-btn" onClick={click(close)}>
               Отойти
             </button>
           </div>

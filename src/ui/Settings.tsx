@@ -2,6 +2,7 @@
  *  behind their own buttons — expand on click, collapsed by default. */
 import { useState } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { loadSave } from '../engine/save';
 import { useT } from '../i18n';
 import { SettingsControls } from './SettingsControls';
@@ -18,6 +19,7 @@ export function Settings() {
   const hasSave = loadSave() != null;
 
   const onLoad = () => {
+    playSfx('ui_click');
     if (loadFromSave()) {
       setScene('dungeon');
       setOverlay(null);
@@ -36,7 +38,7 @@ export function Settings() {
           <button className="settings-item" onClick={() => setOverlay(null)}>
             {t('pause.continue')}
           </button>
-          <button className="settings-item" onClick={() => returnToMenu()}>
+          <button className="settings-item" onClick={() => { playSfx('ui_click'); returnToMenu(); }}>
             {t('pause.mainMenu')}
           </button>
           <button className="settings-item" onClick={onLoad} disabled={!hasSave}>
@@ -46,7 +48,7 @@ export function Settings() {
 
           <button
             className={`settings-item${showSettings ? ' on' : ''}`}
-            onClick={() => setShowSettings((v) => !v)}
+            onClick={() => { playSfx('ui_click'); setShowSettings((v) => !v); }}
           >
             {t('settings.title')}
             <span className="settings-caret">{showSettings ? '▾' : '▸'}</span>
@@ -59,7 +61,7 @@ export function Settings() {
 
           <button
             className={`settings-item${showControls ? ' on' : ''}`}
-            onClick={() => setShowControls((v) => !v)}
+            onClick={() => { playSfx('ui_click'); setShowControls((v) => !v); }}
           >
             {t('pause.controls')}
             <span className="settings-caret">{showControls ? '▾' : '▸'}</span>

@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
 import { NPCS } from '../data/npcs';
 import { DIALOGUES, condMet } from '../data/dialogues';
 import type { ItemId } from '../data/items';
@@ -118,7 +119,7 @@ export function DialogueOverlay() {
               <button
                 key={idx}
                 className={`dialogue-option${opt.check ? ' check' : ''}`}
-                onClick={(e) => { e.stopPropagation(); choose(idx); }}
+                onClick={(e) => { e.stopPropagation(); playSfx('ui_click'); choose(idx); }}
               >
                 {opt.check && (
                   <span className="dialogue-check">[{opt.check.attr.toUpperCase()} {opt.check.dc}]</span>
@@ -127,7 +128,7 @@ export function DialogueOverlay() {
               </button>
             ))
           ) : (
-            <button className="dialogue-option" onClick={(e) => { e.stopPropagation(); close(); }}>
+            <button className="dialogue-option" onClick={(e) => { e.stopPropagation(); playSfx('ui_click'); close(); }}>
               Завершить разговор
             </button>
           )}
