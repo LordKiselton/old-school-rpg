@@ -3,7 +3,7 @@
 > **Для:** композитор (подбор из free-to-commercial medieval / dark fantasy банка)  
 > **Задача сейчас:** только **необходимый минимум**, чтобы игра сразу звучала хорошо. Детали и уникальные спецы врагов — во второй волне.  
 > **Тон:** суровое подземелье 80-х fantasy; без мультяшности.  
-> **Формат:** WAV или OGG, 44.1/48 kHz; SFX моно, музыка/эмбиент стерео; без клиппинга и длинной тишины по краям.  
+> **Формат:** OGG Vorbis (в репо), исходники WAV у композитора; 44.1/48 kHz; SFX моно/стерео, музыка стерео; без клиппинга и длинной тишины по краям.  
 > **Имена файлов:** строго как `file_id` (латиница, `snake_case`).
 
 Полный список на потом: [sound-brief-full.md](sound-brief-full.md) / [sound-brief-full.csv](sound-brief-full.csv).
@@ -60,9 +60,9 @@ CSV для Sheets/Excel: [sound-brief.csv](sound-brief.csv).
 
 | ID | Путь | Сцена |
 |---|---|---|
-| `mus_menu` | `public/audio/music/mus_menu.wav` | Меню / создание партии |
-| `mus_dungeon_explore` | `public/audio/music/mus_dungeon_explore.wav` | Исследование |
-| `mus_combat_loop` | `public/audio/music/mus_combat_loop.wav` | Бой |
+| `mus_menu` | `public/audio/music/mus_menu.ogg` | Меню / создание партии |
+| `mus_dungeon_explore` | `public/audio/music/mus_dungeon_explore.ogg` | Исследование |
+| `mus_combat_loop` | `public/audio/music/mus_combat_loop.ogg` | Бой |
 
 Переключение: `src/engine/audio.ts` + `MusicDirector`. Старт после первого клика/клавиши (autoplay policy).
 
