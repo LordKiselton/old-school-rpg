@@ -20,10 +20,8 @@ import { CutsceneOverlay } from './ui/CutsceneOverlay';
 import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
-import { LoadingChrome } from './ui/LoadingChrome';
 import { MusicDirector } from './ui/MusicDirector';
 import {
-  BOOT_CROSSFADE_MS,
   CURTAIN_IN_MS,
   CURTAIN_OUT_MS,
   MenuFlowProvider,
@@ -38,44 +36,21 @@ if (isDemoRecordMode()) initDemoRecordMode();
 
 export function App() {
   const scene = useGame((s) => s.scene);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [bootLeaving, setBootLeaving] = useState(false);
-  const [bootDone, setBootDone] = useState(false);
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const curtainBusy = useRef(false);
   const curtainTimer = useRef(0);
 
   useEffect(() => {
-    startBootMusic();
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-
-    void loadAllAssets((f) => {
-      if (alive) setLoadProgress(f);
-    }).catch((err) => {
-      console.warn('[boot] loadAllAssets rejected', err);
-      if (alive) setLoadProgress(1);
+    try {
+      startBootMusic();
+    } catch (err) {
+      console.warn('[boot] music', err);
+    }
+    // Warm images in the background; never gate UI on this.
+    void loadAllAssets(() => {}).catch((err) => {
+      console.warn('[boot] assets', err);
     });
-
-    // Cosmetic: if warming is slow/hung, still fill the bar so it doesn't sit at 0%.
-    const failSafe = window.setTimeout(() => {
-      if (alive) setLoadProgress(1);
-    }, 800);
-
-    return () => {
-      alive = false;
-      window.clearTimeout(failSafe);
-    };
   }, []);
-
-  useEffect(() => {
-    if (bootDone) return;
-    setBootLeaving(true);
-    const id = window.setTimeout(() => setBootDone(true), BOOT_CROSSFADE_MS);
-    return () => window.clearTimeout(id);
-  }, [bootDone]);
 
   useEffect(() => {
     if (scene !== 'dungeon' && scene !== 'combat') return;
@@ -128,7 +103,7 @@ export function App() {
   }, [clearCurtainLater]);
 
   const onMenu =
-    (!bootDone || scene === 'start' || scene === 'creation')
+    (scene === 'start' || scene === 'creation')
     && curtain !== 'out'
     && curtain !== 'hold';
   const menuScene = scene === 'creation' ? 'creation' : 'start';
@@ -141,14 +116,9 @@ export function App() {
           <MenuKeyArt />
           <div className="menu-scrim" />
           <div className="start-frame" />
-
-          <div className={`boot-menu-layer${!bootDone ? (bootLeaving ? ' is-in' : ' is-wait') : ''}`}>
+          <div className="boot-menu-layer">
             <MenuSceneTransition scene={menuScene} />
           </div>
-          {!bootDone && (
-            <LoadingChrome progress={loadProgress} leaving={bootLeaving} />
-          )}
-
           {curtain === 'in' && <div className="scene-curtain scene-curtain--in" />}
         </div>
       </MenuFlowProvider>

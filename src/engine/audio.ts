@@ -142,26 +142,29 @@ async function stopCurrent(ms = FADE_MS) {
   el.pause();
 }
 
-async function playId(id: MusicId) {
+async function playId(id: MusicId): Promise<boolean> {
   const el = getEl(id);
   el.volume = 0;
   try {
     await el.play();
   } catch {
     // Autoplay blocked — unlock listeners will retry on first gesture.
+    // Must NOT spin applyDesired here or the main thread starves (loading stuck at 0%).
     unlocked = false;
     ensureUnlockListeners();
-    return;
+    return false;
   }
   unlocked = true;
   currentEl = el;
   current = id;
   await fadeTo(el, enabled ? volume : 0, FADE_MS);
+  return true;
 }
 
 async function applyDesired() {
   if (fading) return;
   fading = true;
+  let played = false;
   try {
     if (!enabled || desired === null) {
       await stopCurrent();
@@ -171,17 +174,19 @@ async function applyDesired() {
     // otherwise the unlock gesture retries).
     if (current === desired && currentEl && !currentEl.paused) {
       currentEl.volume = volume;
+      played = true;
       return;
     }
     if (current !== desired) {
       await stopCurrent();
     }
     if (desired !== null && enabled) {
-      await playId(desired);
+      played = await playId(desired);
     }
   } finally {
     fading = false;
-    if (desired !== current && enabled) {
+    // Retry only after a successful unlock/play path — never on autoplay denial.
+    if (played && desired !== current && enabled) {
       void applyDesired();
     } else if (!enabled && currentEl) {
       void stopCurrent(200);
