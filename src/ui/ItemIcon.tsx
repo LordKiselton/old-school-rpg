@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { ItemDef, ItemId, ItemType } from '../data/items';
+import { assetUrl } from '../engine/assets';
 
 const COLOR_BY_TYPE: Record<ItemType, string> = {
   weapon: '#8a92a0',
@@ -86,7 +87,7 @@ export function MiscIcon({
     return (
       <img
         className="item-icon item-icon-img"
-        src={spritePath}
+        src={assetUrl(spritePath)}
         width={size}
         height={size}
         alt=""
@@ -160,7 +161,7 @@ export function ItemIcon({
     return (
       <img
         className="item-icon item-icon-img"
-        src={url}
+        src={assetUrl(url)}
         width={size}
         height={size}
         alt=""

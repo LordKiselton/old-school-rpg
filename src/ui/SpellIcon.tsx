@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { SpellDef, SpellId, SpellSchool } from '../data/spells';
+import { assetUrl } from '../engine/assets';
 
 const COLOR_BY_SCHOOL: Record<SpellSchool, string> = {
   mage: '#9b6dd1',
@@ -52,7 +53,7 @@ export function SpellIcon({
     return (
       <img
         className="spell-icon spell-icon-img"
-        src={url}
+        src={assetUrl(url)}
         width={size}
         height={size}
         alt=""

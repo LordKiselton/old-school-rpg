@@ -3,6 +3,7 @@ import {
   isChromaPixel,
   SPRITE_CHROMA_HEX,
 } from './sprite-chroma';
+import { assetUrl } from './assets';
 
 const sourceCache = new Map<string, HTMLImageElement>();
 const processedCache = new Map<string, HTMLCanvasElement>();
@@ -18,58 +19,84 @@ const DEFAULT_META: SpriteMeta = { feetFrac: 1.0 };
 
 export type SpriteImage = HTMLImageElement | HTMLCanvasElement;
 
-/** Chroma-key billboards (enemies/props/items/NPCs). Skip tiles and opaque UI tiles. */
+/**
+ * Chroma-key billboards (enemies / NPCs / props / VFX).
+ * Skip tiles and opaque UI tiles (spells, items, skills, portraits, ui).
+ */
 function shouldChromaKey(url: string): boolean {
-  if (!url.startsWith('/sprites/')) return false;
-  if (url.startsWith('/sprites/tiles/')) return false;
-  if (url.startsWith('/sprites/spells/')) return false;
-  if (url.startsWith('/sprites/portraits/')) return false;
+  const path = url.split('?')[0] ?? url;
+  if (!path.startsWith('/sprites/')) return false;
+  if (path.startsWith('/sprites/tiles/')) return false;
+  if (path.startsWith('/sprites/spells/')) return false;
+  if (path.startsWith('/sprites/items/')) return false;
+  if (path.startsWith('/sprites/skills/')) return false;
+  if (path.startsWith('/sprites/portraits/')) return false;
+  if (path.startsWith('/sprites/ui/')) return false;
   return true;
 }
 
 export function getImage(url: string): SpriteImage {
-  if (shouldChromaKey(url)) {
-    const processed = processedCache.get(url);
+  const src = assetUrl(url);
+  if (shouldChromaKey(src)) {
+    const processed = processedCache.get(src);
     if (processed) return processed;
   } else {
-    const cached = sourceCache.get(url);
+    const cached = sourceCache.get(src);
     if (cached) return cached;
   }
 
-  let img = sourceCache.get(url);
+  let img = sourceCache.get(src);
   if (!img) {
     img = new Image();
-    img.addEventListener('load', () => onSourceLoad(url, img!), { once: true });
-    img.src = url;
+    img.addEventListener(
+      'load',
+      () => {
+        try {
+          onSourceLoad(src, img!);
+        } catch (err) {
+          console.warn(`[sprites] process failed for ${src}`, err);
+        }
+      },
+      { once: true },
+    );
+    img.src = src;
     if (img.complete && img.naturalWidth > 0) {
-      queueMicrotask(() => onSourceLoad(url, img!));
+      queueMicrotask(() => {
+        try {
+          onSourceLoad(src, img!);
+        } catch (err) {
+          console.warn(`[sprites] process failed for ${src}`, err);
+        }
+      });
     }
-    sourceCache.set(url, img);
+    sourceCache.set(src, img);
   }
   return img;
 }
 
 /** True when the asset is decoded (and chroma-processed, if applicable). */
 export function assetReady(url: string): boolean {
-  if (shouldChromaKey(url)) return processedCache.has(url);
-  const img = sourceCache.get(url);
+  const src = assetUrl(url);
+  if (shouldChromaKey(src)) return processedCache.has(src);
+  const img = sourceCache.get(src);
   return !!img && img.complete && img.naturalWidth > 0;
 }
 
 export function getMeta(url: string): SpriteMeta {
-  const cached = metaCache.get(url);
+  const src = assetUrl(url);
+  const cached = metaCache.get(src);
   if (cached) return cached;
-  if (shouldChromaKey(url)) {
-    const processed = processedCache.get(url);
+  if (shouldChromaKey(src)) {
+    const processed = processedCache.get(src);
     if (processed) {
-      computeMeta(url, processed);
-      return metaCache.get(url) ?? DEFAULT_META;
+      computeMeta(src, processed);
+      return metaCache.get(src) ?? DEFAULT_META;
     }
   } else {
-    const img = sourceCache.get(url);
+    const img = sourceCache.get(src);
     if (img && img.complete && img.naturalWidth > 0) {
-      computeMetaFromSource(url, img);
-      return metaCache.get(url) ?? DEFAULT_META;
+      computeMetaFromSource(src, img);
+      return metaCache.get(src) ?? DEFAULT_META;
     }
   }
   return DEFAULT_META;
@@ -77,48 +104,47 @@ export function getMeta(url: string): SpriteMeta {
 
 /** Alpha map for pointer picking — keyed by asset URL, not canvas identity. */
 export function getSpriteAlphaMap(url: string): { w: number; h: number; a: Uint8Array } | null {
-  const cached = alphaCache.get(url);
+  const src = assetUrl(url);
+  const cached = alphaCache.get(src);
   if (cached !== undefined) return cached;
 
-  const canvas = processedCache.get(url);
+  const canvas = processedCache.get(src);
   if (!canvas) return null;
 
   const w = canvas.width;
   const h = canvas.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
-    alphaCache.set(url, null);
+    alphaCache.set(src, null);
     return null;
   }
   let data: Uint8ClampedArray;
   try {
     data = ctx.getImageData(0, 0, w, h).data;
   } catch {
-    alphaCache.set(url, null);
+    alphaCache.set(src, null);
     return null;
   }
   const a = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3];
   const entry = { w, h, a };
-  alphaCache.set(url, entry);
+  alphaCache.set(src, entry);
   return entry;
 }
 
 export function waitForAsset(url: string, onSettle: () => void): void {
-  getImage(url);
-  if (assetReady(url)) {
+  const src = assetUrl(url);
+  getImage(src);
+  if (assetReady(src)) {
     queueMicrotask(onSettle);
     return;
   }
-  const img = sourceCache.get(url);
+  const img = sourceCache.get(src);
   if (!img) {
     queueMicrotask(onSettle);
     return;
   }
-  const done = () => {
-    if (assetReady(url)) onSettle();
-    else onSettle(); // failed decode — don't block loading screen
-  };
+  const done = () => onSettle();
   if (img.complete) {
     queueMicrotask(done);
     return;

@@ -2,6 +2,7 @@
  * Main-menu / loading key-art: full-bleed storm plate + occasional lightning.
  */
 import { useEffect, useState } from 'react';
+import { assetUrl } from '../engine/assets';
 
 const FLASH_MS = 720;
 /** First strike soon after the menu appears; later strikes stay sparse. */
@@ -57,13 +58,13 @@ export function MenuKeyArt() {
     >
       <img
         className="menu-bg"
-        src="/ui/menu-bg.png"
+        src={assetUrl('/ui/menu-bg.png')}
         alt=""
         onError={() => setBgOk(false)}
       />
       <img
         className="menu-bg menu-bg--lightning"
-        src="/ui/menu-bg-lightning.png"
+        src={assetUrl('/ui/menu-bg-lightning.png')}
         alt=""
       />
       <div className="menu-lightning-bloom" />

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { SKILLS, type SkillId } from '../data/character-skills';
 import type { ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
+import { assetUrl } from '../engine/assets';
 
 /** Class exploration skills shown in the character sheet footer. */
 export type ClassSkillIconId = 'athletics' | 'knowledge' | 'locks-traps' | 'healing';
@@ -62,7 +63,7 @@ function TileIcon({
     return (
       <img
         className="skill-icon skill-icon-img"
-        src={url}
+        src={assetUrl(url)}
         width={size}
         height={size}
         alt=""
