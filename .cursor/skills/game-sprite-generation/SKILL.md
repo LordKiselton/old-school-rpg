@@ -1,8 +1,66 @@
 ---
 name: game-sprite-generation
-description: Generates consistent Old School RPG character and enemy sprites. Use automatically when creating or regenerating game heroes, enemies, idle, attack, hit, or animation-frame assets for this project.
+description: Generates consistent Old School RPG character/enemy sprites and spell UI icons. Use automatically when creating or regenerating game heroes, enemies, idle/attack/hit frames, or spell icons for this project.
 ---
 # Old School RPG Sprite Generation
+
+## Spell icons (UI)
+
+Approved look: **pixel-art spell tiles** like classic Might & Magic / Baldur's Gate inventory icons.
+
+| Spec | Value |
+|------|--------|
+| Size | 512×512 PNG |
+| Path | `public/sprites/spells/<spell-id>.png` (e.g. `fireball.png`) |
+| Data | `SpellDef.iconPath` → `/sprites/spells/<spell-id>.png` |
+| UI | `SpellIcon.tsx` loads PNG; glyph placeholder is fallback only |
+
+**Style (mandatory):**
+- True **pixel art**: limited palette (~16–24 colors), crisp 1px black outlines, deliberate dithering, hand-pixeled feel.
+- Full **square tile** filled edge-to-edge with a beautiful dark-fantasy decorative background (charcoal stone, ember stone, storm stone, holy gold plaque, etc.) — **never white, never empty transparency, never checkerboard**.
+- Background tint should echo the spell element/school (purple arcane, orange fire, cyan lightning, gold holy, green poison, ice blue…).
+- One large centered readable spell symbol; still clear at 28–40 px UI size.
+- No text, no outer card chrome beyond the tile itself.
+
+**Canonical style refs** (match these when generating more):
+- `public/sprites/spells/magic-arrow.png`
+- `public/sprites/spells/fireball.png`
+- `public/sprites/spells/lightning.png`
+- `public/sprites/spells/cure-light-wounds.png`
+
+**Prompt snippet for spell icons:**
+```
+512x512 PIXEL ART spell icon, old-school RPG inventory tile (Might & Magic / Baldur's Gate).
+Full square filled with a beautiful dark fantasy decorative stone/plaque background — NOT white, NOT transparent, NOT checkerboard.
+Crisp 1px black outlines, limited palette, dithering, hand-pixeled. One large readable centered spell symbol. No text.
+```
+
+## Inventory item icons (UI)
+
+Same tile family as spell icons. Passport: `art/prop-item-icons.md`.
+
+| Spec | Value |
+|------|--------|
+| Size | 512×512 PNG |
+| Path | `public/sprites/items/<item-id>.png` |
+| Data | `ItemDef.spritePath` → `/sprites/items/<item-id>.png` |
+| UI | `ItemIcon.tsx` loads PNG; glyph placeholder is fallback only |
+
+**Style:** quiet neutral stone/plaque square (thin border, minimal corners —
+no busy ornaments), large centered item, readable at 28–40 px, no transparency, no text.
+
+**Demo / full set:** all `ItemId` icons under `public/sprites/items/`; spell scrolls share `scroll.png`.
+
+**Prompt snippet for item icons:**
+```
+512x512 PIXEL ART inventory item icon, old-school RPG tile (Might & Magic / Baldur's Gate).
+Full square filled with a beautiful dark fantasy decorative stone/plaque background — NOT white, NOT transparent, NOT checkerboard.
+Match attached spell/item icon frame family. Crisp 1px black outlines, limited palette, dithering. Large centered item. No text.
+```
+
+---
+
+# Monster / character sprites
 
 ## Standard 4-pack
 
