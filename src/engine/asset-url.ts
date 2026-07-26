@@ -1,5 +1,5 @@
 /** Cache-bust query for stable public/ asset URLs. Keep tiny — imported by sprites + UI. */
-export const ASSET_CACHE_VER = '20260727b';
+export const ASSET_CACHE_VER = '20260727c';
 
 export function assetUrl(path: string): string {
   if (!path || path.startsWith('data:') || path.includes('://')) return path;

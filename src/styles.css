@@ -4325,6 +4325,13 @@ body {
   color: #b9a877;
   font-style: italic;
 }
+.loading-build {
+  margin-top: 8px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: #5a5648;
+  font-style: normal;
+}
 
 /* Status hover tip над карточкой героя */
 .member-card { position: relative; }

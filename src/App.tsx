@@ -39,7 +39,6 @@ if (isDemoRecordMode()) initDemoRecordMode();
 export function App() {
   const scene = useGame((s) => s.scene);
   const [loadProgress, setLoadProgress] = useState(0);
-  const [assetsReady, setAssetsReady] = useState(false);
   const [bootLeaving, setBootLeaving] = useState(false);
   const [bootDone, setBootDone] = useState(false);
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
@@ -51,15 +50,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (assetsReady) startBootMusic();
-  }, [assetsReady]);
-
-  useEffect(() => {
     let alive = true;
-
-    // Menu must never wait on preload. Show it immediately; chrome fades out
-    // on the normal bootLeaving timer. Warming is cosmetic progress only.
-    setAssetsReady(true);
 
     void loadAllAssets((f) => {
       if (alive) setLoadProgress(f);
@@ -71,7 +62,7 @@ export function App() {
     // Cosmetic: if warming is slow/hung, still fill the bar so it doesn't sit at 0%.
     const failSafe = window.setTimeout(() => {
       if (alive) setLoadProgress(1);
-    }, 1200);
+    }, 800);
 
     return () => {
       alive = false;
@@ -80,11 +71,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!assetsReady || bootDone) return;
+    if (bootDone) return;
     setBootLeaving(true);
     const id = window.setTimeout(() => setBootDone(true), BOOT_CROSSFADE_MS);
     return () => window.clearTimeout(id);
-  }, [assetsReady, bootDone]);
+  }, [bootDone]);
 
   useEffect(() => {
     if (scene !== 'dungeon' && scene !== 'combat') return;
@@ -151,12 +142,9 @@ export function App() {
           <div className="menu-scrim" />
           <div className="start-frame" />
 
-          {assetsReady && (
-            <div className={`boot-menu-layer${!bootDone ? (bootLeaving ? ' is-in' : ' is-wait') : ''}`}>
-              <MenuSceneTransition scene={menuScene} />
-            </div>
-          )}
-
+          <div className={`boot-menu-layer${!bootDone ? (bootLeaving ? ' is-in' : ' is-wait') : ''}`}>
+            <MenuSceneTransition scene={menuScene} />
+          </div>
           {!bootDone && (
             <LoadingChrome progress={loadProgress} leaving={bootLeaving} />
           )}

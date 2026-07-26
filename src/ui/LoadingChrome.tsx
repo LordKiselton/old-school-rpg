@@ -1,5 +1,6 @@
 /** Boot loading chrome — same `.start-chrome` footprint as the main menu. */
 import { useState } from 'react';
+import { ASSET_CACHE_VER } from '../engine/asset-url';
 import { MenuBrandTitle } from './MenuBrandTitle';
 
 const LOADING_LINES = [
@@ -38,6 +39,7 @@ export function LoadingChrome({
                 <div className="loading-bar-fill" style={{ width: `${pct}%` }} />
               </div>
               <div className="loading-label">{line}… {pct}%</div>
+              <div className="loading-build" aria-hidden>build {ASSET_CACHE_VER}</div>
             </div>
           </div>
         </div>
