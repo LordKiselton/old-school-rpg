@@ -1929,7 +1929,6 @@ export const useGame = create<GameState>((set, get) => {
       }
       case 'heal':
       case 'heal-all': {
-        playSfx('spell_heal');
         for (const c of heroTargets(false)) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
           appendLog({ kind: 'heal', text: `  → ${c.name}: +${result.amount} HP.` });
@@ -4136,6 +4135,7 @@ export const useGame = create<GameState>((set, get) => {
           ? [target]
           : [];
       fireSpellParticles(spellId, refsForVfx, hero.id);
+      if (def.kind === 'heal' || def.kind === 'heal-all') playSfx('spell_heal');
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
