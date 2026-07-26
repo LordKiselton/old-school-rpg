@@ -75,45 +75,59 @@ export interface ChestLoot {
  *  boss) maps to a tangible payoff. */
 export type ChestTier = 'common' | 'fine' | 'great';
 
-/** Cheap, plentiful chests — supplies and entry-level gear. */
+/** Cheap chests — supplies only (no mid-tier gear). */
 const COMMON_LOOT: ChestLoot[] = [
-  { items: [{ itemId: 'leather-armor', count: 1 }], gold: [8, 18] },
-  { items: [{ itemId: 'mace', count: 1 }], gold: [8, 18] },
-  { items: [{ itemId: 'kris-knife', count: 1 }], gold: [8, 16] },
-  { items: [{ itemId: 'oak-wand', count: 1 }], gold: [8, 16] },
   {
     items: [
       { itemId: 'potion-health', count: 2 },
       { itemId: 'rations', count: 2 },
     ],
-    gold: [5, 12],
+    gold: [8, 18],
+  },
+  {
+    items: [
+      { itemId: 'potion-health', count: 1 },
+      { itemId: 'potion-mana', count: 1 },
+      { itemId: 'rations', count: 1 },
+    ],
+    gold: [10, 20],
   },
   {
     items: [
       { itemId: 'silver-key', count: 1 },
       { itemId: 'potion-health', count: 1 },
     ],
+    gold: [8, 16],
+  },
+  {
+    items: [
+      { itemId: 'rations', count: 3 },
+      { itemId: 'potion-mana', count: 1 },
+    ],
     gold: [6, 14],
   },
 ];
 
-/** Guarded / locked / trapped prizes — solid mid-tier gear, more gold. */
+/** Guarded / locked / trapped — fine gear upgrades (strictly above starter). */
 const FINE_LOOT: ChestLoot[] = [
-  { items: [{ itemId: 'greatsword', count: 1 }], gold: [20, 38] },
-  { items: [{ itemId: 'rapier', count: 1 }, { itemId: 'kris-knife', count: 1 }], gold: [18, 34] },
-  { items: [{ itemId: 'apprentice-staff', count: 1 }, { itemId: 'arcane-tome', count: 1 }], gold: [18, 34] },
-  { items: [{ itemId: 'chainmail', count: 1 }], gold: [24, 44] },
+  { items: [{ itemId: 'steel-sword', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [22, 40] },
+  { items: [{ itemId: 'kris-knife', count: 1 }, { itemId: 'rapier', count: 1 }], gold: [20, 36] },
+  { items: [{ itemId: 'temple-mace', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [22, 40] },
+  { items: [{ itemId: 'runed-staff', count: 1 }, { itemId: 'arcane-tome', count: 1 }], gold: [24, 42] },
+  { items: [{ itemId: 'greatsword', count: 1 }], gold: [24, 44] },
+  { items: [{ itemId: 'axe', count: 1 }, { itemId: 'rations', count: 1 }], gold: [22, 40] },
+  { items: [{ itemId: 'chainmail', count: 1 }], gold: [28, 48] },
+  { items: [{ itemId: 'iron-shield', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [24, 42] },
   { items: [{ itemId: 'ring-of-might', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [25, 45] },
   { items: [{ itemId: 'amulet-of-focus', count: 1 }, { itemId: 'potion-mana', count: 1 }], gold: [25, 45] },
   { items: [{ itemId: 'cloak-of-evasion', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [25, 45] },
-  // Spell scrolls — let casters grow their repertoire mid-dungeon.
   { items: [{ itemId: 'scroll-lightning', count: 1 }, { itemId: 'silver-key', count: 1 }], gold: [20, 36] },
   { items: [{ itemId: 'scroll-frost-shard', count: 1 }, { itemId: 'potion-mana', count: 1 }], gold: [18, 34] },
   { items: [{ itemId: 'scroll-cure-wounds', count: 1 }, { itemId: 'potion-health', count: 1 }], gold: [18, 34] },
   { items: [{ itemId: 'scroll-shield-of-faith', count: 1 }, { itemId: 'silver-key', count: 1 }], gold: [20, 38] },
 ];
 
-/** Boss-tier hoard — a guaranteed top item plus a heap of gold and supplies. */
+/** Boss-tier hoard — rare/unique + supplies. */
 const GREAT_LOOT: ChestLoot[] = [
   {
     items: [
@@ -138,6 +152,45 @@ const GREAT_LOOT: ChestLoot[] = [
       { itemId: 'potion-health', count: 2 },
     ],
     gold: [60, 100],
+  },
+  {
+    items: [
+      { itemId: 'bone-crusher', count: 1 },
+      { itemId: 'potion-health', count: 2 },
+      { itemId: 'elixir-revive', count: 1 },
+    ],
+    gold: [70, 110],
+  },
+  {
+    items: [
+      { itemId: 'void-staff', count: 1 },
+      { itemId: 'potion-mana', count: 2 },
+    ],
+    gold: [70, 110],
+  },
+  {
+    items: [
+      { itemId: 'dawnbreaker', count: 1 },
+      { itemId: 'pendant-of-faith', count: 1 },
+      { itemId: 'potion-health', count: 2 },
+    ],
+    gold: [70, 110],
+  },
+  {
+    items: [
+      { itemId: 'serpent-fang', count: 1 },
+      { itemId: 'cloak-of-evasion', count: 1 },
+      { itemId: 'potion-health', count: 1 },
+    ],
+    gold: [65, 100],
+  },
+  {
+    items: [
+      { itemId: 'bloodletter', count: 1 },
+      { itemId: 'ring-of-might', count: 1 },
+      { itemId: 'potion-health', count: 2 },
+    ],
+    gold: [65, 100],
   },
   {
     items: [

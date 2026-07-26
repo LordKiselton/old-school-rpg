@@ -19,8 +19,7 @@ export const RARITY_COLOR: Record<Rarity, string> = {
 };
 
 /** A status applied on a successful hit (interesting weapons / unique aspects).
- *  Mirrors the spell rider shape. NOTE: combat application is wired with item
- *  content (Этап 4) — the field is the authoring seam. */
+ *  Applied in combat via `applyWeaponOnHit` when a hero lands a melee blow. */
 export interface OnHitRider {
   status: 'poison' | 'stun';
   chance: number; // 0-1
@@ -28,23 +27,31 @@ export interface OnHitRider {
   power?: number; // poison damage per tick
 }
 
-/** Unique-item aspect id (a build-defining trait, e.g. vampirism). The aspect
- *  catalog + drop generator are designed in a dedicated session; this is the
- *  typed seam so `unique` items can already reference one. */
-export type AspectId = string;
+/** Unique-item aspect id (a build-defining trait). */
+export type AspectId = 'vampirism';
+
+export const ASPECT_LABEL: Record<AspectId, { name: string; description: string }> = {
+  vampirism: {
+    name: 'Вампиризм',
+    description: 'Удар восстанавливает HP (≈25% нанесённого урона, минимум 1).',
+  },
+};
 
 /** Spell-scroll item ids — one per spell, generated as `scroll-<spellId>`. */
 export type ScrollId = `scroll-${SpellId}`;
 export type ItemId =
   | 'sword'
+  | 'steel-sword'
   | 'dagger'
   | 'axe'
   | 'mace'
+  | 'temple-mace'
   | 'warhammer'
   | 'greatsword'
   | 'rapier'
   | 'kris-knife'
   | 'apprentice-staff'
+  | 'runed-staff'
   | 'oak-wand'
   | 'arcane-tome'
   | 'archmage-staff'
@@ -66,6 +73,12 @@ export type ItemId =
   | 'silver-key'
   | 'monster-door-key'
   | 'minotaur-horn'
+  | 'gold'
+  | 'serpent-fang'
+  | 'bloodletter'
+  | 'bone-crusher'
+  | 'void-staff'
+  | 'dawnbreaker'
   | ScrollId;
 
 /** Concrete equipment slots on a character. */
@@ -188,6 +201,7 @@ export function categoryDamageType(cat: WeaponCategory | undefined): DamageType 
 }
 
 const BASE_ITEMS = {
+  // ── Starter / common weapons ───────────────────────────────────────────
   sword: {
     id: 'sword',
     name: 'Меч',
@@ -195,8 +209,9 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'one-hand',
     category: 'martial',
+    rarity: 'common',
     spritePath: '/sprites/items/sword.png',
-    description: 'Прямой клинок. Сбалансированный удар, средний урон. Масштабируется от Силы.',
+    description: 'Стартовый клинок рыцаря. 1d8, от Силы.',
     damage: { n: 1, d: 8 },
     weaponSpeed: 'medium',
     classes: ['knight', 'rogue'],
@@ -209,26 +224,13 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'light',
     category: 'finesse',
-    spritePath: '/sprites/items/sword.png',
-    description: 'Лёгкий клинок. Масштабируется от Ловкости. Плут может носить два — две атаки за ход.',
+    rarity: 'common',
+    spritePath: '/sprites/items/dagger.png',
+    description: 'Стартовый лёгкий клинок. 1d4, от Ловкости. Парный.',
     damage: { n: 1, d: 4 },
     weaponSpeed: 'fast',
     classes: ['rogue'],
     weight: 1,
-  },
-  axe: {
-    id: 'axe',
-    name: 'Боевой топор',
-    type: 'weapon',
-    slot: 'hand',
-    grip: 'two-hand',
-    category: 'martial',
-    spritePath: '/sprites/items/axe.png',
-    description: 'Тяжёлый двуручный топор. Высокий урон, занимает обе руки. Только воины.',
-    damage: { n: 1, d: 12 },
-    weaponSpeed: 'slow',
-    classes: ['knight'],
-    weight: 6,
   },
   mace: {
     id: 'mace',
@@ -237,68 +239,13 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'one-hand',
     category: 'blunt',
-    spritePath: '/sprites/items/axe.png',
-    description: 'Одноручное дробящее оружие. Масштабируется от Силы. Для рыцарей и жрецов.',
+    rarity: 'common',
+    spritePath: '/sprites/items/mace.png',
+    description: 'Стартовое дробящее оружие. 1d8, от Силы.',
     damage: { n: 1, d: 8 },
     weaponSpeed: 'medium',
     classes: ['knight', 'cleric'],
     weight: 4,
-  },
-  warhammer: {
-    id: 'warhammer',
-    name: 'Боевой молот',
-    type: 'weapon',
-    slot: 'hand',
-    grip: 'two-hand',
-    category: 'blunt',
-    spritePath: '/sprites/items/axe.png',
-    description: 'Тяжёлый двуручный молот. Сокрушительный урон, занимает обе руки. Только рыцари.',
-    damage: { n: 2, d: 6 },
-    weaponSpeed: 'slow',
-    classes: ['knight'],
-    weight: 8,
-  },
-  greatsword: {
-    id: 'greatsword',
-    name: 'Двуручный меч',
-    type: 'weapon',
-    slot: 'hand',
-    grip: 'two-hand',
-    category: 'martial',
-    spritePath: '/sprites/items/sword.png',
-    description: 'Массивный клинок в две руки. Высокий стабильный урон. Только рыцари.',
-    damage: { n: 2, d: 6 },
-    weaponSpeed: 'slow',
-    classes: ['knight'],
-    weight: 7,
-  },
-  rapier: {
-    id: 'rapier',
-    name: 'Рапира',
-    type: 'weapon',
-    slot: 'hand',
-    grip: 'one-hand',
-    category: 'finesse',
-    spritePath: '/sprites/items/sword.png',
-    description: 'Колющий клинок. Масштабируется от Ловкости. Сильнее кинжала, но не парный.',
-    damage: { n: 1, d: 6 },
-    weaponSpeed: 'fast',
-    classes: ['rogue'],
-    weight: 2,
-  },
-  'kris-knife': {
-    id: 'kris-knife',
-    name: 'Волнистый криж',
-    type: 'weapon',
-    slot: 'hand',
-    grip: 'light',
-    category: 'finesse',
-    spritePath: '/sprites/items/sword.png',
-    description: 'Острый лёгкий клинок. Парный — отличная вторая рука для плута.',
-    damage: { n: 1, d: 4 },
-    weaponSpeed: 'fast',
-    classes: ['rogue'],
-    weight: 1,
   },
   'apprentice-staff': {
     id: 'apprentice-staff',
@@ -307,9 +254,10 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'two-hand',
     category: 'staff',
+    rarity: 'common',
     spellPower: 2,
-    spritePath: '/sprites/items/scroll.png',
-    description: 'Двуручный посох. +2 к силе заклинаний. Для магов и жрецов.',
+    spritePath: '/sprites/items/apprentice-staff.png',
+    description: 'Стартовый посох. +2 к силе заклинаний.',
     damage: { n: 1, d: 6 },
     classes: ['mage', 'cleric'],
     weight: 3,
@@ -321,12 +269,123 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'one-hand',
     category: 'wand',
+    rarity: 'common',
     spellPower: 1,
-    spritePath: '/sprites/items/scroll.png',
-    description: 'Одноручный жезл. +1 к силе заклинаний. Сочетается с книгой.',
+    spritePath: '/sprites/items/oak-wand.png',
+    description: 'Лёгкий жезл. +1 к силе заклинаний. Сочетается с книгой.',
     damage: { n: 1, d: 4 },
     classes: ['mage', 'cleric'],
     weight: 1,
+  },
+
+  // ── Fine upgrades (strictly better than starter of the same niche) ─────
+  'steel-sword': {
+    id: 'steel-sword',
+    name: 'Стальной меч',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'martial',
+    rarity: 'fine',
+    spritePath: '/sprites/items/sword.png',
+    description: 'Закалённый клинок. 1d10 — заметно сильнее обычного меча.',
+    damage: { n: 1, d: 10 },
+    weaponSpeed: 'medium',
+    classes: ['knight', 'rogue'],
+    weight: 3,
+  },
+  'kris-knife': {
+    id: 'kris-knife',
+    name: 'Волнистый криж',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'light',
+    category: 'finesse',
+    rarity: 'fine',
+    spritePath: '/sprites/items/kris-knife.png',
+    description: 'Парный 1d6. 30% отравить на 2 хода (2 урона/ход).',
+    damage: { n: 1, d: 6 },
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    onHitRider: { status: 'poison', chance: 0.3, turns: 2, power: 2 },
+    weight: 1,
+  },
+  rapier: {
+    id: 'rapier',
+    name: 'Рапира',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'finesse',
+    rarity: 'fine',
+    spritePath: '/sprites/items/rapier.png',
+    description: 'Колющий 1d8 от Ловкости. Сильнее кинжала; не парная.',
+    damage: { n: 1, d: 8 },
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    weight: 2,
+  },
+  'temple-mace': {
+    id: 'temple-mace',
+    name: 'Храмовая булава',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'blunt',
+    rarity: 'fine',
+    spritePath: '/sprites/items/mace.png',
+    description: 'Освящённая булава. 1d10 и +1 к силе заклинаний.',
+    damage: { n: 1, d: 10 },
+    spellPower: 1,
+    weaponSpeed: 'medium',
+    classes: ['knight', 'cleric'],
+    weight: 4,
+  },
+  axe: {
+    id: 'axe',
+    name: 'Боевой топор',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'martial',
+    rarity: 'fine',
+    spritePath: '/sprites/items/axe.png',
+    description: 'Двуручный 1d12. Сильный апгрейд для рыцаря.',
+    damage: { n: 1, d: 12 },
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    weight: 6,
+  },
+  greatsword: {
+    id: 'greatsword',
+    name: 'Двуручный меч',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'martial',
+    rarity: 'fine',
+    attrBonus: { str: 1 },
+    spritePath: '/sprites/items/greatsword.png',
+    description: '2d6 и +1 Сила. Стабильный двуручный апгрейд.',
+    damage: { n: 2, d: 6 },
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    weight: 7,
+  },
+  'runed-staff': {
+    id: 'runed-staff',
+    name: 'Рунный посох',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'staff',
+    rarity: 'fine',
+    spellPower: 3,
+    spritePath: '/sprites/items/apprentice-staff.png',
+    description: '+3 к силе заклинаний. Ступень выше посоха ученика.',
+    damage: { n: 1, d: 6 },
+    classes: ['mage', 'cleric'],
+    weight: 3,
   },
   'arcane-tome': {
     id: 'arcane-tome',
@@ -335,12 +394,31 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'one-hand',
     category: 'tome',
+    rarity: 'fine',
     spellPower: 2,
     armorDefense: 1,
-    spritePath: '/sprites/items/scroll.png',
-    description: 'Книга-фокусировка для второй руки. +2 к силе заклинаний, +1 защита.',
+    spritePath: '/sprites/items/arcane-tome.png',
+    description: 'Вторая рука кастера: +2 сила закл., +1 защита.',
     classes: ['mage', 'cleric'],
     weight: 1,
+  },
+
+  // ── Rare mid/late ──────────────────────────────────────────────────────
+  warhammer: {
+    id: 'warhammer',
+    name: 'Боевой молот',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'blunt',
+    rarity: 'rare',
+    spritePath: '/sprites/items/warhammer.png',
+    description: '2d6. 25% оглушить на 1 ход.',
+    damage: { n: 2, d: 6 },
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    onHitRider: { status: 'stun', chance: 0.25, turns: 1 },
+    weight: 8,
   },
   'archmage-staff': {
     id: 'archmage-staff',
@@ -349,30 +427,23 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'two-hand',
     category: 'staff',
+    rarity: 'rare',
     spellPower: 4,
-    spritePath: '/sprites/items/scroll.png',
-    description: 'Двуручный посох высшего круга. +4 к силе заклинаний. Только маги.',
+    attrBonus: { int: 1 },
+    spritePath: '/sprites/items/archmage-staff.png',
+    description: '+4 сила закл. и +1 Интеллект. Только маги.',
     damage: { n: 1, d: 8 },
     classes: ['mage'],
     weight: 3,
-  },
-  'leather-armor': {
-    id: 'leather-armor',
-    name: 'Кожаная броня',
-    type: 'armor',
-    slot: 'armor',
-    spritePath: '/sprites/items/potion-mana.png',
-    description: 'Лёгкая кожаная броня. Базовая защита для любого бойца.',
-    armorDefense: 2,
-    weight: 4,
   },
   chainmail: {
     id: 'chainmail',
     name: 'Кольчуга',
     type: 'armor',
     slot: 'armor',
-    spritePath: '/sprites/items/potion-mana.png',
-    description: 'Средняя кольчужная броня. Надёжная защита для рыцарей и жрецов.',
+    rarity: 'fine',
+    spritePath: '/sprites/items/chainmail.png',
+    description: '+4 защита. Апгрейд кожи для рыцаря и жреца.',
     armorDefense: 4,
     classes: ['knight', 'cleric'],
     weight: 8,
@@ -382,23 +453,12 @@ const BASE_ITEMS = {
     name: 'Латный доспех',
     type: 'armor',
     slot: 'armor',
-    spritePath: '/sprites/items/potion-mana.png',
-    description: 'Тяжёлая латная броня. Максимальная защита. Только рыцари.',
+    rarity: 'rare',
+    spritePath: '/sprites/items/plate-armor.png',
+    description: '+6 защита. Максимум для рыцаря.',
     armorDefense: 6,
     classes: ['knight'],
     weight: 14,
-  },
-  'mage-robe': {
-    id: 'mage-robe',
-    name: 'Мантия мага',
-    type: 'armor',
-    slot: 'armor',
-    spellPower: 1,
-    spritePath: '/sprites/items/potion-mana.png',
-    description: 'Лёгкая мантия. Немного защиты и +1 к силе заклинаний. Маги и жрецы.',
-    armorDefense: 1,
-    classes: ['mage', 'cleric'],
-    weight: 2,
   },
   'iron-shield': {
     id: 'iron-shield',
@@ -407,20 +467,50 @@ const BASE_ITEMS = {
     slot: 'hand',
     grip: 'one-hand',
     category: 'shield',
-    spritePath: '/sprites/items/scroll.png',
-    description: 'Тяжёлый щит из кованого железа. Носится в одной руке. Для рыцарей и жрецов.',
+    rarity: 'fine',
+    spritePath: '/sprites/items/iron-shield.png',
+    description: '+3 защита во второй руке.',
     armorDefense: 3,
     classes: ['knight', 'cleric'],
     weight: 5,
   },
+
+  // ── Armor starters ─────────────────────────────────────────────────────
+  'leather-armor': {
+    id: 'leather-armor',
+    name: 'Кожаная броня',
+    type: 'armor',
+    slot: 'armor',
+    rarity: 'common',
+    spritePath: '/sprites/items/leather-armor.png',
+    description: '+2 защита. Стартовая броня.',
+    armorDefense: 2,
+    weight: 4,
+  },
+  'mage-robe': {
+    id: 'mage-robe',
+    name: 'Мантия мага',
+    type: 'armor',
+    slot: 'armor',
+    rarity: 'common',
+    spellPower: 1,
+    spritePath: '/sprites/items/mage-robe.png',
+    description: '+1 защита и +1 сила закл. Стартовая мантия.',
+    armorDefense: 1,
+    classes: ['mage', 'cleric'],
+    weight: 2,
+  },
+
+  // ── Accessories (fine attr sticks) ─────────────────────────────────────
   'ring-of-might': {
     id: 'ring-of-might',
     name: 'Кольцо мощи',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     attrBonus: { str: 2 },
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к Силе. Усиливает урон в ближнем бою.',
+    spritePath: '/sprites/items/ring-of-might.png',
+    description: '+2 Сила. Заметный прирост урона вблизи.',
     weight: 0,
   },
   'amulet-of-focus': {
@@ -428,9 +518,10 @@ const BASE_ITEMS = {
     name: 'Амулет сосредоточения',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     spellPower: 2,
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к силе заклинаний. Для магов и жрецов.',
+    spritePath: '/sprites/items/amulet-of-focus.png',
+    description: '+2 сила заклинаний.',
     classes: ['mage', 'cleric'],
     weight: 0,
   },
@@ -439,9 +530,10 @@ const BASE_ITEMS = {
     name: 'Плащ уклонения',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     attrBonus: { dex: 2 },
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к Ловкости. Точность, уклонение и инициатива.',
+    spritePath: '/sprites/items/cloak-of-evasion.png',
+    description: '+2 Ловкость. Точность, уклонение, инициатива.',
     weight: 0,
   },
   'amulet-of-vigor': {
@@ -449,9 +541,10 @@ const BASE_ITEMS = {
     name: 'Амулет стойкости',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     attrBonus: { con: 2 },
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к Выносливости. Больше HP и физического сопротивления.',
+    spritePath: '/sprites/items/amulet-of-vigor.png',
+    description: '+2 Выносливость. Больше HP и физ. стойкости.',
     weight: 0,
   },
   'circlet-of-intellect': {
@@ -459,9 +552,10 @@ const BASE_ITEMS = {
     name: 'Венец интеллекта',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     attrBonus: { int: 2 },
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к Интеллекту. Больше маны и силы заклинаний мага.',
+    spritePath: '/sprites/items/circlet-of-intellect.png',
+    description: '+2 Интеллект. Мана и сила закл. мага.',
     classes: ['mage'],
     weight: 0,
   },
@@ -470,16 +564,105 @@ const BASE_ITEMS = {
     name: 'Подвеска веры',
     type: 'accessory',
     slot: 'accessory',
+    rarity: 'fine',
     attrBonus: { faith: 2 },
-    spritePath: '/sprites/items/scroll.png',
-    description: '+2 к Вере. Больше маны и силы заклинаний жреца.',
+    spritePath: '/sprites/items/pendant-of-faith.png',
+    description: '+2 Вера. Мана и сила закл. жреца.',
     classes: ['cleric'],
     weight: 0,
   },
+
+  // ── Uniques (demo toys) ────────────────────────────────────────────────
+  'serpent-fang': {
+    id: 'serpent-fang',
+    name: 'Змеиный клык',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'light',
+    category: 'finesse',
+    rarity: 'unique',
+    spritePath: '/sprites/items/kris-knife.png',
+    description: 'Парный 1d6. 45% сильный яд (3 хода, 3 урона/ход).',
+    damage: { n: 1, d: 6 },
+    weaponSpeed: 'fast',
+    classes: ['rogue'],
+    onHitRider: { status: 'poison', chance: 0.45, turns: 3, power: 3 },
+    weight: 1,
+  },
+  bloodletter: {
+    id: 'bloodletter',
+    name: 'Кровопийца',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'martial',
+    rarity: 'unique',
+    aspect: 'vampirism',
+    spritePath: '/sprites/items/sword.png',
+    description: '1d10. Вампиризм: удар лечит ≈25% урона.',
+    damage: { n: 1, d: 10 },
+    weaponSpeed: 'medium',
+    classes: ['knight', 'rogue'],
+    weight: 3,
+  },
+  'bone-crusher': {
+    id: 'bone-crusher',
+    name: 'Костолом',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'blunt',
+    rarity: 'unique',
+    attrBonus: { str: 1 },
+    spritePath: '/sprites/items/warhammer.png',
+    description: '2d8 и +1 Сила. 35% оглушить на 1 ход.',
+    damage: { n: 2, d: 8 },
+    weaponSpeed: 'slow',
+    classes: ['knight'],
+    onHitRider: { status: 'stun', chance: 0.35, turns: 1 },
+    weight: 9,
+  },
+  'void-staff': {
+    id: 'void-staff',
+    name: 'Посох пустоты',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'two-hand',
+    category: 'staff',
+    rarity: 'unique',
+    spellPower: 5,
+    attrBonus: { int: 2 },
+    spritePath: '/sprites/items/archmage-staff.png',
+    description: '+5 сила закл. и +2 Интеллект. Корона мага демо.',
+    damage: { n: 1, d: 8 },
+    classes: ['mage'],
+    weight: 3,
+  },
+  dawnbreaker: {
+    id: 'dawnbreaker',
+    name: 'Рассветный удар',
+    type: 'weapon',
+    slot: 'hand',
+    grip: 'one-hand',
+    category: 'blunt',
+    rarity: 'unique',
+    spellPower: 2,
+    attrBonus: { faith: 1 },
+    spritePath: '/sprites/items/mace.png',
+    description: '1d10, +2 сила закл., +1 Вера. 20% оглушение.',
+    damage: { n: 1, d: 10 },
+    weaponSpeed: 'medium',
+    classes: ['cleric'],
+    onHitRider: { status: 'stun', chance: 0.2, turns: 1 },
+    weight: 4,
+  },
+
+  // ── Consumables / quest / currency ─────────────────────────────────────
   'potion-health': {
     id: 'potion-health',
     name: 'Зелье здоровья',
     type: 'consumable',
+    rarity: 'common',
     spritePath: '/sprites/items/potion-health.png',
     description: 'Восстанавливает 15 HP одному герою.',
     stackable: true,
@@ -490,6 +673,7 @@ const BASE_ITEMS = {
     id: 'potion-mana',
     name: 'Зелье маны',
     type: 'consumable',
+    rarity: 'common',
     spritePath: '/sprites/items/potion-mana.png',
     description: 'Восстанавливает 10 маны одному герою.',
     stackable: true,
@@ -500,8 +684,8 @@ const BASE_ITEMS = {
     id: 'elixir-revive',
     name: 'Эликсир воскрешения',
     type: 'consumable',
-    spritePath: '/sprites/items/potion-health.png', // TODO: dedicated art
-    description: 'Возвращает в строй героя без сознания с 20 HP. Не лечит здоровых — только воскрешает.',
+    spritePath: '/sprites/items/elixir-revive.png',
+    description: 'Возвращает в строй героя без сознания с 20 HP.',
     stackable: true,
     rarity: 'rare',
     consumeEffect: { kind: 'revive', amount: 20 },
@@ -511,19 +695,19 @@ const BASE_ITEMS = {
     id: 'rations',
     name: 'Походный паёк',
     type: 'consumable',
-    spritePath: '/sprites/items/potion-health.png',
-    description: 'Сушёное мясо и лепёшки. Нужны для привала у костра (восстановление + сохранение).',
+    rarity: 'common',
+    spritePath: '/sprites/items/rations.png',
+    description: 'Нужны для привала у костра (восстановление + сохранение).',
     stackable: true,
     weight: 1,
   },
-  // --- Keys (misc) ---
-  // TODO: dedicated key art. Reusing item sprites as placeholders for now.
   'silver-key': {
     id: 'silver-key',
     name: 'Серебряный ключ',
     type: 'misc',
-    spritePath: '/sprites/items/potion-mana.png',
-    description: 'Универсальный ключ от запертых дверей подземелья. Расходуется при использовании.',
+    rarity: 'common',
+    spritePath: '/sprites/items/silver-key.png',
+    description: 'Ключ от запертых дверей. Расходуется.',
     stackable: true,
     weight: 0,
   },
@@ -531,8 +715,9 @@ const BASE_ITEMS = {
     id: 'monster-door-key',
     name: 'Ключ Баюна',
     type: 'misc',
-    spritePath: '/sprites/items/axe.png',
-    description: 'Тяжёлый ключ от Чертога Маски. Кот отдал его за рог минотавра.',
+    rarity: 'rare',
+    spritePath: '/sprites/items/monster-door-key.png',
+    description: 'Ключ от Чертога Маски. Награда за рог минотавра.',
     stackable: false,
     weight: 0,
   },
@@ -540,10 +725,22 @@ const BASE_ITEMS = {
     id: 'minotaur-horn',
     name: 'Рог минотавра',
     type: 'misc',
-    spritePath: '/sprites/items/axe.png',
-    description: 'Обломанный рог с бронзовыми кольцами. Баюн ждёт его в Приюте за стеной.',
+    rarity: 'rare',
+    spritePath: '/sprites/items/minotaur-horn.png',
+    description: 'Квестовый трофей для Баюна.',
     stackable: false,
     weight: 1,
+  },
+  gold: {
+    id: 'gold',
+    name: 'Золото',
+    type: 'misc',
+    rarity: 'common',
+    spritePath: '/sprites/items/gold.png',
+    description: 'Монеты из подземелья. Кобольды могут стащить часть.',
+    stackable: true,
+    value: 1,
+    weight: 0,
   },
 } satisfies Record<string, ItemDef>;
 
@@ -553,10 +750,12 @@ const SCROLL_ITEMS: Record<ScrollId, ItemDef> = Object.fromEntries(
   (Object.keys(SPELLS) as SpellId[]).map((spellId) => {
     const sp = SPELLS[spellId];
     const id = `scroll-${spellId}` as ScrollId;
+    const rarity: Rarity = sp.tier <= 1 ? 'common' : sp.tier <= 2 ? 'fine' : 'rare';
     return [id, {
       id,
       name: `Свиток: ${sp.name}`,
       type: 'misc',
+      rarity,
       spritePath: '/sprites/items/scroll.png',
       description: `Изучить «${sp.name}» (${sp.school === 'mage' ? 'маг' : 'жрец'}). ${sp.description}`,
       stackable: false,
@@ -572,4 +771,29 @@ export const ITEMS: Record<ItemId, ItemDef> = { ...BASE_ITEMS, ...SCROLL_ITEMS }
 export interface InventoryStack {
   itemId: ItemId;
   count: number;
+}
+
+/** How many gold coins are currently in the bag. */
+export function goldCount(inv: InventoryStack[]): number {
+  return inv.find((s) => s.itemId === 'gold')?.count ?? 0;
+}
+
+/** Merge legacy `save.gold` into an inventory that may already have a gold stack. */
+export function mergeLegacyGold(inv: InventoryStack[], legacyGold: number): InventoryStack[] {
+  if (legacyGold <= 0) return inv;
+  const idx = inv.findIndex((s) => s.itemId === 'gold');
+  const have = idx >= 0 ? inv[idx].count : 0;
+  if (legacyGold <= have) return inv;
+  const next = [...inv];
+  const add = legacyGold - have;
+  if (idx >= 0) next[idx] = { ...next[idx], count: next[idx].count + add };
+  else next.push({ itemId: 'gold', count: add });
+  return next;
+}
+
+/** Kobold-style gold theft: ~10–25% of purse, at least 1, at most 20. */
+export function rollGoldTheft(purse: number): number {
+  if (purse <= 0) return 0;
+  const pct = 0.1 + Math.random() * 0.15;
+  return Math.min(20, Math.max(1, Math.floor(purse * pct)));
 }

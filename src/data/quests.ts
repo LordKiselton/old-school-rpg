@@ -54,7 +54,7 @@ export const QUESTS: Record<string, QuestDef> = {
         lore: 'Ключ Баюна тяжёл. За дверью — багровый свет и стража.',
       },
     ],
-    reward: { gold: 80, xp: 70, items: [{ itemId: 'potion-health', count: 2 }, { itemId: 'potion-mana', count: 1 }] },
+    reward: { gold: 80, xp: 70, items: [{ itemId: 'elixir-revive', count: 1 }, { itemId: 'potion-health', count: 2 }, { itemId: 'potion-mana', count: 1 }] },
     completionLore:
       'Маска пала. Ярус ниже ещё спит — но вы первые за век, кто дошёл так далеко.',
   },
@@ -65,7 +65,7 @@ export const QUESTS: Record<string, QuestDef> = {
     summary:
       'Баюн указал на сундук прежнего искателя в Залах Чешуи — запертый и с зубами. Добыча ваша, если вскроете.',
     stages: [{ objective: 'Найдите и вскройте сундук с ловушкой в Залах Чешуи.' }],
-    reward: { gold: 40, xp: 20 },
+    reward: { gold: 40, xp: 20, items: [{ itemId: 'temple-mace', count: 1 }] },
     completionLore:
       'Среди добычи — истлевший дневник. Последняя запись обрывается: «…оно слышит шаги».',
   },
@@ -79,7 +79,7 @@ export const QUESTS: Record<string, QuestDef> = {
     reward: {
       gold: 35,
       xp: 40,
-      items: [{ itemId: 'amulet-of-vigor', count: 1 }],
+      items: [{ itemId: 'serpent-fang', count: 1 }, { itemId: 'amulet-of-vigor', count: 1 }],
     },
     completionLore: 'Шёпот стих. В нише снова просто камень и пыль.',
   },

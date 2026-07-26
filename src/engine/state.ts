@@ -14,7 +14,7 @@ import { NPCS } from '../data/npcs';
 import type { DialogueSpeaker, DialogueEffect } from '../data/dialogues';
 import { DIALOGUES, condMet } from '../data/dialogues';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
-import { ITEMS } from '../data/items';
+import { ITEMS, ASPECT_LABEL, goldCount, mergeLegacyGold, rollGoldTheft } from '../data/items';
 import { rollChestLoot } from '../data/props';
 import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
 import { rollDice } from '../combat/dice';
@@ -23,7 +23,7 @@ import { rollDice } from '../combat/dice';
 const TRAP_DICE = { n: 2, d: 6 };
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
-import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP } from '../party/character';
+import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP, mainWeapon, offhandWeapon } from '../party/character';
 import type { Attribute } from '../data/classes';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
@@ -443,11 +443,9 @@ export const useGame = create<GameState>((set, get) => {
       props: s.props.map((p) =>
         p.id === prop.id ? { ...p, opened: true, disarmed: true } : p,
       ),
-      gold: s.gold + goldGain,
-      lastGoldGainAt: goldGain > 0 ? performance.now() : s.lastGoldGainAt,
-      lastGoldGainAmount: goldGain > 0 ? goldGain : s.lastGoldGainAmount,
       hoveredPropId: null,
     }));
+    if (goldGain > 0) gainGold(goldGain);
     get().addItems(loot.items);
     // Quest hook: the trapped chest is the side quest's hidden cache.
     if (prop.trapped) get().completeQuest('hidden-cache');
@@ -539,6 +537,37 @@ export const useGame = create<GameState>((set, get) => {
 
   function inventoryCount(itemId: ItemId): number {
     return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
+  }
+
+  /** Purse size = gold stack in the bag (kept mirrored on `state.gold`). */
+  function syncGoldFromInventory() {
+    set({ gold: goldCount(get().inventory) });
+  }
+
+  /** Add coins to the bag and flash GoldHud. */
+  function gainGold(amount: number) {
+    if (amount <= 0) return;
+    get().addItems([{ itemId: 'gold', count: amount }]);
+    set({
+      gold: goldCount(get().inventory),
+      lastGoldGainAt: performance.now(),
+      lastGoldGainAmount: amount,
+    });
+  }
+
+  /** Remove up to `amount` gold from the bag. Returns how many were removed. */
+  function takeGold(amount: number): number {
+    if (amount <= 0) return 0;
+    const inv = get().inventory;
+    const idx = inv.findIndex((st) => st.itemId === 'gold' && st.count > 0);
+    if (idx < 0) return 0;
+    const have = inv[idx].count;
+    const taken = Math.min(have, amount);
+    const next = inv
+      .map((st, i) => (i === idx ? { ...st, count: st.count - taken } : st))
+      .filter((st) => st.count > 0);
+    set({ inventory: next, gold: goldCount(next) });
+    return taken;
   }
 
   /** Fire a trigger event: match the registry, apply effects, mark fired.
@@ -815,6 +844,65 @@ export const useGame = create<GameState>((set, get) => {
     return max != null ? Math.min(Math.max(0, turns), max) : Math.max(0, turns);
   }
 
+  /** Apply weapon on-hit rider + unique aspect after a hero lands a melee blow. */
+  function applyWeaponOnHit(
+    hero: Character,
+    weaponId: ItemId | undefined,
+    enemyId: string,
+    damageDealt: number,
+  ) {
+    if (!weaponId || damageDealt <= 0) return;
+    const def = ITEMS[weaponId];
+    const enemy = get().enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0) return;
+
+    if (def.onHitRider && Math.random() < def.onHitRider.chance) {
+      const rider = def.onHitRider;
+      if (rider.status === 'stun') {
+        set({
+          enemies: get().enemies.map((e) =>
+            e.id === enemyId
+              ? { ...e, stunned: clampEnemyStun(e.type, Math.max(e.stunned, rider.turns)) }
+              : e,
+          ),
+        });
+        appendLog({ kind: 'info', text: `  ${ENEMIES[enemy.type].name} оглушён (${ITEMS[weaponId].name}).` });
+      } else {
+        set({
+          enemies: get().enemies.map((e) =>
+            e.id === enemyId
+              ? { ...e, poison: { turns: rider.turns, power: rider.power ?? 2 } }
+              : e,
+          ),
+        });
+        appendLog({ kind: 'info', text: `  ${ENEMIES[enemy.type].name} отравлен (${ITEMS[weaponId].name}).` });
+      }
+    }
+
+    if (def.aspect === 'vampirism') {
+      const heal = Math.max(1, Math.floor(damageDealt * 0.25));
+      const before = get().party?.find((c) => c.id === hero.id);
+      applyHealToHero(hero.id, heal);
+      const after = get().party?.find((c) => c.id === hero.id);
+      const gained = before && after ? after.hp - before.hp : heal;
+      if (gained > 0) {
+        appendLog({
+          kind: 'heal',
+          text: `  ${hero.name}: ${ASPECT_LABEL.vampirism.name} +${gained} HP.`,
+        });
+        const partyIdx = get().party?.findIndex((c) => c.id === hero.id) ?? -1;
+        if (partyIdx >= 0) {
+          pushFloater({
+            kind: 'heal',
+            text: `+${gained}`,
+            target: { kind: 'hero', partyIdx },
+            t0: performance.now(),
+          });
+        }
+      }
+    }
+  }
+
   /** Phase config from the deepest fired milestone that defines a phase
    *  (lowest hpRatio among fired — the last threshold crossed as HP falls). */
   function getEnemyPhaseConfig(enemy: Enemy): NonNullable<EnemyMilestone['phase']> | null {
@@ -1024,12 +1112,9 @@ export const useGame = create<GameState>((set, get) => {
       const [min, max] = def.goldDrop;
       const goldDrop = Math.floor(Math.random() * (max - min + 1)) + min;
       const itemDrops = rollEnemyLoot(def);
+      if (goldDrop > 0) gainGold(goldDrop);
       set((s) => {
-        const next: Partial<typeof s> = {
-          gold: s.gold + goldDrop,
-          lastGoldGainAt: performance.now(),
-          lastGoldGainAmount: goldDrop,
-        };
+        const next: Partial<typeof s> = {};
         if (s.combat) {
           const lootItems = [...s.combat.loot.items];
           for (const drop of itemDrops) {
@@ -1085,8 +1170,18 @@ export const useGame = create<GameState>((set, get) => {
       // A slain thief drops whatever it pilfered — returned to the party.
       const stolen = (killedEnemy as Enemy).stolenItems;
       if (stolen && stolen.length > 0) {
-        get().addItems(stolen.map((s) => ({ ...s })));
-        appendLog({ kind: 'info', text: `Украденное возвращается: ${stolen.map((s) => ITEMS[s.itemId].name).join(', ')}.` });
+        const goldBack = stolen
+          .filter((s) => s.itemId === 'gold')
+          .reduce((n, s) => n + s.count, 0);
+        const itemsBack = stolen.filter((s) => s.itemId !== 'gold');
+        if (goldBack > 0) gainGold(goldBack);
+        if (itemsBack.length > 0) get().addItems(itemsBack.map((s) => ({ ...s })));
+        appendLog({
+          kind: 'info',
+          text: `Украденное возвращается: ${stolen
+            .map((s) => (s.count > 1 ? `${ITEMS[s.itemId].name} ×${s.count}` : ITEMS[s.itemId].name))
+            .join(', ')}.`,
+        });
       }
       // XP: distribute reward among alive heroes; record promotions on the
       // combat haul so the victory modal can announce them.
@@ -1879,16 +1974,41 @@ export const useGame = create<GameState>((set, get) => {
     const announce = (text: string) =>
       set({ specialBanners: [...get().specialBanners, { id: ++specialBannerSeq, text }] });
 
-    // Goblin pickpocket — steals a random un-equipped item from the bag.
+    // Kobold pickpocket — prefers gold (partial purse), else a random bag item.
     if (p.attackKind === 'steal') {
       announce(`${nm}: КРАЖА`);
       pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.5, t0: now });
-      const stealable = get().inventory.filter((st) => st.count > 0);
-      if (stealable.length === 0 || Math.random() >= 0.65) {
+      const inv = get().inventory.filter((st) => st.count > 0);
+      if (inv.length === 0 || Math.random() >= 0.65) {
         appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} шарит по карманам, но ничего не урвал.` });
         return;
       }
-      const pick = stealable[Math.floor(Math.random() * stealable.length)];
+      const goldStack = inv.find((st) => st.itemId === 'gold');
+      const other = inv.filter((st) => st.itemId !== 'gold');
+      const preferGold = !!goldStack && (other.length === 0 || Math.random() < 0.7);
+
+      if (preferGold && goldStack) {
+        const amount = rollGoldTheft(goldStack.count);
+        const taken = takeGold(amount);
+        if (taken <= 0) {
+          appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} шарит по карманам, но ничего не урвал.` });
+          return;
+        }
+        set({
+          enemies: get().enemies.map((e) =>
+            e.id === enemy.id
+              ? { ...e, stolenItems: [...(e.stolenItems ?? []), { itemId: 'gold', count: taken }] }
+              : e,
+          ),
+        });
+        appendLog({
+          kind: 'crit',
+          text: `${ENEMIES[enemy.type].name} крадёт: Золото ×${taken}! (вернётся, если убить вора)`,
+        });
+        return;
+      }
+
+      const pick = other[Math.floor(Math.random() * other.length)] ?? inv[Math.floor(Math.random() * inv.length)];
       set({
         inventory: get().inventory
           .map((st) => (st.itemId === pick.itemId ? { ...st, count: st.count - 1 } : st))
@@ -1899,6 +2019,7 @@ export const useGame = create<GameState>((set, get) => {
             : e,
         ),
       });
+      syncGoldFromInventory();
       appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name} крадёт: ${ITEMS[pick.itemId].name}! (вернётся, если убить вора)` });
       return;
     }
@@ -2378,7 +2499,8 @@ export const useGame = create<GameState>((set, get) => {
           target: { kind: 'enemy', enemyId: p.target!.id },
           t0: now,
         });
-        if (p.actor.kind === 'hero' && p.action === 'attack') {
+        if (p.actor.kind === 'hero' && p.action === 'attack' && 'attributes' in actor) {
+          applyWeaponOnHit(actor as Character, mainWeapon((actor as Character).equipment), p.target!.id, final);
           resolveEnemyCounter(p.target!.id, actor as Character);
         }
         // Class-specific melee particle slash on a successful hero hit
@@ -2471,6 +2593,7 @@ export const useGame = create<GameState>((set, get) => {
           });
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
           fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
+          applyWeaponOnHit(actor as Character, offhandWeapon(actor as Character), p.target!.id, final);
           resolveEnemyCounter(p.target!.id, actor as Character);
         }
       }
@@ -2819,13 +2942,7 @@ export const useGame = create<GameState>((set, get) => {
       // Grant reward.
       const r = def.reward;
       if (r) {
-        if (r.gold) {
-          set((s) => ({
-            gold: s.gold + r.gold!,
-            lastGoldGainAt: performance.now(),
-            lastGoldGainAmount: r.gold!,
-          }));
-        }
+        if (r.gold) gainGold(r.gold);
         if (r.items && r.items.length) get().addItems(r.items);
         if (r.xp) awardPartyXp(r.xp);
       }
@@ -2885,6 +3002,7 @@ export const useGame = create<GameState>((set, get) => {
       }
       set({
         inventory: inv,
+        gold: goldCount(inv),
         lastLootAt: performance.now(),
         lastLootSummary: summaryParts.join(', '),
       });
@@ -3385,22 +3503,31 @@ export const useGame = create<GameState>((set, get) => {
       // Pre-populate inventory with one of each item type so we can test
       // equip / use flows without scavenging the dungeon first.
       const testInventory: InventoryStack[] = [
-        // Knight
+        // Knight ladder
         { itemId: 'sword',            count: 1 },
+        { itemId: 'steel-sword',      count: 1 },
         { itemId: 'mace',             count: 1 },
+        { itemId: 'temple-mace',      count: 1 },
+        { itemId: 'axe',              count: 1 },
         { itemId: 'greatsword',       count: 1 },
         { itemId: 'warhammer',        count: 1 },
+        { itemId: 'bone-crusher',     count: 1 },
+        { itemId: 'bloodletter',      count: 1 },
         { itemId: 'iron-shield',      count: 1 },
         { itemId: 'plate-armor',      count: 1 },
         { itemId: 'chainmail',        count: 1 },
-        // Rogue
+        // Rogue ladder
         { itemId: 'dagger',           count: 2 },
         { itemId: 'kris-knife',       count: 1 },
+        { itemId: 'serpent-fang',     count: 1 },
         { itemId: 'rapier',           count: 1 },
         { itemId: 'leather-armor',    count: 1 },
-        // Mage / Cleric
+        // Mage / Cleric ladder
         { itemId: 'apprentice-staff', count: 1 },
+        { itemId: 'runed-staff',      count: 1 },
         { itemId: 'archmage-staff',   count: 1 },
+        { itemId: 'void-staff',       count: 1 },
+        { itemId: 'dawnbreaker',      count: 1 },
         { itemId: 'oak-wand',         count: 1 },
         { itemId: 'arcane-tome',      count: 1 },
         { itemId: 'mage-robe',        count: 1 },
@@ -3419,12 +3546,15 @@ export const useGame = create<GameState>((set, get) => {
         // Keys — to exercise locked / quest doors in the sandbox
         { itemId: 'silver-key',       count: 2 },
         { itemId: 'monster-door-key', count: 1 },
+        // Purse — stack in bag (GoldHud / kobold steal)
+        { itemId: 'gold',             count: 50 },
       ];
       set({
         currentMapId: 'test-room',
         mapStates: {},
         party: testParty,
         inventory: testInventory,
+        gold: goldCount(testInventory),
         seenItems: new Set(testInventory.map((s) => s.itemId)),
         scene: 'dungeon',
       });
@@ -3481,6 +3611,7 @@ export const useGame = create<GameState>((set, get) => {
         if (id === currentMapId) continue;
         mapStates[id] = { enemies: fixEnemies(snap.enemies), npcs: snap.npcs ?? [], props: snap.props, visited: new Set(snap.visited) };
       }
+      const loadedInv = mergeLegacyGold(save.inventory ?? [], save.gold ?? 0);
       set({
         currentMapId,
         mapStates,
@@ -3505,11 +3636,11 @@ export const useGame = create<GameState>((set, get) => {
         defending: new Set(),
         guarding: {},
         lastRestAt: null,
-        gold: save.gold ?? 0,
+        gold: goldCount(loadedInv),
         lastGoldGainAt: null,
         lastGoldGainAmount: 0,
-        inventory: save.inventory ?? [],
-        seenItems: new Set((save.inventory ?? []).map((s) => s.itemId)),
+        inventory: loadedInv,
+        seenItems: new Set(loadedInv.map((s) => s.itemId)),
         quests: save.quests ?? {},
         trackedQuestId:
           Object.entries(save.quests ?? {}).find(([, p]) => p.status === 'active')?.[0] ?? null,
@@ -3551,7 +3682,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     restParty: () => {
-      const { party, enemies, npcs, props, logical, visited, gold, inventory } = get();
+      const { party, enemies, npcs, props, logical, visited, inventory } = get();
       if (!party) return false;
       // A camp costs one ration — no food, no rest/save.
       const rIdx = inventory.findIndex((s) => s.itemId === 'rations' && s.count > 0);
@@ -3563,7 +3694,7 @@ export const useGame = create<GameState>((set, get) => {
         if (c.status === 'dead') return c;
         return { ...c, hp: c.hpMax, mana: c.manaMax, status: 'ok' as const };
       });
-      set({ party: nextParty, inventory: nextInv, lastRestAt: performance.now() });
+      set({ party: nextParty, inventory: nextInv, gold: goldCount(nextInv), lastRestAt: performance.now() });
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
@@ -3577,7 +3708,7 @@ export const useGame = create<GameState>((set, get) => {
         logical,
         currentMapId,
         maps,
-        gold,
+        gold: goldCount(nextInv),
         inventory: nextInv,
         quests: get().quests,
         flags: Array.from(get().worldFlags),

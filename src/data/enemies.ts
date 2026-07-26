@@ -244,6 +244,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     xpReward: 26,
     lootTable: [
       { itemId: 'potion-health', count: 1, chance: 0.18 },
+      { itemId: 'kris-knife', count: 1, chance: 0.08 },
       { itemId: 'scroll-venom-bolt', count: 1, chance: 0.08 },
     ],
     spritePaths: {
@@ -281,8 +282,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     goldDrop: [0, 4],
     xpReward: 44,
     lootTable: [
-      { itemId: 'potion-mana', count: 1, chance: 0.15 },
-      { itemId: 'amulet-of-vigor', count: 1, chance: 0.04 },
+      { itemId: 'potion-mana', count: 1, chance: 0.2 },
+      { itemId: 'amulet-of-vigor', count: 1, chance: 0.08 },
+      { itemId: 'iron-shield', count: 1, chance: 0.06 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/gargoyle-idle.png',
@@ -432,7 +434,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     xpReward: 68,
     lootTable: [
       { itemId: 'potion-health', count: 1, chance: 0.35 },
-      { itemId: 'warhammer', count: 1, chance: 0.08 },
+      { itemId: 'warhammer', count: 1, chance: 0.12 },
+      { itemId: 'greatsword', count: 1, chance: 0.08 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/cave-troll-idle.png',
@@ -471,8 +474,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     goldDrop: [20, 35],
     xpReward: 64,
     lootTable: [
-      { itemId: 'chainmail', count: 1, chance: 0.12 },
       { itemId: 'potion-health', count: 1, chance: 0.25 },
+      { itemId: 'chainmail', count: 1, chance: 0.18 },
+      { itemId: 'steel-sword', count: 1, chance: 0.14 },
+      { itemId: 'bloodletter', count: 1, chance: 0.06 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/black-knight-idle.png',
@@ -519,7 +524,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'potion-health', count: 1, chance: 0.35 },
       { itemId: 'potion-mana', count: 1, chance: 0.2 },
-      { itemId: 'cloak-of-evasion', count: 1, chance: 0.15 },
+      { itemId: 'cloak-of-evasion', count: 1, chance: 0.18 },
+      { itemId: 'serpent-fang', count: 1, chance: 0.1 },
       { itemId: 'scroll-holy-bolt', count: 1, chance: 0.08 },
     ],
     spritePaths: {
@@ -566,7 +572,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     maxStunTurns: 1,
     lootTable: [
       { itemId: 'potion-health', count: 2, chance: 0.55 },
-      { itemId: 'warhammer', count: 1, chance: 0.12 },
+      { itemId: 'warhammer', count: 1, chance: 0.2 },
+      { itemId: 'bone-crusher', count: 1, chance: 0.25 },
+      { itemId: 'ring-of-might', count: 1, chance: 0.12 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/labyrinth-minotaur-idle.png',
@@ -613,7 +621,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ignoreDefense: true,
     lootTable: [
       { itemId: 'potion-mana', count: 2, chance: 0.55 },
-      { itemId: 'archmage-staff', count: 1, chance: 0.1 },
+      { itemId: 'archmage-staff', count: 1, chance: 0.18 },
+      { itemId: 'void-staff', count: 1, chance: 0.22 },
+      { itemId: 'circlet-of-intellect', count: 1, chance: 0.12 },
       { itemId: 'scroll-disintegrate', count: 1, chance: 0.12 },
     ],
     spritePaths: {
@@ -674,12 +684,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       { itemId: 'rations', count: 1, chance: 0.4 },
       { itemId: 'potion-health', count: 1, chance: 0.25 },
       { itemId: 'potion-mana', count: 1, chance: 0.12 },
-      { itemId: 'dagger', count: 1, chance: 0.08 },
-      { itemId: 'mace', count: 1, chance: 0.06 },
-      { itemId: 'leather-armor', count: 1, chance: 0.05 },
-      { itemId: 'oak-wand', count: 1, chance: 0.04 },
-      { itemId: 'silver-key', count: 1, chance: 0.06 },
-      { itemId: 'scroll-smite', count: 1, chance: 0.03 },
+      { itemId: 'silver-key', count: 1, chance: 0.08 },
+      { itemId: 'scroll-smite', count: 1, chance: 0.04 },
     ],
     spritePaths: {
       idle: '/sprites/skeleton-idle.png',
@@ -705,11 +711,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     xpReward: 90,
     lootTable: [
       { itemId: 'potion-health', count: 2, chance: 0.6 },
-      { itemId: 'iron-shield', count: 1, chance: 0.3 },
-      { itemId: 'warhammer', count: 1, chance: 0.18 },
-      { itemId: 'chainmail', count: 1, chance: 0.15 },
-      { itemId: 'amulet-of-vigor', count: 1, chance: 0.12 },
-      { itemId: 'archmage-staff', count: 1, chance: 0.08 },
+      { itemId: 'iron-shield', count: 1, chance: 0.28 },
+      { itemId: 'plate-armor', count: 1, chance: 0.12 },
+      { itemId: 'bone-crusher', count: 1, chance: 0.2 },
+      { itemId: 'amulet-of-vigor', count: 1, chance: 0.14 },
       { itemId: 'scroll-disintegrate', count: 1, chance: 0.1 },
       { itemId: 'scroll-resurrection', count: 1, chance: 0.1 },
     ],
@@ -743,7 +748,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'potion-mana', count: 1, chance: 0.45 },
       { itemId: 'potion-health', count: 1, chance: 0.3 },
-      { itemId: 'oak-wand', count: 1, chance: 0.12 },
+      { itemId: 'runed-staff', count: 1, chance: 0.12 },
+      { itemId: 'dawnbreaker', count: 1, chance: 0.08 },
       { itemId: 'scroll-venom-bolt', count: 1, chance: 0.18 },
       { itemId: 'silver-key', count: 1, chance: 0.08 },
     ],
@@ -773,7 +779,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     lootTable: [
       { itemId: 'silver-key', count: 1, chance: 0.1 },
       { itemId: 'potion-health', count: 1, chance: 0.2 },
-      { itemId: 'kris-knife', count: 1, chance: 0.1 },
+      { itemId: 'kris-knife', count: 1, chance: 0.06 },
     ],
     spritePaths: {
       idle: '/sprites/goblin-idle.png',

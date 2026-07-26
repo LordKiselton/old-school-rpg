@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../engine/state';
-import { ITEMS, categoryDamageType, type ItemId, type EquipSlot } from '../data/items';
+import { ITEMS, categoryDamageType, RARITY_LABEL, RARITY_COLOR, ASPECT_LABEL, type ItemId, type EquipSlot } from '../data/items';
 import { DTYPE_LABEL } from '../combat/damage';
 import { formatDice, avgDice } from '../combat/dice';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
@@ -111,7 +111,6 @@ const COMPARE_ROWS: { key: keyof EffectiveStats; label: string }[] = [
 
 export function Inventory() {
   const inventory = useGame((s) => s.inventory);
-  const gold = useGame((s) => s.gold);
   const party = useGame((s) => s.party);
   const setOverlay = useGame((s) => s.setOverlay);
   const equipItem = useGame((s) => s.equipItem);
@@ -232,8 +231,8 @@ export function Inventory() {
   }
 
   // Clamp tooltip near cursor inside the viewport.
-  const TIP_W = 280;
-  const TIP_H = 340;
+  const TIP_W = 300;
+  const TIP_H = 460;
   const tipLeft = Math.min(mouse.x + 18, window.innerWidth - TIP_W - 12);
   const tipTop = Math.min(Math.max(mouse.y - 10, 12), window.innerHeight - TIP_H - 12);
 
@@ -276,8 +275,11 @@ export function Inventory() {
                     <span className="equip-slot-label">{SLOT_LABEL[slot]}</span>
                     {def ? (
                       <span className="equip-slot-content">
-                        <ItemIcon item={def} size={26} />
-                        <span className="equip-slot-name">
+                        <ItemIcon item={def} size={50} />
+                        <span
+                          className="equip-slot-name"
+                          style={{ color: RARITY_COLOR[def.rarity ?? 'common'] }}
+                        >
                           {def.name}
                           {def.grip === 'two-hand' && <span className="equip-slot-tag"> ⛨2</span>}
                         </span>
@@ -311,7 +313,6 @@ export function Inventory() {
           <div className="bag-column">
             <div className="overlay-section-title bag-head">
               <span>Рюкзак</span>
-              <span className="bag-gold"><span className="gold-icon">★</span>{gold}</span>
             </div>
             <div className="bag-tabs">
               {BAG_TABS.map((t) => {
@@ -373,8 +374,13 @@ export function Inventory() {
                       onContextMenu={(e) => { e.preventDefault(); onBagClick(stack.itemId); }}
                       onMouseEnter={() => { setHoverId(stack.itemId); markItemSeen(stack.itemId); }}
                     >
-                      <ItemIcon item={def} size={36} />
-                      <span className="bag-item-name">{def.name}</span>
+                      <ItemIcon item={def} size={48} />
+                      <span
+                        className="bag-item-name"
+                        style={{ color: RARITY_COLOR[def.rarity ?? 'common'] }}
+                      >
+                        {def.name}
+                      </span>
                       <span className="bag-item-meta">
                         {TYPE_LABEL[def.type] ?? def.type}
                       </span>
@@ -398,10 +404,19 @@ export function Inventory() {
         {tipDef && (
           <div className="item-tooltip" style={{ left: tipLeft, top: tipTop }}>
             <div className="tt-head">
-              <ItemIcon item={tipDef} size={34} />
+              <ItemIcon item={tipDef} size={136} />
               <div>
-                <div className="tt-name">{tipDef.name}</div>
-                <div className="tt-type">{TYPE_LABEL[tipDef.type] ?? tipDef.type}</div>
+                <div
+                  className="tt-name"
+                  style={{ color: RARITY_COLOR[tipDef.rarity ?? 'common'] }}
+                >
+                  {tipDef.name}
+                </div>
+                <div className="tt-type">
+                  {RARITY_LABEL[tipDef.rarity ?? 'common']}
+                  {' · '}
+                  {TYPE_LABEL[tipDef.type] ?? tipDef.type}
+                </div>
               </div>
             </div>
 
@@ -417,6 +432,25 @@ export function Inventory() {
               )}
               {tipDef.spellPower != null && (
                 <li><span>Сила заклинаний</span><span className="v">+{tipDef.spellPower}</span></li>
+              )}
+              {tipDef.onHitRider && (
+                <li>
+                  <span>При ударе</span>
+                  <span className="v">
+                    {tipDef.onHitRider.status === 'poison' ? 'яд' : 'оглушение'}
+                    {' '}
+                    {Math.round(tipDef.onHitRider.chance * 100)}%
+                    {tipDef.onHitRider.status === 'poison' && tipDef.onHitRider.power != null
+                      ? ` (${tipDef.onHitRider.power}/ход ×${tipDef.onHitRider.turns})`
+                      : ` (${tipDef.onHitRider.turns} ход)`}
+                  </span>
+                </li>
+              )}
+              {tipDef.aspect && (
+                <li>
+                  <span>Аспект</span>
+                  <span className="v">{ASPECT_LABEL[tipDef.aspect].name}</span>
+                </li>
               )}
               {tipDef.grip && (
                 <li><span>Хват</span><span>{GRIP_LABEL[tipDef.grip] ?? tipDef.grip}</span></li>
@@ -502,7 +536,7 @@ export function Inventory() {
           <div className="overlay-root inv-confirm-root" onClick={() => setConfirmItemId(null)}>
             <div className="inv-confirm" onClick={(e) => e.stopPropagation()}>
               <div className="inv-confirm-head">
-                <ItemIcon item={def} size={34} />
+                <ItemIcon item={def} size={48} />
                 <div>
                   <div className="tt-name">{def.name}</div>
                   <div className="tt-type">{effText}</div>

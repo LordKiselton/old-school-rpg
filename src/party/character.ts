@@ -107,12 +107,25 @@ export function heldTwoHander(eq: Equipment): ItemId | null {
 }
 
 /** Pick the primary (main-hand) weapon: highest average damage, right hand wins ties. */
-function mainWeapon(eq: Equipment): ItemId | undefined {
+export function mainWeapon(eq: Equipment): ItemId | undefined {
   const hands = [eq.rightHand, eq.leftHand].filter(Boolean) as ItemId[];
   const weapons = hands.filter((id) => ITEMS[id].damage != null);
   if (weapons.length === 0) return undefined;
   return weapons.reduce((best, id) =>
     avgDice(ITEMS[id].damage!) > avgDice(ITEMS[best].damage!) ? id : best, weapons[0]);
+}
+
+/** Off-hand weapon id when dual-wielding (the non-main light weapon). */
+export function offhandWeapon(c: Character): ItemId | undefined {
+  const main = mainWeapon(c.equipment);
+  const rh = c.equipment.rightHand;
+  const lh = c.equipment.leftHand;
+  if (!main || !rh || !lh) return undefined;
+  const bothLight =
+    ITEMS[rh].grip === 'light' && ITEMS[lh].grip === 'light' &&
+    isWeaponItem(rh) && isWeaponItem(lh);
+  if (!bothLight || !c.skills.includes('dual-blades')) return undefined;
+  return main === rh ? lh : rh;
 }
 
 /** Sum of attribute bonuses granted by all equipped items. */
