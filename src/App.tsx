@@ -21,6 +21,7 @@ import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
 import { MusicDirector } from './ui/MusicDirector';
+import { MapEditor } from './ui/MapEditor';
 import {
   CURTAIN_IN_MS,
   CURTAIN_OUT_MS,
@@ -83,7 +84,14 @@ export function App() {
     setCurtain('in');
     window.clearTimeout(curtainTimer.current);
     curtainTimer.current = window.setTimeout(() => {
-      action();
+      try {
+        action();
+      } catch (err) {
+        console.error('[enterGame]', err);
+        curtainBusy.current = false;
+        setCurtain('off');
+        return;
+      }
       const next = useGame.getState().scene;
       if (next !== 'dungeon' && next !== 'combat') {
         setCurtain('out');
@@ -103,24 +111,27 @@ export function App() {
   }, [clearCurtainLater]);
 
   const onMenu =
-    (scene === 'start' || scene === 'creation')
-    && curtain !== 'out'
-    && curtain !== 'hold';
-  const menuScene = scene === 'creation' ? 'creation' : 'start';
+    scene === 'map-editor'
+    || ((scene === 'start' || scene === 'creation') && curtain !== 'out' && curtain !== 'hold');
+  const menuScene = scene === 'creation' ? 'creation' : scene === 'map-editor' ? 'map-editor' : 'start';
 
   if (onMenu) {
     return (
       <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
         <MusicDirector />
-        <div className="start-menu">
-          <MenuKeyArt />
-          <div className="menu-scrim" />
-          <div className="start-frame" />
-          <div className="boot-menu-layer">
-            <MenuSceneTransition scene={menuScene} />
+        {scene === 'map-editor' ? (
+          <MapEditor />
+        ) : (
+          <div className="start-menu">
+            <MenuKeyArt />
+            <div className="menu-scrim" />
+            <div className="start-frame" />
+            <div className="boot-menu-layer">
+              <MenuSceneTransition scene={menuScene === 'map-editor' ? 'start' : menuScene} />
+            </div>
+            {curtain === 'in' && <div className="scene-curtain scene-curtain--in" />}
           </div>
-          {curtain === 'in' && <div className="scene-curtain scene-curtain--in" />}
-        </div>
+        )}
       </MenuFlowProvider>
     );
   }

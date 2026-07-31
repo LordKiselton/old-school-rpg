@@ -37,7 +37,7 @@ export function StartMenu() {
   const { enterGame } = useMenuFlow();
 
   const switchPanel = useCallback((next: Panel) => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     setPanelPhase('out');
     window.setTimeout(() => {
       setPanel(next);
@@ -46,10 +46,10 @@ export function StartMenu() {
   }, []);
 
   const onRecommended = () => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     enterGame(() => {
       const game = useGame.getState();
-      game.init(buildMap('m1-dungeon'));
+      game.init(buildMap('m1-entry'));
       game.setParty(buildReferenceParty());
       game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
       game.setScene('dungeon');
@@ -57,24 +57,28 @@ export function StartMenu() {
     });
   };
   const onCreate = () => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     useGame.getState().setScene('creation');
   };
   const onLoad = () => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     enterGame(() => {
       const ok = useGame.getState().loadFromSave();
       if (ok) useGame.getState().setScene('dungeon');
     });
   };
   const onTestRoom = () => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     enterGame(() => {
       useGame.getState().initTestRoom(buildMap('test-room'));
     });
   };
+  const onMapEditor = () => {
+    playSfx('ui_click');
+    useGame.getState().setScene('map-editor');
+  };
   const onExit = () => {
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     window.close();
   };
 
@@ -113,6 +117,14 @@ export function StartMenu() {
                         <span className="settings-sub">{t('menu.testRoom.sub')}</span>
                       </span>
                     </button>
+                    {import.meta.env.DEV && (
+                      <button type="button" className="settings-item settings-item--test" onClick={onMapEditor}>
+                        <span className="settings-item-stack">
+                          <span>Редактор карт</span>
+                          <span className="settings-sub">лабиринты · двери · playtest</span>
+                        </span>
+                      </button>
+                    )}
                     <button type="button" className="settings-item" onClick={() => switchPanel('settings')}>
                       {t('menu.settings')}
                     </button>

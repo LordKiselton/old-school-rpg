@@ -68,7 +68,7 @@ import {
 import { clearSave, loadSave, writeSave } from './save';
 import { matchTriggers, firedKey, type TriggerEvent } from './triggers';
 
-export type Scene = 'start' | 'creation' | 'dungeon' | 'combat';
+export type Scene = 'start' | 'creation' | 'dungeon' | 'combat' | 'map-editor';
 export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings' | 'map';
 export type Facing = 0 | 1 | 2 | 3;
 
@@ -228,12 +228,12 @@ export interface GameState extends UiSlice {
 
   setParty: (party: Character[]) => void;
   setMap: (map: GameMap) => void;
-  init: (map: GameMap) => void;
+  init: (map: GameMap, mapId?: MapId) => void;
   /** One overworld enemy "turn": aggro on sight, hunters step toward the party,
    *  and combat auto-triggers on interception. `tickWeight` scales pursuit
    *  speed for this action (1 = a full step, 0.5 = a quick turn-in-place). */
   enemyAggroStep: (tickWeight?: number) => void;
-  initTestRoom: (map: GameMap) => void;
+  initTestRoom: (map: GameMap, mapId?: MapId) => void;
   loadFromSave: () => boolean;
   addItems: (stacks: InventoryStack[]) => void;
   openChest: (propId: string) => boolean;
@@ -708,7 +708,7 @@ export const useGame = create<GameState>((set, get) => {
     const idx = s.party.findIndex((c) => c.id === heroId);
     const hero = s.party[idx];
     if (!hero || hero.status === 'dead') return 0;
-    if (sourceEnemy) playHeroHurtSfx(hero.gender);
+    playHeroHurtSfx(hero.gender);
     // Resistance first (elemental / physical sub-type), then the faith ward,
     // then real HP.
     const resistPct = getResist(hero, dtype);
@@ -1740,6 +1740,7 @@ export const useGame = create<GameState>((set, get) => {
       || attackKind === 'charge'
       || attackKind === 'blood-bite'
     ) {
+      playSfx('melee_swing');
       const ddx = s.logical.x - originX, ddy = s.logical.y - originY;
       const dist = Math.hypot(ddx, ddy) || 1;
       const LUNGE = 0.5;
@@ -2478,7 +2479,6 @@ export const useGame = create<GameState>((set, get) => {
 
     if (outcome.miss) {
       appendLog({ kind: 'miss', text: `${actorName} → ${targetName}: промах.` });
-      playSfx('melee_miss');
       pushFloater({
         kind: 'miss',
         text: 'мимо',
@@ -2489,7 +2489,7 @@ export const useGame = create<GameState>((set, get) => {
       const critTag = outcome.crit ? ' КРИТ!' : '';
       const shakeMag = outcome.crit ? 1.0 : 0.5;
       pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
-      if (targetIsEnemy) playSfx(outcome.crit ? 'melee_crit' : 'melee_hit');
+      if (targetIsEnemy) playSfx('melee_hit');
 
       // Enemy hits show a number over the enemy; hero hits go through
       // damageHero (unified feedback). Resistance is applied at the sink.
@@ -2586,12 +2586,11 @@ export const useGame = create<GameState>((set, get) => {
         const now2 = performance.now();
         if (off.miss) {
           appendLog({ kind: 'miss', text: `${actorName} (вторая рука) → ${targetName}: промах.` });
-          playSfx('melee_miss');
           pushFloater({ kind: 'miss', text: 'мимо', target: { kind: 'enemy', enemyId: p.target!.id }, seq: 1, t0: now2 });
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
           const { final, resistPct } = damageEnemyTyped(p.target!.id, off.damage, off.dtype);
-          playSfx(off.crit ? 'melee_crit' : 'melee_hit');
+          playSfx('melee_hit');
           appendLog({
             kind: off.crit ? 'crit' : 'damage',
             text: `${actorName} (вторая рука) → ${targetName}: ${final}.${critTag}${resistSuffix(off.dtype, resistPct)}`,
@@ -2974,7 +2973,7 @@ export const useGame = create<GameState>((set, get) => {
     doorPropId: null,
     chestPromptId: null,
     campfirePromptId: null,
-    currentMapId: 'm1-dungeon',
+    currentMapId: 'm1-entry',
     mapStates: {},
     specialBanners: [],
     dismissSpecialBanner: (id) =>
@@ -3332,7 +3331,7 @@ export const useGame = create<GameState>((set, get) => {
       return { ok: false, text: 'Ловушка сработала!' };
     },
 
-    init: (map) => {
+    init: (map, mapId = 'm1-entry') => {
       const facing: Facing = 1;
       const logical = { x: map.startX, y: map.startY, facing };
       const visited = new Set<number>();
@@ -3342,7 +3341,7 @@ export const useGame = create<GameState>((set, get) => {
       const props = map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, lootTier: s.lootTier, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId }));
       clearSave();
       set({
-        currentMapId: 'm1-dungeon',
+        currentMapId: mapId,
         mapStates: {},
         worldFlags: new Set<string>(),
         dialogue: null,
@@ -3493,9 +3492,9 @@ export const useGame = create<GameState>((set, get) => {
      * Used from StartMenu's Test Room button to skip character creation
      * during VFX / combat / spell tuning sessions.
      */
-    initTestRoom: (map) => {
+    initTestRoom: (map, mapId = 'test-room') => {
       // 1. Run the standard init to set up world (enemies, props, position).
-      get().init(map);
+      get().init(map, mapId);
 
       // 2. Build a 4-hero party — one of each class, decent stats, all spells.
       const classOrder: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
@@ -3571,7 +3570,7 @@ export const useGame = create<GameState>((set, get) => {
         { itemId: 'gold',             count: 50 },
       ];
       set({
-        currentMapId: 'test-room',
+        currentMapId: mapId,
         mapStates: {},
         party: testParty,
         inventory: testInventory,
@@ -3623,7 +3622,7 @@ export const useGame = create<GameState>((set, get) => {
         splitUsed: e.splitUsed ?? false,
         lifestealOverride: e.lifestealOverride ?? null,
       }));
-      const currentMapId = (save.currentMapId as MapId) ?? 'm1-dungeon';
+      const currentMapId = (save.currentMapId as MapId) ?? 'm1-entry';
       const map = buildMap(currentMapId);
       // Restore the live current room + cache every other visited room.
       const curSnap = save.maps[currentMapId];

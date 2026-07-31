@@ -2,6 +2,7 @@ import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { mapEditorApi } from './tools/vite-map-editor-plugin';
 
 /** Drop art scratch folders that must never ship in dist/ (local public/ junk). */
 function stripPublicScratch(): Plugin {
@@ -38,7 +39,7 @@ function stripPublicScratch(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), stripPublicScratch()],
+  plugins: [react(), mapEditorApi(), stripPublicScratch()],
   base: './',
   build: { target: 'es2022' },
 });
