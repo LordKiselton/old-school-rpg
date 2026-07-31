@@ -6,7 +6,7 @@ import './styles.css';
 
 // Bootstrap with the dungeon map. Door transitions swap maps in-place via
 // state.openDoor — they don't go through main.tsx.
-const map = buildMap('m1-dungeon');
+const map = buildMap('m1-entry');
 useGame.getState().setMap(map);
 
 const rootEl = document.getElementById('root');
