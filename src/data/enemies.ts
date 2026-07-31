@@ -608,7 +608,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   'crimson-sorcerer': {
     type: 'crimson-sorcerer',
     name: 'Багровый колдун',
-    hpMax: 108,
+    hpMax: 120,
     damage: { n: 1, d: 8, bonus: 2 },
     defense: 5,
     dex: 12,
@@ -659,9 +659,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         phase: {
           defense: 2,
           resists: { dark: RESIST, poison: STRONG_RESIST, light: WEAK },
-          damage: { n: 2, d: 6, bonus: 2 },
+          damage: { n: 2, d: 6, bonus: 3 },
           stormEvery: 3,
-          stormDamage: { n: 1, d: 4, bonus: 2 },
+          stormDamage: { n: 1, d: 6, bonus: 2 },
           stormType: 'dark',
           stormTelegraph: 'БАГРОВАЯ БУРЯ',
         },
