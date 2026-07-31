@@ -36,17 +36,69 @@ export interface MapMeta {
 }
 
 /** Per-map sidecar metadata. Empty for now — content fills it (Лор → Этап 4). */
-export const MAP_META: Partial<Record<MapId, MapMeta>> = {};
+export const MAP_META: Partial<Record<MapId, MapMeta>> = {
+  // Backup monolith — sub-zone labels if someone loads m1-dungeon.
+  'm1-dungeon': {
+    zones: [
+      {
+        id: 'entry-crypt',
+        name: 'Катакомбы',
+        rect: { x0: 0, y0: 0, x1: 40, y1: 13 },
+      },
+      {
+        id: 'bayun-lair',
+        name: 'Логово Баюна',
+        rect: { x0: 2, y0: 16, x1: 14, y1: 22 },
+      },
+      {
+        id: 'scales-halls',
+        name: 'Залы Чешуйчатых',
+        rect: { x0: 0, y0: 14, x1: 32, y1: 27 },
+      },
+      {
+        id: 'garrison-depths',
+        name: 'Казематы Низвержения',
+        rect: { x0: 0, y0: 28, x1: 40, y1: 39 },
+      },
+    ],
+  },
+  'm1-entry': {
+    zones: [{ id: 'entry', name: 'Катакомбы', rect: { x0: 0, y0: 0, x1: 32, y1: 20 } }],
+  },
+  'm1-scales': {
+    zones: [{ id: 'scales', name: 'Залы Чешуйчатых', rect: { x0: 0, y0: 0, x1: 38, y1: 33 } }],
+  },
+  'm1-bayun': {
+    zones: [{ id: 'bayun', name: 'Логово Баюна', rect: { x0: 0, y0: 0, x1: 32, y1: 24 } }],
+  },
+  'm1-garrison': {
+    zones: [{ id: 'garrison', name: 'Казематы Низвержения', rect: { x0: 0, y0: 0, x1: 38, y1: 37 } }],
+  },
+  'm1-minotaur': {
+    zones: [{ id: 'minotaur-pit', name: 'Яма Минотавра', rect: { x0: 0, y0: 0, x1: 16, y1: 10 } }],
+  },
+  'm1-crimson': {
+    zones: [{ id: 'crimson-hall', name: 'Чертог Колдуна Маски', rect: { x0: 0, y0: 0, x1: 16, y1: 18 } }],
+  },
+};
 
-/** Zone (if any) covering a tile — for theming / zone-entry logic. */
+/** Zone (if any) covering a tile — for theming / zone-entry logic.
+ *  When rectangles overlap, the smallest area wins (e.g. Bayun pocket inside Scales). */
 export function zoneAt(mapId: MapId, x: number, y: number): MapZone | null {
   const zones = MAP_META[mapId]?.zones;
   if (!zones) return null;
+  let best: MapZone | null = null;
+  let bestArea = Infinity;
   for (const z of zones) {
     const { x0, y0, x1, y1 } = z.rect;
-    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return z;
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (area < bestArea) {
+      best = z;
+      bestArea = area;
+    }
   }
-  return null;
+  return best;
 }
 
 let registered = false;

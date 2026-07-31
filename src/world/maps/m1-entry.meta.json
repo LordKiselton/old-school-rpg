@@ -1,0 +1,16 @@
+{
+  "doors": {
+    "17,17": {
+      "to": "m1-scales",
+      "exitX": 6,
+      "exitY": 25,
+      "exitFacing": 1
+    },
+    "31,10": {
+      "to": "m1-scales",
+      "exitX": 2,
+      "exitY": 18,
+      "exitFacing": 1
+    }
+  }
+}

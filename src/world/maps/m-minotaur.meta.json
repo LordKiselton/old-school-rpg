@@ -1,0 +1,10 @@
+{
+  "doors": {
+    "0,5": {
+      "to": "m1-garrison",
+      "exitX": 36,
+      "exitY": 15,
+      "exitFacing": 3
+    }
+  }
+}

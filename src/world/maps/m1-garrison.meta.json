@@ -1,0 +1,16 @@
+{
+  "doors": {
+    "37,15": {
+      "to": "m1-minotaur",
+      "exitX": 1,
+      "exitY": 5,
+      "exitFacing": 1
+    },
+    "19,36": {
+      "to": "m1-bayun",
+      "exitX": 13,
+      "exitY": 2,
+      "exitFacing": 1
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "doors": {
+    "8,0": {
+      "to": "m1-bayun",
+      "exitX": 25,
+      "exitY": 8,
+      "exitFacing": 1
+    }
+  }
+}

@@ -1,4 +1,8 @@
 import m1Text from './maps/m1-test.txt?raw';
+import m1EntryText from './maps/m1-entry.txt?raw';
+import m1ScalesText from './maps/m1-scales.txt?raw';
+import m1BayunText from './maps/m1-bayun.txt?raw';
+import m1GarrisonText from './maps/m1-garrison.txt?raw';
 import m2Text from './maps/m2-overworld.txt?raw';
 import mTestRoomText from './maps/m-test-room.txt?raw';
 import mDoorTestText from './maps/m-door-test.txt?raw';
@@ -6,14 +10,25 @@ import mGolemText from './maps/m-golem.txt?raw';
 import mNecroText from './maps/m-necro.txt?raw';
 import mMinotaurText from './maps/m-minotaur.txt?raw';
 import mCrimsonText from './maps/m-crimson.txt?raw';
+import m1EntryMeta from './maps/m1-entry.meta.json';
+import m1ScalesMeta from './maps/m1-scales.meta.json';
+import m1BayunMeta from './maps/m1-bayun.meta.json';
+import m1GarrisonMeta from './maps/m1-garrison.meta.json';
+import mMinotaurMeta from './maps/m-minotaur.meta.json';
+import mCrimsonMeta from './maps/m-crimson.meta.json';
 import { loadMap, type GameMap, type WallDecalId } from './map';
 import { registerMapTriggers } from './map-meta';
 import type { Facing } from '../engine/state';
+import { metaToDoorOverrides, parseMeta } from '../editor/map-meta';
 
 export type { WallDecalId };
 
 export type MapId =
-  | 'm1-dungeon'
+  | 'm1-entry'
+  | 'm1-scales'
+  | 'm1-bayun'
+  | 'm1-garrison'
+  | 'm1-dungeon' // backup monolith (m1-test.txt) — kept for rollback
   | 'm2-overworld'
   | 'test-room'
   | 'door-test'
@@ -22,7 +37,14 @@ export type MapId =
   | 'm1-minotaur'
   | 'm1-crimson';
 
+/** Demo gold-path start map after the zone split. */
+export const DEMO_START_MAP: MapId = 'm1-entry';
+
 const MAP_TEXTS: Record<MapId, string> = {
+  'm1-entry': m1EntryText,
+  'm1-scales': m1ScalesText,
+  'm1-bayun': m1BayunText,
+  'm1-garrison': m1GarrisonText,
   'm1-dungeon': m1Text,
   'm2-overworld': m2Text,
   'test-room': mTestRoomText,
@@ -139,6 +161,10 @@ export const BIOMES: Record<string, BiomeTileset> = {
 };
 
 export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
+  'm1-entry': 'stone',
+  'm1-scales': 'stone',
+  'm1-bayun': 'stone',
+  'm1-garrison': 'stone',
   'm1-dungeon': 'stone',
   'm2-overworld': 'grass',
   'test-room': 'stone',
@@ -162,15 +188,25 @@ export interface DoorTarget {
 }
 
 export const DOOR_LINKS: Record<string, DoorTarget> = {
-  // ── Казематы Низвержения → арены ──
+  // ── Demo zone split — also mirrored in *.meta.json (editor source of truth) ──
+  'm1-entry|29,17': { mapId: 'm1-scales', exitX: 6, exitY: 25, exitFacing: 1 /* east */ },
+  'm1-scales|5,25': { mapId: 'm1-entry', exitX: 28, exitY: 17, exitFacing: 3 /* west */ },
+  'm1-scales|6,30': { mapId: 'm1-bayun', exitX: 7, exitY: 12, exitFacing: 1 /* east */ },
+  'm1-bayun|6,12': { mapId: 'm1-scales', exitX: 4, exitY: 30, exitFacing: 1 /* east */ },
+  'm1-bayun|20,17': { mapId: 'm1-garrison', exitX: 7, exitY: 34, exitFacing: 1 /* east */ },
+  'm1-bayun|14,22': { mapId: 'm1-crimson', exitX: 1, exitY: 6, exitFacing: 1 /* east */ },
+  'm1-garrison|5,29': { mapId: 'm1-bayun', exitX: 19, exitY: 17, exitFacing: 3 /* west */ },
+  'm1-garrison|6,34': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },
+  'm1-minotaur|0,5': { mapId: 'm1-garrison', exitX: 7, exitY: 34, exitFacing: 3 /* west */ },
+  'm1-crimson|0,6': { mapId: 'm1-bayun', exitX: 14, exitY: 21, exitFacing: 0 /* north */ },
+
+  // ── Backup monolith (m1-test.txt) — still loadable as m1-dungeon ──
   'm1-dungeon|9,36': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },
-  'm1-minotaur|0,5': { mapId: 'm1-dungeon', exitX: 9, exitY: 35, exitFacing: 0 /* north */ },
-  'm1-dungeon|5,25': { mapId: 'm1-crimson', exitX: 1, exitY: 4, exitFacing: 1 /* east */ },
-  'm1-crimson|0,4': { mapId: 'm1-dungeon', exitX: 5, exitY: 24, exitFacing: 0 /* north */ },
+  'm1-dungeon|5,25': { mapId: 'm1-crimson', exitX: 1, exitY: 6, exitFacing: 1 /* east */ },
 
   // ── Legacy arena return stubs (maps still on disk) ──
-  'm1-golem|0,4': { mapId: 'm1-dungeon', exitX: 9, exitY: 35, exitFacing: 0 },
-  'm1-necro|0,4': { mapId: 'm1-dungeon', exitX: 5, exitY: 24, exitFacing: 0 },
+  'm1-golem|0,4': { mapId: 'm1-garrison', exitX: 24, exitY: 14, exitFacing: 0 },
+  'm1-necro|0,4': { mapId: 'm1-bayun', exitX: 13, exitY: 8, exitFacing: 0 },
 
   // ── Test room doors ──
   'test-room|4,0': { mapId: 'door-test', exitX: 2, exitY: 3, exitFacing: 1 /* east */ },
@@ -179,13 +215,42 @@ export const DOOR_LINKS: Record<string, DoorTarget> = {
   'door-test|4,0': { mapId: 'test-room', exitX: 4, exitY: 6, exitFacing: 2 /* south */ },
 };
 
+/** Door links from *.meta.json — preferred over DOOR_LINKS for demo zones. */
+const META_DOOR_LINKS: Record<string, DoorTarget> = {
+  ...metaToDoorOverrides('m1-entry', parseMeta(m1EntryMeta)),
+  ...metaToDoorOverrides('m1-scales', parseMeta(m1ScalesMeta)),
+  ...metaToDoorOverrides('m1-bayun', parseMeta(m1BayunMeta)),
+  ...metaToDoorOverrides('m1-garrison', parseMeta(m1GarrisonMeta)),
+  ...metaToDoorOverrides('m1-minotaur', parseMeta(mMinotaurMeta)),
+  ...metaToDoorOverrides('m1-crimson', parseMeta(mCrimsonMeta)),
+};
+
 export function buildMap(id: MapId): GameMap {
   registerMapTriggers(); // idempotent — fold sidecar triggers into the registry
-  const text = MAP_TEXTS[id];
+  const text = mapTextOverrides[id] ?? MAP_TEXTS[id];
   if (!text) throw new Error(`Unknown map: ${id}`);
   return loadMap(text);
 }
 
+/** Dev map-editor: temporary ASCII overrides (playtest without waiting for HMR). */
+const mapTextOverrides: Partial<Record<MapId, string>> = {};
+let doorLinkOverrides: Record<string, DoorTarget> = {};
+
+export function setMapTextOverride(id: MapId, text: string | null) {
+  if (text === null) delete mapTextOverrides[id];
+  else mapTextOverrides[id] = text;
+}
+
+export function setDoorLinkOverrides(links: Record<string, DoorTarget>) {
+  doorLinkOverrides = { ...links };
+}
+
+export function clearMapEditorOverrides() {
+  for (const k of Object.keys(mapTextOverrides) as MapId[]) delete mapTextOverrides[k];
+  doorLinkOverrides = {};
+}
+
 export function doorTargetFor(mapId: MapId, x: number, y: number): DoorTarget | null {
-  return DOOR_LINKS[`${mapId}|${x},${y}`] ?? null;
+  const key = `${mapId}|${x},${y}`;
+  return doorLinkOverrides[key] ?? META_DOOR_LINKS[key] ?? DOOR_LINKS[key] ?? null;
 }

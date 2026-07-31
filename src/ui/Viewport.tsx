@@ -257,9 +257,10 @@ export function Viewport() {
         for (const p of props) {
           if (p.type === 'campfire') lights.push(campfireLight(p.x, p.y));
         }
-        // Wall torches near the player (cull distant ones — they're off-screen
-        // / faded to black anyway and each light costs per-column work).
-        const TORCH_CULL_SQ = 14 * 14;
+        // Wall torches within ~30 tiles — far enough to see flame on distant
+        // walls; each light is O(columns) in the raycaster but typical zones
+        // have only a handful active at once.
+        const TORCH_CULL_SQ = 30 * 30;
         for (const idx of map.torchWalls) {
           const tx = idx % map.width;
           const ty = Math.floor(idx / map.width);
