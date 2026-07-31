@@ -148,7 +148,7 @@ export function CharacterCreation() {
   const startGame = (heroes: Character[]) => {
     enterGame(() => {
       const game = useGame.getState();
-      game.init(buildMap('m1-dungeon'));
+      game.init(buildMap('m1-entry'));
       game.setParty(heroes.map(withStarterGear));
       game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
       game.setScene('dungeon');
@@ -158,7 +158,7 @@ export function CharacterCreation() {
 
   const confirm = () => {
     if (pointsUnspent) return;
-    playSfx('ui_menu_select');
+    playSfx('ui_click');
     const wasNew = party[activeSlot] === null;
     const updated = [...party];
     updated[activeSlot] = characterFromDraft(draft, party[activeSlot]);
