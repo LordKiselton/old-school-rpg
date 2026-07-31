@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { useSettings } from '../engine/settings';
-import { musicTrackForScene, setMusic, setMusicEnabled, type MusicId } from '../engine/audio';
+import { musicTrackForScene, scheduleMusicAfterStinger, setMusic, setMusicEnabled, type MusicId } from '../engine/audio';
 
 /** Keeps the music bus in sync with scene + settings. Mount once at app root. */
 export function MusicDirector() {
@@ -14,10 +14,19 @@ export function MusicDirector() {
   }, [music]);
 
   useEffect(() => {
-    // Victory/wipe modal: fight is over — drop combat bed, resume dungeon.
     let track: MusicId | null = musicTrackForScene(scene);
-    if (scene === 'combat' && combatEnded) track = 'dungeon';
+    if (scene === 'combat' && combatEnded === 'victory') {
+      // Stinger plays in combat state — silence combat bed, resume dungeon near stinger end.
+      track = null;
+    } else if (scene === 'combat' && combatEnded === 'wipe') {
+      track = 'dungeon';
+    }
     setMusic(track);
+  }, [scene, combatEnded]);
+
+  useEffect(() => {
+    if (scene !== 'combat' || combatEnded !== 'victory') return;
+    return scheduleMusicAfterStinger('stinger_victory', 'dungeon');
   }, [scene, combatEnded]);
 
   return null;

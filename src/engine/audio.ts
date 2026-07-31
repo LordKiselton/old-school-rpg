@@ -14,9 +14,7 @@ export type SfxId =
   | 'chest_open'
   | 'step_stone'
   | 'melee_swing'
-  | 'melee_miss'
   | 'melee_hit'
-  | 'melee_crit'
   | 'enemy_hit_m'
   | 'enemy_hit_f'
   | 'spell_heal'
@@ -36,24 +34,10 @@ const SFX: Record<SfxId, string | readonly string[]> = {
   door_open: '/audio/sfx/sfx_door_open.ogg',
   door_locked: '/audio/sfx/sfx_door_locked.ogg',
   chest_open: '/audio/sfx/sfx_chest_open.ogg',
-  step_stone: [
-    '/audio/sfx/sfx_step_stone_01.ogg',
-    '/audio/sfx/sfx_step_stone_02.ogg',
-    '/audio/sfx/sfx_step_stone_03.ogg',
-  ],
+  step_stone: '/audio/sfx/sfx_step_stone_01.ogg',
   melee_swing: '/audio/sfx/sfx_melee_swing.ogg',
-  melee_miss: '/audio/sfx/sfx_melee_miss.ogg',
-  melee_hit: [
-    '/audio/sfx/sfx_melee_hit_01.ogg',
-    '/audio/sfx/sfx_melee_hit_02.ogg',
-    '/audio/sfx/sfx_melee_hit_03.ogg',
-    '/audio/sfx/sfx_melee_hit_04.ogg',
-    '/audio/sfx/sfx_melee_hit_05.ogg',
-    '/audio/sfx/sfx_melee_hit_06.ogg',
-    '/audio/sfx/sfx_melee_hit_07.ogg',
-    '/audio/sfx/sfx_melee_hit_08.ogg',
-  ],
-  melee_crit: '/audio/sfx/sfx_melee_crit.ogg',
+  /** Universal melee impact (was sfx_melee_crit) — hits on enemies and on heroes. */
+  melee_hit: '/audio/sfx/sfx_melee_crit.ogg',
   enemy_hit_m: [
     '/audio/sfx/sfx_enemy_hit_m_01.ogg',
     '/audio/sfx/sfx_enemy_hit_m_02.ogg',
@@ -75,6 +59,8 @@ const SFX_VOLUME = 0.55;
 const UI_VOLUME = 0.4;
 const STEP_VOLUME = 0.32;
 const STINGER_VOLUME = 0.62;
+/** Dungeon bed fades in this many ms before the victory stinger ends. */
+const VICTORY_STINGER_LEAD_MS = 1000;
 const TICK_MS = 50;
 
 let unlocked = false;
@@ -239,6 +225,7 @@ export function musicTrackForScene(scene: string): MusicId | null {
   switch (scene) {
     case 'start':
     case 'creation':
+    case 'map-editor':
       return 'menu';
     case 'dungeon':
       return 'dungeon';
@@ -262,6 +249,48 @@ function sfxVolumeFor(id: SfxId): number {
   return SFX_VOLUME;
 }
 
+/** Resume looping music near the end of a stinger (timing from file metadata). */
+export function scheduleMusicAfterStinger(
+  stingerId: 'stinger_victory' | 'stinger_wipe',
+  musicId: MusicId,
+  leadMs = VICTORY_STINGER_LEAD_MS,
+): () => void {
+  const path = pickSfxPath(stingerId);
+  const probe = new Audio(path);
+  let timer: number | undefined;
+  let cancelled = false;
+
+  const schedule = (durationSec: number) => {
+    if (cancelled) return;
+    const delay = Math.max(0, durationSec * 1000 - leadMs);
+    timer = window.setTimeout(() => {
+      if (!cancelled) setMusic(musicId);
+    }, delay);
+  };
+
+  probe.addEventListener(
+    'loadedmetadata',
+    () => {
+      const d = probe.duration;
+      schedule(Number.isFinite(d) && d > 0 ? d : 5);
+    },
+    { once: true },
+  );
+  probe.addEventListener(
+    'error',
+    () => {
+      if (!cancelled) schedule(5);
+    },
+    { once: true },
+  );
+  probe.load();
+
+  return () => {
+    cancelled = true;
+    if (timer !== undefined) window.clearTimeout(timer);
+  };
+}
+
 /** Fire a one-shot SFX (overlaps allowed). Safe if autoplay is still locked. */
 export function playSfx(id: SfxId) {
   ensureUnlockListeners();
@@ -273,7 +302,8 @@ export function playSfx(id: SfxId) {
   });
 }
 
-/** Hurt vocalization pool split by hero gender. */
+/** Hero takes damage: impact + gender vocalization (combat, traps, hazards). */
 export function playHeroHurtSfx(gender: 'm' | 'f') {
+  playSfx('melee_hit');
   playSfx(gender === 'f' ? 'enemy_hit_f' : 'enemy_hit_m');
 }
