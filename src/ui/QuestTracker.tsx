@@ -1,5 +1,5 @@
-/** Compact tracked-quest readout, top-left on the adventure screen: just the
- *  title and the current objective. Click opens the full journal. */
+/** Compact tracked-quest readout, left of the minimap: title + current
+ *  objective. Click opens the full journal. */
 import { useGame } from '../engine/state';
 import { QUESTS } from '../data/quests';
 

@@ -4,7 +4,7 @@
 > квесты). Тематические акты, эпос про «вечную войну» и башню колдуна — **не в scope
 > демо**; наработки сохранены для full game → [DEMO-DIRECTION.md](./DEMO-DIRECTION.md).
 >
-> **Синхрон чатов (2026-07-27):** операционный срез → **[SESSION-SYNC.md](./SESSION-SYNC.md)**.
+> **Синхрон чатов (2026-08-04):** операционный срез → **[SESSION-SYNC.md](./SESSION-SYNC.md)**.
 > README «Текущий статус» обновлён под тот же срез.
 >
 > Кор-фичи в порядке приоритета. Living-world мета **отложена** —
@@ -33,9 +33,9 @@ first-person CRPG жанре** — наш hook для streamer'ов и press.
 
 ## 🎯 Bucket-приоритизация (читать перед началом сессии)
 
-> **Сейчас (2026-07-27), поверх buckets:**  
-> 1) friends playtest + телеметрия · 2) pre-public polish (Test Room, Exit) ·  
-> 3) balance/length demo-пути · 4) звук P0 · 5) visual QA.  
+> **Сейчас (2026-08-04), поверх buckets:**  
+> 1) pre-public (Test Room, Exit, «позже» в UI) · 2) level design (монстры/лут/ритм) ·  
+> 3) честный проход 35–45 мин → баланс · 4) outro-катсцена · 5) звук P0 · 6) visual QA / playtest.  
 > Детали → [SESSION-SYNC.md](./SESSION-SYNC.md).
 
 - 🟢 **A — Понятно + без генерации (~22 сессии)** — можем делать прямо сейчас:
@@ -334,7 +334,8 @@ modular архитектура).
 
 ## Текущий статус
 
-> **СВОДКА на 2026-07-27.** Demo-путь играбелен; веб-билд на Vercel живой.
+> **СВОДКА на 2026-08-04.** Demo-путь играбелен на zone-split; до публичного демо —
+> level design, outro, звук P0, pre-public UI. Детали → SESSION-SYNC.
 > Операционный срез → **[SESSION-SYNC.md](./SESSION-SYNC.md)**. Исторические
 > записи ниже сохранены.
 
@@ -534,15 +535,23 @@ modular архитектура).
 - **Тематическая зональность** — группы комнат по теме (костяная крипта→скелеты, механический зал→голем, гнилое крыло→некромант/яд); резисты читаются по антуражу.
 - _На будущее (нет механики):_ **vista/окна на арену** — проёмы, открывающие босса/цель заранее (нужен рендер «вида вдаль» сквозь проём).
 
-### Что осталось до публичного демо (приоритет, 2026-07-27)
-1. **Friends playtest** — отдельная ветка/URL + телеметрия (воронка: старт → бой → квест → demo-win).
-2. **Pre-public UI** — спрятать Test Room; убрать/заменить кнопку Exit в браузере.
-3. **Balance & length** — честный проход demo-пути (цель 35–45 мин); sim + ручной плейтест.
-4. **Звук P0** — spell cast/impact, combat start, enemy death и др. по `art/sound-brief.md`.
-5. **Visual QA** — оставшиеся idle/иконки; полировка VFX бафов/щитов.
-6. **Release infra** — production URL без SSO; smoke checklist перед VK/itch.
+### Что осталось до публичного демо (приоритет, 2026-08-04)
+1. **Pre-public UI** — спрятать Test Room; Exit в браузере; убрать «Phase / позже» из листов.
+2. **Level design** — расстановка монстров, объектов, лута; ритм комнат по zone-split картам.
+3. **Balance & length** — честный проход demo-пути (цель 35–45 мин); правки после прохода.
+4. **Outro** — катсцена после колдуна + ясный «демо пройдено» (сейчас только диалог).
+5. **Звук P0** — combat start, death, level-up, loot, campfire, spell cast/impact и др. по `art/sound-brief.md`.
+6. **Visual QA** — idle/иконки; VFX бафов/щитов.
+7. **Friends playtest** — URL + телеметрия воронки; smoke checklist / production URL.
 
 _Архив pre-2026-07 (лор-идентичность, D.11 +1 враг, Phase E город…) — см. исторический лог ниже; для demo-crawl не блокирует текущий путь._
+
+### Сессия 2026-08-04 — UI shell, wipe cycle, docs sync
+- ✅ Party HUD full-height + quest tracker слева от миникарты; класс·ур. одна строка.
+- ✅ Wipe UI + restart/campfire; settings panels + `ControlsHelp`; confirm выхода.
+- ✅ Шрифты Forum/Alegreya (Handjet — лого); floaters/HP chrome.
+- ✅ Enemy damage buff (ранний armor); `SESSION-SYNC` / README / zone doors синхронизированы с live.
+- ❌ Не закрыто: level design pass, outro, звук P0, Test Room hide, friends playtest.
 
 ### 🚨 Pending decisions
 - D.16 Puzzle Infrastructure (yes/no) · Tone & themes · Main-quest нарратив.

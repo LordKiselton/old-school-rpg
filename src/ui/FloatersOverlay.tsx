@@ -21,6 +21,15 @@ function heroAnchor(partyIdx: number): { x: number; y: number } | null {
 }
 
 function enemyAnchor(enemyId: string): { x: number; y: number } | null {
+  // Prefer the live HP strip so numbers rise from the red bar, not the head line.
+  const bar = document.querySelector(
+    `.combat-overlay-layer .enemy-hpbar[data-enemy-id="${CSS.escape(enemyId)}"] .enemy-bar`,
+  ) as HTMLElement | null;
+  if (bar) {
+    const r = bar.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top };
+  }
+  // Fallback if the overlay hasn't painted yet this frame.
   const s = useGame.getState();
   const e = s.enemies.find((x) => x.id === enemyId);
   if (!e) return null;
@@ -28,7 +37,6 @@ function enemyAnchor(enemyId: string): { x: number; y: number } | null {
   const proj = projectToView(vp.x, vp.y, s.visual.x, s.visual.y, s.visual.angle);
   if (!proj) return null;
   const v = viewportRect();
-  // Match CombatHud's over-head HP bar so heal/damage numbers rise from the same spot.
   const barTopPct = Math.max(3, 50 - proj.sizeFrac * 50 - 2);
   return { x: v.x + proj.fracX * v.w, y: v.y + (barTopPct / 100) * v.h };
 }

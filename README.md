@@ -128,32 +128,30 @@ vk-rpg/
 
 ---
 
-## 🎯 Текущий статус (обновлено 2026-07-27)
+## 🎯 Текущий статус (обновлено 2026-08-04)
 
 > Операционный срез для чатов: **[SESSION-SYNC.md](./SESSION-SYNC.md)**.
 
 **Фокус демо:** dungeon crawler ([DEMO-DIRECTION.md](./DEMO-DIRECTION.md)).  
-**Demo-путь:** `m1-dungeon` → квест Баюна → минотавр → Багровый колдун → **demo-win**.  
+**Demo-путь:** `m1-entry` → Баюн → garrison → минотавр → ключ → колдун → **demo-win**.  
 **Веб:** Vercel-билд запускается; `dist` ~37 MB.
 
-**Закрыто недавно (сессии 2026-07):**
-- NG / основной данж на **новом ростере** (не legacy голем/некро)
+**Закрыто недавно (2026-07 → 2026-08):**
+- Zone-split карты (`m1-entry` / bayun / scales / garrison / arenas) вместо монолита в NG
 - **Demo-win** в диалогах и квесте `cat-bargain`
-- Wall-decals: арт + wiring в раскастере и на карте
-- Звук MVP в коде (OGG, music beds, core SFX) — итерации по брифу продолжаются
-- Web: даунскейл PNG, boot/autoplay фиксы, деплой на Vercel
+- Wipe / campfire cycle; settings + ControlsHelp; party HUD full-height; quest tracker у миникарты
+- Wall-decals, звук MVP (music + core SFX), web boot/deploy фиксы
 
 **Ближайшие задачи (до friends playtest → VK/itch):**
-1. Ветка playtest + **телеметрия** (воронка до demo-win)
-2. Спрятать **Test Room**; починить **Exit** в браузере
-3. Balance & length pass (цель 35–45 мин на demo-путь)
-4. Добить звук P0 из `art/sound-brief.md`
-5. Visual QA оставшихся спрайтов
+1. Pre-public: спрятать **Test Room**; Exit; убрать «позже / Phase» из UI
+2. **Level design pass** — монстры, объекты, лут, ритм комнат
+3. Честный проход 35–45 мин → баланс по фидбеку
+4. **Outro-катсцена** после колдуна
+5. Звук P0 из `art/sound-brief.md`
+6. Visual QA; затем телеметрия / production URL
 
-**🚨 Pending strategic decisions:**
-- Tone & themes · Main quest нарратив (антагонист, цель, 3-5 миссий) · имя игры
-- D.16 Puzzle Infrastructure (Grimrock-style — yes/no)
-- Рефактор ядра под переносимость (отложен)
+**🚨 Pending strategic decisions (не блокеры демо-crawl):**
+- D.16 Puzzle Infrastructure (yes/no) · trade у Баюна · C.10 class skills
 
 ---
 

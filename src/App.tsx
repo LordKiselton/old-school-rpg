@@ -5,7 +5,6 @@ import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
 import { CombatHud } from './ui/CombatHud';
 import { OverlayLayer } from './ui/OverlayLayer';
-import { QuestTracker } from './ui/QuestTracker';
 import { ToastHost } from './ui/ToastHost';
 import { NavBar } from './ui/NavBar';
 import { DoorPrompt } from './ui/DoorPrompt';
@@ -143,7 +142,6 @@ export function App() {
       <div className="app">
         <Viewport />
         <Hud />
-        {(scene === 'dungeon' || scene === 'combat') && <QuestTracker />}
         {scene === 'dungeon' && <DungeonPicker />}
         {scene === 'combat' && <CombatHud />}
         <PartyHud />

@@ -99,18 +99,20 @@ export function PartyHud() {
     if (allyTarget) setPopupHeroId(null);
   }, [allyTarget]);
 
-  // Close popup on outside click or Esc
+  // Close popup on outside click or Esc. The open hero's whole card counts as
+  // "inside" so a second portrait tap toggles closed instead of close→reopen.
   useEffect(() => {
     if (!popupHeroId) return;
     const onDown = (e: MouseEvent) => {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
-        setPopupHeroId(null);
-      }
+      const t = e.target as Node;
+      if (popupRef.current?.contains(t)) return;
+      const card = document.querySelector(`.member-card[data-hero-id="${CSS.escape(popupHeroId)}"]`);
+      if (card?.contains(t)) return;
+      setPopupHeroId(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPopupHeroId(null);
     };
-    // Defer one tick so the click that opened the popup doesn't immediately close it
     const t = setTimeout(() => {
       window.addEventListener('mousedown', onDown);
       window.addEventListener('keydown', onKey);

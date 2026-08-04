@@ -41,20 +41,22 @@
 
 ---
 
-## Связи дверей (план DOOR_LINKS)
+## Связи дверей (live — `*.meta.json` / `DOOR_LINKS`)
+
+> Источник правды: `src/world/maps/*.meta.json`. Старый план entry→scales напрямую **устарел**.
 
 | От | Дверь | Куда | Выход |
 |---|---|---|---|
-| `m1-entry` | D @ 14,16 | `m1-scales` | 1,0 east |
-| `m1-scales` | D @ 1,0 | `m1-entry` | 14,15 north |
-| `m1-scales` | D @ 29,0 | `m1-bayun` | 1,10 east |
-| `m1-bayun` | D @ 1,10 | `m1-scales` | 28,0 west |
-| `m1-bayun` | D @ 25,10 | `m1-garrison` | 1,0 east |
-| `m1-bayun` | Q @ 13,10 | `m1-crimson` | 0,6 east (ключ Баюна) |
-| `m1-garrison` | D @ 1,0 | `m1-bayun` | 24,10 west |
-| `m1-garrison` | D @ 22,12 | `m1-minotaur` | 0,5 east |
-| `m1-minotaur` | D @ 0,5 | `m1-garrison` | 22,11 west |
-| `m1-crimson` | D @ 0,6 | `m1-bayun` | 13,10 west |
+| `m1-entry` | D @ 31,10 | `m1-bayun` | 2,8 east |
+| `m1-bayun` | D @ 1,8 | `m1-entry` | 30,10 west |
+| `m1-bayun` | D @ 13,17 | `m1-scales` | 2,18 east (сайды) |
+| `m1-scales` | D @ 1,18 | `m1-bayun` | 13,16 north |
+| `m1-bayun` | D @ 13,1 | `m1-garrison` | 19,35 north (main) |
+| `m1-garrison` | D @ 19,36 | `m1-bayun` | 13,2 east |
+| `m1-garrison` | D @ 37,15 | `m1-minotaur` | 1,5 east |
+| `m1-minotaur` | D @ 0,5 | `m1-garrison` | 36,15 west |
+| `m1-bayun` | Q @ 26,8 | `m1-crimson` | 8,1 south (ключ Баюна) |
+| `m1-crimson` | D @ 8,0 | `m1-bayun` | 25,8 west |
 
 ---
 

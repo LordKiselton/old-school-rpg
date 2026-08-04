@@ -254,6 +254,8 @@ export interface GameState extends UiSlice {
   enemyAggroStep: (tickWeight?: number) => void;
   initTestRoom: (map: GameMap, mapId?: MapId) => void;
   loadFromSave: () => boolean;
+  /** Wipe with no campfire save: same party + bag, fresh m1-entry, quests reset. */
+  restartRunWithParty: () => void;
   addItems: (stacks: InventoryStack[], opts?: { silent?: boolean }) => void;
   openChest: (propId: string) => boolean;
   /** Smash a locked/jammed chest open by force (strongest member, STR check).
@@ -3856,6 +3858,88 @@ export const useGame = create<GameState>((set, get) => {
         pendingCutscene: null,
       });
       return true;
+    },
+
+    restartRunWithParty: () => {
+      const prev = get();
+      if (!prev.party) return;
+      window.clearTimeout(chestHaulTimer);
+      const bag = prev.inventory.map((s) => ({ ...s }));
+      const seen = new Set(prev.seenItems);
+      const healed = prev.party.map((c) => {
+        const next = recomputeMaxes({
+          ...c,
+          attributes: { ...c.attributes },
+          equipment: { ...c.equipment },
+          spells: [...c.spells],
+          skills: [...(c.skills ?? [])],
+          status: 'ok',
+          stunned: 0,
+          shield: 0,
+          atkBuff: null,
+          defBuff: null,
+          forcedDefend: false,
+          poison: null,
+        });
+        return { ...next, hp: next.hpMax, mana: next.manaMax, status: 'ok' as const };
+      });
+
+      const map = buildMap('m1-entry');
+      const facing: Facing = 1;
+      const logical = { x: map.startX, y: map.startY, facing };
+      const visited = new Set<number>();
+      markVisited(visited, map, map.startX, map.startY);
+      // No clearSave — caller only uses this when there is no campfire save.
+      set({
+        currentMapId: 'm1-entry',
+        mapStates: {},
+        worldFlags: new Set<string>(),
+        dialogue: null,
+        map,
+        enemies: map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
+        npcs: map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y)),
+        props: map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, {
+          locked: s.locked,
+          trapped: s.trapped,
+          lootTier: s.lootTier,
+          doorLocked: s.doorLocked,
+          questDoor: s.questDoor,
+          keyId: s.keyId,
+        })),
+        logical,
+        visual: { x: map.startX + 0.5, y: map.startY + 0.5, angle: angleForFacing(facing) },
+        anim: null,
+        visited,
+        combat: null,
+        pendingEngage: null,
+        pendingNpcTalk: null,
+        defending: new Set(),
+        guarding: {},
+        lastRestAt: null,
+        party: healed,
+        inventory: bag,
+        gold: goldCount(bag),
+        seenItems: seen,
+        lastGoldGainAt: null,
+        lastGoldGainAmount: 0,
+        lastLootAt: null,
+        lastLootSummary: null,
+        lootHaul: null,
+        chestOpeningId: null,
+        pendingLevelUpOffer: null,
+        overlay: null,
+        activeHeroIdx: 0,
+        lastLevelUpAt: null,
+        lastLevelUpName: null,
+        lastLevelUpLevel: 0,
+        doorPropId: null,
+        quests: {},
+        trackedQuestId: null,
+        questToasts: [],
+        pendingCutscene: null,
+        scene: 'dungeon',
+      });
+      runTriggers({ kind: 'game-start' });
     },
 
     setLogical: (next) => {

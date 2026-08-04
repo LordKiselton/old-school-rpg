@@ -100,6 +100,7 @@ export function CombatHud() {
   const animNow = useRafNow(useGame((s) => s.combat != null));
   const loadFromSave = useGame((s) => s.loadFromSave);
   const setScene = useGame((s) => s.setScene);
+  const restartRunWithParty = useGame((s) => s.restartRunWithParty);
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
@@ -157,9 +158,14 @@ export function CombatHud() {
   }, [awaitingHero, setHoveredEnemy]);
 
   const hasSave = loadSave() != null;
-  const onLoadSave = () => {
+  const onWakeAtCampfire = () => {
+    playSfx('ui_click');
     if (loadFromSave()) setScene('dungeon');
     else returnToMenu();
+  };
+  const onRestartRun = () => {
+    playSfx('ui_click');
+    restartRunWithParty();
   };
 
   if (!combat || !party) return null;
@@ -262,6 +268,7 @@ export function CombatHud() {
             >
               <div
                 className="enemy-hpbar"
+                data-enemy-id={e.id}
                 style={{ left: `${leftPct}%`, top: `${barTopPct}%` }}
               >
                 {intent && <div className="enemy-intent">{intent}</div>}
@@ -580,9 +587,9 @@ export function CombatHud() {
 
       {ended && (
         <div className="overlay-root in">
-          <div className="combat-end haul-modal">
-            <h2>{ended === 'victory' ? 'Победа' : 'Партия пала'}</h2>
-            {ended === 'victory' && (
+          {ended === 'victory' ? (
+            <div className="combat-end haul-modal">
+              <h2>Победа</h2>
               <div className="combat-haul">
                 <HaulList
                   gold={combat.loot.gold}
@@ -590,20 +597,34 @@ export function CombatHud() {
                   items={combat.loot.items}
                 />
               </div>
-            )}
-            {ended === 'victory' ? (
-              <button onClick={() => { playSfx('ui_click'); endCombat(); }}>Продолжить</button>
-            ) : (
+              <button type="button" onClick={() => { playSfx('ui_click'); endCombat(); }}>
+                Продолжить
+              </button>
+            </div>
+          ) : (
+            <div className="combat-end combat-end--wipe">
+              <h2>Партия пала</h2>
+              <p className="combat-end-blurb">
+                {hasSave
+                  ? 'Вы очнётесь у последнего костра. Всё, что было после привала, потеряно. Пока партия лежала, монстры снова заняли дальние залы.'
+                  : 'Сохранения у костра ещё не было. Можно начать этот поход заново той же партией.'}
+              </p>
               <div className="combat-end-buttons">
-                {hasSave && (
-                  <button className="confirm" onClick={() => { playSfx('ui_click'); onLoadSave(); }}>
-                    Загрузить сохранение
+                {hasSave ? (
+                  <button type="button" className="confirm" onClick={onWakeAtCampfire}>
+                    Очнуться у костра
+                  </button>
+                ) : (
+                  <button type="button" className="confirm" onClick={onRestartRun}>
+                    Начать заново
                   </button>
                 )}
-                <button onClick={() => { playSfx('ui_click'); returnToMenu(); }}>В главное меню</button>
+                <button type="button" onClick={() => { playSfx('ui_click'); returnToMenu(); }}>
+                  Главное меню
+                </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
     </>

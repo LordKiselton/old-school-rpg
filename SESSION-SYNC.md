@@ -1,43 +1,57 @@
 # Синхронизация сессий (multi-chat)
 
 > **Читать первым** при открытии нового чата по этому репо.  
-> **Дата среза:** 2026-07-27  
-> **Ветка:** `master` (`a5ebadd`)  
+> **Дата среза:** 2026-08-04  
+> **Ветка:** `master`  
 > **Цель файла:** один источник «где мы сейчас», чтобы чаты не расходились.
 
 ---
 
 ## Вердикт дня
 
-**Демо-путь играбелен end-to-end.** New Game ведёт в основной данж с новым ростером, квестом Баюна, минотавром, Багровым колдуном и узлом `demo-win`.  
-**Веб-билд на Vercel живой** после фиксов деплоя и boot (PNG ~29 MB tracked, `dist` ~37 MB).
+**Демо-путь играбелен end-to-end** на zone-split картах.  
+New Game → intro → `m1-entry` → Баюн → (сайды в `m1-scales`) → `m1-garrison` → минотавр → ключ → Q → колдун → Баюн → `demo-win`.
+
+**От публичного / friends-demo отделяет не архитектура, а опыт:** плотность и ритм карт, финальный beat (outro), звук P0, menu leaks (Test Room / Exit), честный проход 35–45 мин.
 
 Оценка готовности (грубо):
 
 | Слой | ~% | Комментарий |
 |---|---:|---|
-| Combat core + demo-ростер | 90 | 10 типов в коде; механики + sim + UI-читаемость |
-| Demo-данж / NG / demo-win | 85 | `m1-dungeon` → `m1-minotaur` / `m1-crimson`; квест `cat-bargain` + флаг `demo-won` |
-| Арт врагов (4-pack) | 80 | Канон на месте; точечный visual QA по idle |
-| Антураж стен (wall twins) | 85 | Арт + wiring в `BIOMES` / глифы карты / раскастер |
-| Звук | 60 код / итерации | OGG в репо; music + core SFX подключены; бриф не закрыт полностью |
-| Меню / boot / web deploy | 85 | Меню сразу; Vercel ок; loading-gate убран |
-| Friends playtest / публичный релиз | 50 | Нет телеметрии; Test Room в меню; `Exit` = no-op в браузере |
+| Combat core + demo-ростер | 90 | 10 типов; механики + UI-читаемость |
+| Demo-путь (логика / win) | 85 | Zone-split + `cat-bargain` + `demo-won` |
+| Demo-путь (опыт / level design) | 55 | Карты живые, но расстановка ещё не «демо-качество» |
+| UI / оболочка | 80 | Партия full-height, квест у миникарты; wipe/settings ок |
+| Арт врагов / антураж | 80 | Канон на месте; точечный visual QA |
+| Звук | 55–60 | Music beds ок; SFX по брифу ~половина |
+| Demo framing (outro) | 40 | Только диалог «Демо пройдено» — нет катсцены конца |
+| Friends playtest / публичный релиз | 45 | Нет телеметрии; Test Room в меню; Exit ≈ no-op |
 
 ---
 
 ## Demo-путь (канон для NG)
 
 1. **Меню** → «Начать игру» → рекомендованная партия или создание (4 героя).
-2. **Старт:** `m1-dungeon` + intro-катсцена.
-3. **Баюн** → main-квест `cat-bargain` (+ side: `hidden-cache`, `quiet-niche`).
-4. **Данж:** новый ростер на карте (`k z s e t b v …` в `m1-test.txt`).
-5. **Яма минотавра** (`m1-dungeon|9,36` → `m1-minotaur`) → рог → ключ у Баюна.
-6. **Чертог Колдуна Маски** (`m1-dungeon|5,25` → `m1-crimson`) → Багровый колдун.
-7. **Demo-win:** диалог Баюна после `crimson-slain` → узел `demo-win`.
+2. **Старт:** `DEMO_START_MAP = m1-entry` + intro-катсцена (`CUTSCENES.intro`).
+3. **Баюн** (`m1-bayun`) → main `cat-bargain` (+ sides: `hidden-cache`, `quiet-niche` в `m1-scales`).
+4. **Казематы** (`m1-garrison`) → **Яма минотавра** (`m1-minotaur`) → рог → ключ у Баюна.
+5. **Q-дверь** → **Чертог** (`m1-crimson`) → Багровый колдун (`crimson-slain`).
+6. **Demo-win:** диалог Баюна → флаг `demo-won` → узел `demo-win` (пока текст, **без outro-катсцены**).
 
-**Legacy (на диске, не в основном флоу):** `m1-golem`, `m1-necro`, старые флаги `golem-slain` / `necro-slain` в `state.ts`.  
-**Dev-only:** кнопка «Тестовая комната» → `test-room` (весь ростер в витрине).
+**Двери (live `*.meta.json` / `DOOR_LINKS`):**
+
+| От | Куда |
+|---|---|
+| `m1-entry` @ 31,10 | → `m1-bayun` |
+| `m1-bayun` @ 13,17 | → `m1-scales` (сайды) |
+| `m1-bayun` @ 13,1 | → `m1-garrison` (main) |
+| `m1-bayun` @ 26,8 | → `m1-crimson` (ключ) |
+| `m1-garrison` @ 37,15 | → `m1-minotaur` |
+
+Схема зон: [art/dungeon-zones-v1.md](./art/dungeon-zones-v1.md).
+
+**Legacy (на диске, не NG):** монолит `m1-dungeon` / `m1-test.txt`, `m1-golem`, `m1-necro`, `m2-overworld`.  
+**Dev:** «Test Room» → `test-room` (спрятать перед внешним линком).
 
 ---
 
@@ -49,72 +63,88 @@
 |---|---|
 | [DEMO-DIRECTION.md](./DEMO-DIRECTION.md) | Scope демо: crawl-first |
 | [DEMO-ENEMY-ROSTER.md](./DEMO-ENEMY-ROSTER.md) | Утверждённый бестиарий |
-| [DEMO-ENEMY-GAMEPLAY.md](./DEMO-ENEMY-GAMEPLAY.md) | Баланс v0.2 + читаемость боя |
+| [DEMO-ENEMY-GAMEPLAY.md](./DEMO-ENEMY-GAMEPLAY.md) | Баланс v0.2 (числа в коде могли уехать — сверять playtest’ом) |
 | [BACKLOG.md](./BACKLOG.md) | Задачи / session log |
-| [art/wall-decals.md](./art/wall-decals.md) | Настенный декор |
-| [art/sound-brief.md](./art/sound-brief.md) | Звук: бриф + MVP-список |
+| [art/dungeon-zones-v1.md](./art/dungeon-zones-v1.md) | Зоны + двери |
+| [art/sound-brief.md](./art/sound-brief.md) | Звук: бриф + MVP |
+| [art/font-pairs.md](./art/font-pairs.md) | UI-шрифты (Forum + Alegreya; Handjet только лого) |
 | Этот файл | Срез «где мы» для чатов |
 
 ### Враги в коде (`src/data/enemies.ts`)
 
-| Глиф | Тип | Где встречается |
+| Глиф | Тип | Где |
 |---|---|---|
-| `k` | kobold-scavenger | данж, test-room |
-| `z` | snake-man | данж, test-room |
-| `a` | gargoyle | данж, test-room |
-| `s` | black-slime | данж, test-room |
-| `e` | flying-eye | данж, test-room |
-| `t` | cave-troll | данж, test-room |
-| `b` | black-knight | данж, test-room |
-| `v` | night-lady | данж (side), test-room |
+| `k` | kobold-scavenger | entry / mid |
+| `z` | snake-man | scales |
+| `a` | gargoyle | mid |
+| `s` | black-slime | mid |
+| `e` | flying-eye | mid |
+| `t` | cave-troll | garrison |
+| `b` | black-knight | почти только crimson |
+| `v` | night-lady | scales (side) |
 | `m` | labyrinth-minotaur | `m1-minotaur` |
 | `c` | crimson-sorcerer | `m1-crimson` |
 
-Спрайты: `public/sprites/monsters/<id>-{idle,idle2,attack,hit}.png`.
+### Звук
 
-### Звук (код ✅, полировка 🟡)
+- Движок: `src/engine/audio.ts` + `MusicDirector`.
+- Music: `mus_menu`, `mus_dungeon_explore`, `mus_combat_loop`, stingers.
+- **Не закрыто по брифу:** combat start, enemy death, level-up, loot, campfire, spell cast/impact, miss (файл есть — проверить wiring), вариации hit/step.
 
-- Движок: `src/engine/audio.ts` — music beds, `playSfx`, autoplay unlock.
-- Ассеты: `public/audio/` — OGG (`mus_*`, `sfx_*`).
-- **Не закрыто по брифу:** spell cast/impact, combat start, enemy death, loot, level-up и др. — см. `art/sound-brief.md`.
+### UI (актуально 2026-08-04)
 
-### Web / deploy
-
-- `npm run build` — ок (~440 KB JS + public).
-- Vercel preview: `*-git-master-*-team.vercel.app` (может быть Deployment Protection / SSO).
-- Boot: меню без гейта на прелоад; фоновый `loadAllAssets`; фикс autoplay-retry storm.
+- Party HUD: колонка слева **на всю высоту**, портреты растягиваются; класс · ур. в одну строку.
+- Quest tracker: **слева от миникарты** (внутри `Hud`), не top-left поверх партии.
+- Wipe: очнуться у костра / начать заново / меню; hard-save только у костра.
+- Шрифты: Forum (display) + Alegreya (body); Handjet — лого меню.
 
 ---
 
 ## Что НЕ трогать / не путать
 
-1. **Living world / город / эпос** — вне scope демо.
-2. **`test-room` в меню** — для dev/playtest; убрать или спрятать перед VK/itch.
-3. **Candidates** (`public/**/_candidates/`, `recordings`) — не в git / не в dist.
-4. **Legacy карты** `m1-golem` / `m1-necro` — не путать с demo-путём.
+1. **Living world / город / эпос / overworld** — вне scope демо.
+2. **`test-room` в меню** — dev; убрать или DEV-only перед VK/itch.
+3. **Candidates** (`public/**/_candidates/`, `recordings`, `*.7z`) — не в git / не в dist.
+4. **Пазлы (D.16), trade, class skills C.10** — не блокеры демо; не раздувать scope.
+5. **Legacy карты** `m1-golem` / `m1-necro` / монолит — не путать с NG-путём.
 
 ---
 
 ## Ближайшие приоритеты (синхрон для всех чатов)
 
-1. **Friends playtest:** отдельная ветка/URL + минимальная телеметрия (воронка до `demo_win`).
-2. **Pre-public polish:** спрятать Test Room; починить/убрать `Exit` в браузере.
-3. **Balance & length:** прогон demo-пути 35–45 мин; тюн по фидбеку.
-4. **Звук:** добить P0 из брифа (без блокера на playtest).
-5. **Visual QA:** оставшиеся idle/иконки по паспортам.
+> Обновлено 2026-08-04 после аудита «что отделяет от демо».
+
+**P0 — перед любым внешним глазом**
+1. Спрятать Test Room; починить/убрать Exit в браузере.
+2. Убрать видимые «Phase C.10 / позже» из листов героя/заклинаний.
+3. Один полный проход золотого пути с таймером и заметками.
+
+**P1 — сердце демо**
+4. **Level design:** монстры, объекты, лут, ритм комнат по всем живым зонам.
+5. Баланс **как следствие** прохода (не в вакууме); цель длины 35–45 мин.
+6. **Outro-катсцена** после победы над колдуном + ясный конец демо.
+7. **Звук P0** по `art/sound-brief.md` (бой + прогрессия + лут/костёр).
+
+**P2**
+8. Visual QA idle/VFX; narrative polish Баюна без новых систем.
+9. Smoke checklist + production URL без debug-кнопок.
+
+**P3 — после друзей**
+10. Телеметрия воронки; тонкая UI-полировка; решение D.16 / trade только если playtest кричит.
 
 ---
 
-## Что изменилось с 2026-07-22
+## Что изменилось с 2026-07-27
 
-- ✅ Основной данж заселён **новым ростером** (не legacy скелет→голем→некро).
-- ✅ **Demo-win** в диалогах и квестовой цепочке (`cat-bargain` → `crimson-slain` → `demo-won`).
-- ✅ **Wall-decals** подключены в движке и расставлены на `m1-dungeon`.
-- ✅ **Звук MVP** в коде (OGG, music, core SFX).
-- ✅ **Web deploy:** даунскейл PNG, boot/autoplay фиксы, `dist` ~37 MB.
-- 🟡 Квест Баюна обновлён, но длина/ясность — на плейтест.
-- ❌ Телеметрия playtest — не начата.
-- ❌ Публичный release checklist (VK/itch) — не закрыт.
+- ✅ Zone-split канон: старт `m1-entry`, двери через `*.meta.json` (не монолит `m1-dungeon`).
+- ✅ Defeat/campfire cycle: wipe UI + `restartRunWithParty` / сейв у костра.
+- ✅ Settings: панели как в StartMenu; shared `ControlsHelp`; confirm выхода без сейва у костра.
+- ✅ UI: Forum/Alegreya; party full-height; quest tracker у карты; floaters/HP-chrome правки.
+- ✅ Enemy damage buff pass (ранний armor съедал урон — числа в `enemies.ts` уехали от doc v0.2).
+- 🟡 Карты заселены, но **не финальный level-design pass**.
+- ❌ Outro-катсцена — нет.
+- ❌ Friends playtest / телеметрия — нет.
+- ❌ Звук P0 бриф — не закрыт.
 
 ---
 
