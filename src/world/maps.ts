@@ -188,17 +188,18 @@ export interface DoorTarget {
 }
 
 export const DOOR_LINKS: Record<string, DoorTarget> = {
-  // ── Demo zone split — also mirrored in *.meta.json (editor source of truth) ──
-  'm1-entry|29,17': { mapId: 'm1-scales', exitX: 6, exitY: 25, exitFacing: 1 /* east */ },
-  'm1-scales|5,25': { mapId: 'm1-entry', exitX: 28, exitY: 17, exitFacing: 3 /* west */ },
-  'm1-scales|6,30': { mapId: 'm1-bayun', exitX: 7, exitY: 12, exitFacing: 1 /* east */ },
-  'm1-bayun|6,12': { mapId: 'm1-scales', exitX: 4, exitY: 30, exitFacing: 1 /* east */ },
-  'm1-bayun|20,17': { mapId: 'm1-garrison', exitX: 7, exitY: 34, exitFacing: 1 /* east */ },
-  'm1-bayun|14,22': { mapId: 'm1-crimson', exitX: 1, exitY: 6, exitFacing: 1 /* east */ },
-  'm1-garrison|5,29': { mapId: 'm1-bayun', exitX: 19, exitY: 17, exitFacing: 3 /* west */ },
-  'm1-garrison|6,34': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },
-  'm1-minotaur|0,5': { mapId: 'm1-garrison', exitX: 7, exitY: 34, exitFacing: 3 /* west */ },
-  'm1-crimson|0,6': { mapId: 'm1-bayun', exitX: 14, exitY: 21, exitFacing: 0 /* north */ },
+  // ── Demo zone split — mirrored in *.meta.json (editor source of truth) ──
+  // Hub: entry → bayun early; from bayun → scales (sides) / garrison (main) / Q→crimson.
+  'm1-entry|31,10': { mapId: 'm1-bayun', exitX: 2, exitY: 8, exitFacing: 1 /* east */ },
+  'm1-bayun|1,8': { mapId: 'm1-entry', exitX: 30, exitY: 10, exitFacing: 3 /* west */ },
+  'm1-bayun|13,1': { mapId: 'm1-garrison', exitX: 19, exitY: 35, exitFacing: 0 /* north */ },
+  'm1-bayun|13,17': { mapId: 'm1-scales', exitX: 2, exitY: 18, exitFacing: 1 /* east */ },
+  'm1-bayun|26,8': { mapId: 'm1-crimson', exitX: 8, exitY: 1, exitFacing: 2 /* south */ },
+  'm1-scales|1,18': { mapId: 'm1-bayun', exitX: 13, exitY: 16, exitFacing: 0 /* north */ },
+  'm1-garrison|19,36': { mapId: 'm1-bayun', exitX: 13, exitY: 2, exitFacing: 1 /* east */ },
+  'm1-garrison|37,15': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },
+  'm1-minotaur|0,5': { mapId: 'm1-garrison', exitX: 36, exitY: 15, exitFacing: 3 /* west */ },
+  'm1-crimson|8,0': { mapId: 'm1-bayun', exitX: 25, exitY: 8, exitFacing: 3 /* west */ },
 
   // ── Backup monolith (m1-test.txt) — still loadable as m1-dungeon ──
   'm1-dungeon|9,36': { mapId: 'm1-minotaur', exitX: 1, exitY: 5, exitFacing: 1 /* east */ },

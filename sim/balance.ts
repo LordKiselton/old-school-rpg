@@ -987,7 +987,14 @@ function findFile(rel: string): string {
 
 /** The whole first-dungeon run: crawl → Яма Минотавра → Чертог Маски. */
 function buildCampaign(): { encounters: Encounter[]; chests: Map<number, ChestSite[]> } {
-  const files = ['m1-test.txt', 'm-minotaur.txt', 'm-crimson.txt'];
+  const files = [
+    'm1-entry.txt',
+    'm1-scales.txt',
+    'm1-bayun.txt',
+    'm1-garrison.txt',
+    'm-minotaur.txt',
+    'm-crimson.txt',
+  ];
   const encounters: Encounter[] = [];
   const chests = new Map<number, ChestSite[]>();
   for (const f of files) {

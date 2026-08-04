@@ -1,15 +1,9 @@
 {
   "doors": {
-    "17,17": {
-      "to": "m1-scales",
-      "exitX": 6,
-      "exitY": 25,
-      "exitFacing": 1
-    },
     "31,10": {
-      "to": "m1-scales",
+      "to": "m1-bayun",
       "exitX": 2,
-      "exitY": 18,
+      "exitY": 8,
       "exitFacing": 1
     }
   }

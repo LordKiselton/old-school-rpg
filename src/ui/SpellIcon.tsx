@@ -66,7 +66,7 @@ export function SpellIcon({
 
   const color = COLOR_BY_SCHOOL[spell.school];
   const glyph = GLYPH_BY_ID[spell.id] ?? '✦';
-  const fontSize = Math.max(12, Math.floor(size * 0.62));
+  const fontSize = Math.max(16, Math.floor(size * 0.62));
   return (
     <div
       className="spell-icon"

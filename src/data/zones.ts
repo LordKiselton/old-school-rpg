@@ -24,9 +24,14 @@ export const ZONE_BY_MAP: Partial<Record<MapId, ZoneDef>> = {
   'door-test': { id: 'door-test', name: 'Тест дверей' },
 };
 
+/** Map-level display name (no sub-zone). Used for door destinations. */
+export function mapDisplayName(mapId: MapId): string {
+  return ZONE_BY_MAP[mapId]?.name ?? mapId;
+}
+
 /** Resolve the label shown in the zone banner. Sub-zones on a map win over the default. */
 export function zoneDisplayName(mapId: MapId, x: number, y: number): string {
   const sub = zoneAt(mapId, x, y);
   if (sub) return sub.name;
-  return ZONE_BY_MAP[mapId]?.name ?? mapId;
+  return mapDisplayName(mapId);
 }

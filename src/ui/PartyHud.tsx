@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
+import { playSfx } from '../engine/audio';
+import { isValidAllyPortraitTarget, useCombatUi } from '../engine/combatUi';
 import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { CLASSES } from '../data/classes';
 import { ENEMIES } from '../data/enemies';
@@ -75,6 +77,11 @@ export function PartyHud() {
   const lastLevelUpName = useGame((s) => s.lastLevelUpName);
   const damageFx = useGame((s) => s.damageFx);
   const openOverlayForHero = useGame((s) => s.openOverlayForHero);
+  const performHeroSpell = useGame((s) => s.performHeroSpell);
+  const performHeroItem = useGame((s) => s.performHeroItem);
+  const performHeroAction = useGame((s) => s.performHeroAction);
+  const allyTarget = useCombatUi((s) => s.allyTarget);
+  const finishAllyTarget = useCombatUi((s) => s.finishAllyTarget);
   const [restFlashKey, setRestFlashKey] = useState<number | null>(null);
   const [popupHeroId, setPopupHeroId] = useState<string | null>(null);
   const [hoverHeroId, setHoverHeroId] = useState<string | null>(null);
@@ -86,6 +93,11 @@ export function PartyHud() {
     const t = setTimeout(() => setRestFlashKey(null), REST_FLASH_MS);
     return () => clearTimeout(t);
   }, [lastRestAt]);
+
+  // Don't leave an inventory popup open over a cast-target prompt.
+  useEffect(() => {
+    if (allyTarget) setPopupHeroId(null);
+  }, [allyTarget]);
 
   // Close popup on outside click or Esc
   useEffect(() => {
@@ -141,12 +153,28 @@ export function PartyHud() {
         let lastHit = null as (typeof damageFx)[number] | null;
         for (const d of damageFx) if (d.partyIdx === idx) lastHit = d;
         const hurt = lastHit != null && performance.now() - lastHit.t0 < 360;
+        const castTargetable = isValidAllyPortraitTarget(allyTarget, c.status);
         const cls = `member-card status-${c.status}${active ? ' active' : ''}${
           isDefending ? ' defending' : ''
-        }${markedBy ? ' marked' : ''}${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}${hurt ? ' hurt' : ''}`;
+        }${markedBy ? ' marked' : ''}${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}${hurt ? ' hurt' : ''}${
+          castTargetable ? ' cast-targetable' : ''
+        }`;
         const isPopupOpen = popupHeroId === c.id;
 
         const onPortraitClick = () => {
+          if (allyTarget) {
+            if (!isValidAllyPortraitTarget(allyTarget, c.status)) return;
+            playSfx('ui_click');
+            if (allyTarget.kind === 'spell') {
+              performHeroSpell(allyTarget.spellId, c.id);
+            } else if (allyTarget.kind === 'item') {
+              performHeroItem(allyTarget.itemId, c.id);
+            } else {
+              performHeroAction('defend', undefined, c.id);
+            }
+            finishAllyTarget();
+            return;
+          }
           if (c.status === 'dead') return; // can't open menus for dead heroes
           setPopupHeroId(isPopupOpen ? null : c.id);
         };
@@ -159,7 +187,7 @@ export function PartyHud() {
             onMouseEnter={() => setHoverHeroId(c.id)}
             onMouseLeave={() => setHoverHeroId((h) => (h === c.id ? null : h))}
           >
-            {hoverHeroId === c.id && !isPopupOpen && (
+            {hoverHeroId === c.id && !isPopupOpen && !allyTarget && (
               <div className="status-tip">
                 {statusEffects(c, markedBy).map((e, i) => (
                   <span key={i} className={e.bad ? 'bad' : 'ok'}>{e.text}</span>
@@ -176,7 +204,11 @@ export function PartyHud() {
               type="button"
               className="member-frame"
               onClick={onPortraitClick}
-              aria-label={`Меню героя ${c.name}`}
+              aria-label={
+                castTargetable
+                  ? `Выбрать целью: ${c.name}`
+                  : `Меню героя ${c.name}`
+              }
             >
               <Portrait
                 classId={c.classId}

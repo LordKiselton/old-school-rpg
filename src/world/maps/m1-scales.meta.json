@@ -1,16 +1,10 @@
 {
   "doors": {
     "1,18": {
-      "to": "m1-entry",
-      "exitX": 30,
-      "exitY": 10,
-      "exitFacing": 3
-    },
-    "37,7": {
       "to": "m1-bayun",
-      "exitX": 2,
-      "exitY": 8,
-      "exitFacing": 1
+      "exitX": 13,
+      "exitY": 16,
+      "exitFacing": 0
     }
   }
 }

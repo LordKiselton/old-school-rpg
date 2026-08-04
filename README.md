@@ -128,28 +128,27 @@ vk-rpg/
 
 ---
 
-## 🎯 Текущий статус (обновлено 2026-07-22)
+## 🎯 Текущий статус (обновлено 2026-07-27)
 
 > Операционный срез для чатов: **[SESSION-SYNC.md](./SESSION-SYNC.md)**.
 
 **Фокус демо:** dungeon crawler ([DEMO-DIRECTION.md](./DEMO-DIRECTION.md)).  
-**Бестиарий:** 10 типов в Test Room (включая Night Lady) — механики + sim + 4-pack спрайты.  
-**Разрыв:** New Game / основной данж всё ещё legacy; заселение новым ростером — #1.
+**Demo-путь:** `m1-dungeon` → квест Баюна → минотавр → Багровый колдун → **demo-win**.  
+**Веб:** Vercel-билд запускается; `dist` ~37 MB.
 
-**Закрыто недавно (working tree / сессии 2026-07):**
-- Полный demo-ростер в коде + тестовая комната (глифы `k z a s e t b v m c`)
-- Боевые механики: кража, яд, оболочка, коррозия/split, manaTax/fear, реген, стойка/контр, charge, curse/summon/storm/phase, **lifesteal / thirst**
-- Правило боевой читаемости (телеграфы, чипы, бейджи, баннеры, floaters)
-- Wall-decals канон (7 twin-стен без света) — арт готов, wiring TBD → `art/wall-decals.md`
-- Sound brief минимум + full CSV для композитора → `art/sound-brief.md`
-- UI: инвентарь всегда `×N`; портрет листа = размер HUD
+**Закрыто недавно (сессии 2026-07):**
+- NG / основной данж на **новом ростере** (не legacy голем/некро)
+- **Demo-win** в диалогах и квесте `cat-bargain`
+- Wall-decals: арт + wiring в раскастере и на карте
+- Звук MVP в коде (OGG, music beds, core SFX) — итерации по брифу продолжаются
+- Web: даунскейл PNG, boot/autoplay фиксы, деплой на Vercel
 
-**Ближайшие крупные задачи (для демо):**
-1. Заселить NG / основной данж новым ростером + **demo-win**
-2. Wiring wall-decals (глифы как у факела, без света)
-3. Звук MVP (G.29) по `art/sound-brief.md`
-4. Упростить квест Баюна; длина прохода 35–45+ мин
-5. Visual QA idle ростера (часть паспортов ещё «ожидает утверждения»)
+**Ближайшие задачи (до friends playtest → VK/itch):**
+1. Ветка playtest + **телеметрия** (воронка до demo-win)
+2. Спрятать **Test Room**; починить **Exit** в браузере
+3. Balance & length pass (цель 35–45 мин на demo-путь)
+4. Добить звук P0 из `art/sound-brief.md`
+5. Visual QA оставшихся спрайтов
 
 **🚨 Pending strategic decisions:**
 - Tone & themes · Main quest нарратив (антагонист, цель, 3-5 миссий) · имя игры

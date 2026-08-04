@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../engine/state';
-import { ITEMS, categoryDamageType, RARITY_LABEL, RARITY_COLOR, ASPECT_LABEL, type ItemId, type EquipSlot } from '../data/items';
-import { DTYPE_LABEL } from '../combat/damage';
+import { ITEMS, RARITY_COLOR, type ItemId, type EquipSlot } from '../data/items';
 import { formatDice, avgDice } from '../combat/dice';
-import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
+import { CLASSES } from '../data/classes';
 import { SPELLS } from '../data/spells';
 import {
   canEquip,
@@ -18,45 +17,14 @@ import { OverlayTabs } from './OverlayTabs';
 import { HeroStrip } from './HeroStrip';
 import { ItemIcon } from './ItemIcon';
 import { FrameFx, type FxRect } from './FrameFx';
+import { ItemTooltip, ITEM_TYPE_LABEL, SLOT_LABEL } from './ItemTooltip';
 
 const EQUIP_COLORS = ['#ffd76b', '#fff0b8', '#fff', '#c0c0c0'];
 const HEAL_HP_COLORS = ['#5fb56a', '#82c882', '#b8e8a0', '#fff'];
 const HEAL_MANA_COLORS = ['#5a8db5', '#a8d8ff', '#6a92c8', '#fff'];
 let _fxId = 1;
 
-const TYPE_LABEL: Record<string, string> = {
-  weapon: 'Оружие',
-  armor: 'Броня',
-  shield: 'Щит',
-  accessory: 'Аксессуар',
-  consumable: 'Расходник',
-  misc: 'Прочее',
-};
-
-const SLOT_LABEL: Record<EquipSlot, string> = {
-  rightHand: 'Правая рука',
-  leftHand: 'Левая рука',
-  armor: 'Броня',
-  accessory: 'Аксессуар',
-};
-
 const SLOT_ORDER: EquipSlot[] = ['rightHand', 'leftHand', 'armor', 'accessory'];
-
-const GRIP_LABEL: Record<string, string> = {
-  'one-hand': 'одноручное',
-  light: 'лёгкое (парное)',
-  'two-hand': 'двуручное',
-};
-
-const CATEGORY_LABEL: Record<string, string> = {
-  martial: 'клинковое',
-  blunt: 'дробящее',
-  finesse: 'лёгкое',
-  staff: 'посох',
-  wand: 'жезл',
-  tome: 'книга',
-  shield: 'щит',
-};
 
 type BagTab = 'all' | 'weapons' | 'armor' | 'accessories' | 'consumables' | 'quest';
 
@@ -131,6 +99,19 @@ export function Inventory() {
   const [sort, setSort] = useState<'smart' | 'new'>('smart');
   const [confirmItemId, setConfirmItemId] = useState<ItemId | null>(null);
   const [fx, setFx] = useState<{ id: number; rect: FxRect; colors: string[] }[]>([]);
+
+  // Freeze "unseen" for sort order when the bag opens / contents or sort mode
+  // change — NOT when hover marks an item seen (that used to shove rows down).
+  const inventoryKey = inventory.map((s) => `${s.itemId}:${s.count}`).join('|');
+  const unseenForSort = useMemo(() => {
+    const set = new Set<ItemId>();
+    for (const s of inventory) {
+      if (!seenItems.has(s.itemId)) set.add(s.itemId);
+    }
+    return set;
+    // seenItems intentionally omitted — visual "НОВОЕ" still uses live seenItems.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventoryKey, sort, tab, activeHeroIdx]);
 
   const spawnFx = (sel: string, colors: string[]) => {
     const el = document.querySelector(sel) as HTMLElement | null;
@@ -231,10 +212,9 @@ export function Inventory() {
   }
 
   // Clamp tooltip near cursor inside the viewport.
-  const TIP_W = 300;
-  const TIP_H = 460;
-  const tipLeft = Math.min(mouse.x + 18, window.innerWidth - TIP_W - 12);
-  const tipTop = Math.min(Math.max(mouse.y - 10, 12), window.innerHeight - TIP_H - 12);
+  const showNoStatChange = !!(
+    hoverId && tipDef?.slot && !tipWornSlot && !equipBlockedReason && deltas.length === 0
+  );
 
   return (
     <div className="overlay-root" onClick={() => setOverlay(null)}>
@@ -340,17 +320,16 @@ export function Inventory() {
                 .filter((s) => tab === 'all' || itemTab(ITEMS[s.itemId].type) === tab)
                 .slice()
                 .sort((a, b) => {
-                  const aNew = seenItems.has(a.itemId) ? 1 : 0;
-                  const bNew = seenItems.has(b.itemId) ? 1 : 0;
                   if (sort === 'new') {
-                    if (aNew !== bNew) return aNew - bNew; // unseen first
+                    const aNew = unseenForSort.has(a.itemId) ? 0 : 1;
+                    const bNew = unseenForSort.has(b.itemId) ? 0 : 1;
+                    if (aNew !== bNew) return aNew - bNew; // unseen first (frozen)
                     return ITEMS[a.itemId].name.localeCompare(ITEMS[b.itemId].name);
                   }
-                  // smart: equippable-on-active → new → power → name
+                  // smart: equippable-on-active → power → name (stable; no "new" key)
                   const aEq = ITEMS[a.itemId].slot && canEquip(activeHero, a.itemId) ? 0 : 1;
                   const bEq = ITEMS[b.itemId].slot && canEquip(activeHero, b.itemId) ? 0 : 1;
                   if (aEq !== bEq) return aEq - bEq;
-                  if (aNew !== bNew) return aNew - bNew;
                   const dp = itemPower(b.itemId) - itemPower(a.itemId);
                   if (dp !== 0) return dp;
                   return ITEMS[a.itemId].name.localeCompare(ITEMS[b.itemId].name);
@@ -382,7 +361,7 @@ export function Inventory() {
                         {def.name}
                       </span>
                       <span className="bag-item-meta">
-                        {TYPE_LABEL[def.type] ?? def.type}
+                        {ITEM_TYPE_LABEL[def.type] ?? def.type}
                       </span>
                       {isNew && <span className="bag-new-tag">НОВОЕ</span>}
                       <span className="bag-item-count">×{stack.count}</span>
@@ -402,114 +381,17 @@ export function Inventory() {
 
         {/* Floating Diablo-style tooltip */}
         {tipDef && (
-          <div className="item-tooltip" style={{ left: tipLeft, top: tipTop }}>
-            <div className="tt-head">
-              <ItemIcon item={tipDef} size={136} />
-              <div>
-                <div
-                  className="tt-name"
-                  style={{ color: RARITY_COLOR[tipDef.rarity ?? 'common'] }}
-                >
-                  {tipDef.name}
-                </div>
-                <div className="tt-type">
-                  {RARITY_LABEL[tipDef.rarity ?? 'common']}
-                  {' · '}
-                  {TYPE_LABEL[tipDef.type] ?? tipDef.type}
-                </div>
-              </div>
-            </div>
-
-            <ul className="tt-stats">
-              {tipDef.damage && (
-                <li><span>Урон оружия</span><span className="v">{formatDice(tipDef.damage)}</span></li>
-              )}
-              {tipDef.damage && (tipDef.damageType ?? categoryDamageType(tipDef.category)) && (
-                <li><span>Тип урона</span><span>{DTYPE_LABEL[(tipDef.damageType ?? categoryDamageType(tipDef.category))!]}</span></li>
-              )}
-              {tipDef.armorDefense != null && (
-                <li><span>Защита</span><span className="v">+{tipDef.armorDefense}</span></li>
-              )}
-              {tipDef.spellPower != null && (
-                <li><span>Сила заклинаний</span><span className="v">+{tipDef.spellPower}</span></li>
-              )}
-              {tipDef.onHitRider && (
-                <li>
-                  <span>При ударе</span>
-                  <span className="v">
-                    {tipDef.onHitRider.status === 'poison' ? 'яд' : 'оглушение'}
-                    {' '}
-                    {Math.round(tipDef.onHitRider.chance * 100)}%
-                    {tipDef.onHitRider.status === 'poison' && tipDef.onHitRider.power != null
-                      ? ` (${tipDef.onHitRider.power}/ход ×${tipDef.onHitRider.turns})`
-                      : ` (${tipDef.onHitRider.turns} ход)`}
-                  </span>
-                </li>
-              )}
-              {tipDef.aspect && (
-                <li>
-                  <span>Аспект</span>
-                  <span className="v">{ASPECT_LABEL[tipDef.aspect].name}</span>
-                </li>
-              )}
-              {tipDef.grip && (
-                <li><span>Хват</span><span>{GRIP_LABEL[tipDef.grip] ?? tipDef.grip}</span></li>
-              )}
-              {tipDef.category && (
-                <li><span>Тип</span><span>{CATEGORY_LABEL[tipDef.category] ?? tipDef.category}</span></li>
-              )}
-              {tipDef.attrBonus && (Object.keys(tipDef.attrBonus) as Attribute[]).map((a) => (
-                <li key={a}><span>{ATTRIBUTE_LABEL[a]}</span><span className="v">+{tipDef.attrBonus![a]}</span></li>
-              ))}
-              {tipDef.consumeEffect?.kind === 'heal-hp' && (
-                <li><span>Лечит</span><span className="v">+{tipDef.consumeEffect.amount} HP</span></li>
-              )}
-              {tipDef.consumeEffect?.kind === 'heal-mana' && (
-                <li><span>Мана</span><span className="v">+{tipDef.consumeEffect.amount}</span></li>
-              )}
-              {tipDef.resists && (Object.entries(tipDef.resists) as [import('../combat/damage').DamageType, number][]).map(([k, v]) => (
-                <li key={k}><span>Сопр. {DTYPE_LABEL[k]}</span><span className={v >= 0 ? 'v' : 'down'}>{v > 0 ? '+' : ''}{v}%</span></li>
-              ))}
-              {tipDef.classes && (
-                <li><span>Класс</span><span>{tipDef.classes.map((c) => CLASSES[c].name).join(', ')}</span></li>
-              )}
-            </ul>
-
-            {tipDef.description && <p className="tt-desc">{tipDef.description}</p>}
-
-            {/* Worn marker */}
-            {tipWornSlot && (
-              <div className="tt-worn">● Надето: {SLOT_LABEL[tipWornSlot]}</div>
-            )}
-
-            {/* Comparison vs current gear */}
-            {equipBlockedReason && (
-              <div className="tt-blocked">✗ {equipBlockedReason}</div>
-            )}
-            {deltas.length > 0 && (
-              <div className="tt-compare">
-                <div className="tt-compare-title">Если надеть:</div>
-                <ul className="tt-deltas">
-                  {deltas.map((d) => (
-                    <li key={d.label}>
-                      <span>{d.label}</span>
-                      <span className={d.delta > 0 ? 'up' : 'down'}>
-                        {d.delta > 0 ? `+${d.delta}` : d.delta}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {displacedItems.length > 0 && (
-                  <div className="tt-replaces">
-                    Заменит: {displacedItems.map((id) => ITEMS[id].name).join(', ')}
-                  </div>
-                )}
-              </div>
-            )}
-            {hoverId && tipDef.slot && !tipWornSlot && !equipBlockedReason && deltas.length === 0 && (
-              <div className="tt-compare-title">Без изменения статов</div>
-            )}
-          </div>
+          <ItemTooltip
+            item={tipDef}
+            mouse={mouse}
+            compare={{
+              wornSlot: tipWornSlot,
+              blockedReason: equipBlockedReason,
+              deltas,
+              displacedItems,
+              showNoStatChange,
+            }}
+          />
         )}
       </div>
 

@@ -1,9 +1,9 @@
 {
   "doors": {
     "1,8": {
-      "to": "m1-scales",
-      "exitX": 36,
-      "exitY": 7,
+      "to": "m1-entry",
+      "exitX": 30,
+      "exitY": 10,
       "exitFacing": 3
     },
     "13,1": {
@@ -11,6 +11,18 @@
       "exitX": 19,
       "exitY": 35,
       "exitFacing": 0
+    },
+    "13,17": {
+      "to": "m1-scales",
+      "exitX": 2,
+      "exitY": 18,
+      "exitFacing": 1
+    },
+    "26,8": {
+      "to": "m1-crimson",
+      "exitX": 8,
+      "exitY": 1,
+      "exitFacing": 2
     }
   }
 }

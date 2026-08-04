@@ -1,5 +1,7 @@
 /** Pure grid helpers for the map editor (paint / fill / validate). */
 
+import { GLYPH_BY_CHAR, type EditorCategory } from './glyphs';
+
 const WALLISH = new Set('#H*^@&%|~:');
 
 export function splitLines(text: string): string[] {
@@ -226,4 +228,37 @@ export function findCells(lines: string[], glyphs: string): { x: number; y: numb
     }
   }
   return out;
+}
+
+/** Census of placeable content (excludes walls/floor/tall walls; tracks S separately). */
+export interface MapObjectCounts {
+  byCategory: Partial<Record<EditorCategory, number>>;
+  byGlyph: Record<string, number>;
+  startCount: number;
+  total: number;
+}
+
+export function countMapObjects(lines: string[]): MapObjectCounts {
+  const byCategory: Partial<Record<EditorCategory, number>> = {};
+  const byGlyph: Record<string, number> = {};
+  let startCount = 0;
+  let total = 0;
+  for (let y = 0; y < lines.length; y++) {
+    const row = lines[y]!;
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x]!;
+      if (ch === 'S') {
+        startCount += 1;
+        byGlyph.S = (byGlyph.S ?? 0) + 1;
+        total += 1;
+        continue;
+      }
+      const def = GLYPH_BY_CHAR[ch];
+      if (!def || def.category === 'geometry') continue;
+      byCategory[def.category] = (byCategory[def.category] ?? 0) + 1;
+      byGlyph[ch] = (byGlyph[ch] ?? 0) + 1;
+      total += 1;
+    }
+  }
+  return { byCategory, byGlyph, startCount, total };
 }

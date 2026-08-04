@@ -98,7 +98,7 @@ export function MiscIcon({
     );
   }
 
-  const fontSize = Math.max(12, Math.floor(size * 0.62));
+  const fontSize = Math.max(16, Math.floor(size * 0.62));
   return (
     <div
       className="item-icon"
@@ -134,7 +134,7 @@ function GlyphFallback({
 }) {
   const color = COLOR_BY_ID[item.id] ?? COLOR_BY_TYPE[item.type];
   const glyph = GLYPH_BY_ID[item.id] ?? GLYPH_BY_TYPE[item.type];
-  const fontSize = Math.max(12, Math.floor(size * 0.62));
+  const fontSize = Math.max(16, Math.floor(size * 0.62));
   return (
     <div
       className="item-icon"

@@ -13,6 +13,7 @@ import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
 import { DungeonPicker } from './ui/DungeonPicker';
 import { LevelUpModal } from './ui/LevelUpModal';
+import { LootHaulModal } from './ui/LootHaulModal';
 import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { FloatersOverlay } from './ui/FloatersOverlay';
@@ -155,7 +156,10 @@ export function App() {
         <DoorPrompt />
         <ChestPrompt />
         <DialogueOverlay />
-        {scene === 'dungeon' && <LevelUpModal />}
+        {scene === 'dungeon' && <LootHaulModal />}
+        {/* Keep mounted through combat so victory → level-up gets a real pop-in
+            (fresh remount on dungeon-only gate can skip the enter beat). */}
+        {(scene === 'dungeon' || scene === 'combat') && <LevelUpModal />}
         <CampfirePrompt />
         {scene === 'dungeon' && (
           <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>

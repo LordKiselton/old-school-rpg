@@ -74,7 +74,7 @@ function TileIcon({
     );
   }
 
-  const fontSize = Math.max(12, Math.floor(size * 0.55));
+  const fontSize = Math.max(16, Math.floor(size * 0.55));
   return (
     <div
       className="skill-icon"

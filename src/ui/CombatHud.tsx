@@ -1,19 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
+import { useCombatUi } from '../engine/combatUi';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
 import { loadSave } from '../engine/save';
-import { ITEMS, RARITY_COLOR, type ItemId } from '../data/items';
+import { ITEMS, type ItemId } from '../data/items';
 import { SPELLS, type SpellId } from '../data/spells';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../world/enemy';
 import { projectToView, enemyVisualPos } from '../engine/projection';
 import { hitChance, getCritChance, activeManaTax } from '../combat/engine';
-import { ItemIcon, XpIcon } from './ItemIcon';
+import { ItemIcon } from './ItemIcon';
 import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
 import { ViewportPicker } from './ViewportPicker';
+import { HaulList } from './HaulList';
 
 const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
 
@@ -101,6 +103,44 @@ export function CombatHud() {
   const [castFlow, setCastFlow] = useState<CastFlow>(null);
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
+
+  // Let PartyHud close this flyout after a portrait confirm.
+  useEffect(() => {
+    useCombatUi.getState().registerClearCastFlow(() => setCastFlow(null));
+    return () => {
+      useCombatUi.getState().registerClearCastFlow(null);
+      useCombatUi.getState().setAllyTarget(null);
+    };
+  }, []);
+
+  // Mirror ally-pick phases into the shared store (portrait tap-to-target).
+  useEffect(() => {
+    const setAllyTarget = useCombatUi.getState().setAllyTarget;
+    if (!combat?.awaitingHero || !castFlow) {
+      setAllyTarget(null);
+      return;
+    }
+    if (castFlow.phase === 'pick-target') {
+      const sp = SPELLS[castFlow.spellId];
+      if (sp?.target === 'ally') {
+        setAllyTarget({ kind: 'spell', spellId: castFlow.spellId, allow: 'living' });
+      } else if (sp?.target === 'dead-ally') {
+        setAllyTarget({ kind: 'spell', spellId: castFlow.spellId, allow: 'downed' });
+      } else {
+        setAllyTarget(null);
+      }
+      return;
+    }
+    if (castFlow.phase === 'item-target') {
+      setAllyTarget({ kind: 'item', itemId: castFlow.itemId });
+      return;
+    }
+    if (castFlow.phase === 'guard-target') {
+      setAllyTarget({ kind: 'guard' });
+      return;
+    }
+    setAllyTarget(null);
+  }, [castFlow, combat?.awaitingHero]);
 
   // Keep the combat log pinned to the newest entry as lines stream in.
   const logLen = combat?.log.length ?? 0;
@@ -539,68 +579,31 @@ export function CombatHud() {
       )}
 
       {ended && (
-        <div className="combat-end">
-          <h2>{ended === 'victory' ? 'Победа' : 'Партия пала'}</h2>
-          {ended === 'victory' && (
-            <div className="combat-haul">
-              {combat.loot.gold === 0 && combat.loot.items.length === 0 && combat.loot.xp === 0 ? (
-                <div className="haul-empty">— ничего не выпало —</div>
-              ) : (
-                <ul className="haul-list">
-                  {combat.loot.xp > 0 && (
-                    <li>
-                      <XpIcon size={44} />
-                      <span className="haul-name">Опыт</span>
-                      <span className="haul-count">+{combat.loot.xp} XP</span>
-                    </li>
-                  )}
-                  {combat.loot.gold > 0 && (
-                    <li>
-                      <ItemIcon item={ITEMS.gold} size={44} />
-                      <span className="haul-name">Золото</span>
-                      <span className="haul-count">+{combat.loot.gold}</span>
-                    </li>
-                  )}
-                  {combat.loot.items.map((stack) => {
-                    const def = ITEMS[stack.itemId];
-                    return (
-                      <li key={stack.itemId}>
-                        <ItemIcon item={def} size={44} />
-                        <span
-                          className="haul-name"
-                          style={{ color: RARITY_COLOR[def.rarity ?? 'common'] }}
-                        >
-                          {def.name}
-                        </span>
-                        <span className="haul-count">×{stack.count}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {combat.loot.promotions.length > 0 && (
-                <div className="haul-promotions">
-                  {combat.loot.promotions.map((p, i) => (
-                    <div key={i} className="haul-promo">
-                      ↑ {p.name} → уровень {p.level}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {ended === 'victory' ? (
-            <button onClick={() => { playSfx('ui_click'); endCombat(); }}>Продолжить</button>
-          ) : (
-            <div className="combat-end-buttons">
-              {hasSave && (
-                <button className="confirm" onClick={() => { playSfx('ui_click'); onLoadSave(); }}>
-                  Загрузить сохранение
-                </button>
-              )}
-              <button onClick={() => { playSfx('ui_click'); returnToMenu(); }}>В главное меню</button>
-            </div>
-          )}
+        <div className="overlay-root in">
+          <div className="combat-end haul-modal">
+            <h2>{ended === 'victory' ? 'Победа' : 'Партия пала'}</h2>
+            {ended === 'victory' && (
+              <div className="combat-haul">
+                <HaulList
+                  gold={combat.loot.gold}
+                  xp={combat.loot.xp}
+                  items={combat.loot.items}
+                />
+              </div>
+            )}
+            {ended === 'victory' ? (
+              <button onClick={() => { playSfx('ui_click'); endCombat(); }}>Продолжить</button>
+            ) : (
+              <div className="combat-end-buttons">
+                {hasSave && (
+                  <button className="confirm" onClick={() => { playSfx('ui_click'); onLoadSave(); }}>
+                    Загрузить сохранение
+                  </button>
+                )}
+                <button onClick={() => { playSfx('ui_click'); returnToMenu(); }}>В главное меню</button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </>

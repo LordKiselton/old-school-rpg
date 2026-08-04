@@ -30,6 +30,7 @@ import {
   resizeMap,
   splitLines,
   validateMap,
+  countMapObjects,
   type MapIssue,
   type MapSizePreset,
 } from '../editor/map-grid';
@@ -110,6 +111,42 @@ const CATEGORIES: EditorCategory[] = [
   'monsters',
   'npc',
 ];
+
+/** Compact census chips — short labels, order matches editor workflow. */
+const CENSUS_CHIPS: { key: EditorCategory | 'start'; label: string; category?: EditorCategory }[] = [
+  { key: 'monsters', label: 'Монстры', category: 'monsters' },
+  { key: 'npc', label: 'NPC', category: 'npc' },
+  { key: 'chests', label: 'Сундуки', category: 'chests' },
+  { key: 'doors', label: 'Двери', category: 'doors' },
+  { key: 'objects', label: 'Костры', category: 'objects' },
+  { key: 'decor', label: 'Декор', category: 'decor' },
+  { key: 'start', label: 'Старт' },
+];
+
+interface CensusRow {
+  glyph: string;
+  label: string;
+  count: number;
+  color: string;
+}
+
+function censusRowsForChip(
+  chipKey: EditorCategory | 'start',
+  byGlyph: Record<string, number>,
+): CensusRow[] {
+  const defs =
+    chipKey === 'start'
+      ? GLYPHS.filter((g) => g.glyph === 'S')
+      : GLYPHS.filter((g) => g.category === chipKey);
+  const rows: CensusRow[] = [];
+  for (const def of defs) {
+    const count = byGlyph[def.glyph] ?? 0;
+    if (count <= 0) continue;
+    rows.push({ glyph: def.glyph, label: def.label, count, color: def.color });
+  }
+  rows.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ru'));
+  return rows;
+}
 
 async function apiRegistry(): Promise<EditorMapEntry[]> {
   const res = await fetch('/__map-editor/registry');
@@ -752,6 +789,7 @@ export function MapEditor() {
   );
 
   const doorCells = useMemo(() => findCells(lines, 'D'), [lines]);
+  const objectCounts = useMemo(() => countMapObjects(lines), [lines]);
   const selectedCh = selected ? lines[selected.y]?.[selected.x] ?? '.' : null;
   const doorKey = selected ? `${selected.x},${selected.y}` : null;
   const doorLink = doorKey && selectedCh === 'D' ? meta.doors[doorKey] : undefined;
@@ -1214,6 +1252,64 @@ export function MapEditor() {
             {brushDef.label} ({brush})
           </span>
         )}
+        <div className="map-editor-census" aria-label="Объекты на карте">
+          <span className="map-editor-context-label">На карте</span>
+          {objectCounts.total === 0 ? (
+            <span className="map-editor-census-chip is-empty">объектов нет</span>
+          ) : (
+            CENSUS_CHIPS.map((chip) => {
+              const count =
+                chip.key === 'start'
+                  ? objectCounts.startCount
+                  : (objectCounts.byCategory[chip.key] ?? 0);
+              if (count <= 0) return null;
+              const rows = censusRowsForChip(chip.key, objectCounts.byGlyph);
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  className={`map-editor-census-chip${
+                    chip.category && category === chip.category ? ' is-active' : ''
+                  }`}
+                  onClick={() => {
+                    playSfx('ui_click');
+                    if (chip.category) {
+                      setCategory(chip.category);
+                      setMode('draw');
+                    } else {
+                      setCategory('geometry');
+                      setBrush('S');
+                      setMode('draw');
+                    }
+                  }}
+                >
+                  <span className="map-editor-census-name">{chip.label}</span>
+                  <span className="map-editor-census-num">{count}</span>
+                  <span className="map-editor-census-tip" role="tooltip">
+                    <span className="map-editor-census-tip-head">
+                      {chip.label}
+                      <span className="map-editor-census-tip-total">{count}</span>
+                    </span>
+                    <ul className="map-editor-census-tip-list">
+                      {rows.map((row) => (
+                        <li key={row.glyph}>
+                          <span
+                            className="map-editor-census-tip-glyph"
+                            style={{ background: row.color }}
+                          >
+                            {row.glyph}
+                          </span>
+                          <span className="map-editor-census-tip-label">{row.label}</span>
+                          <span className="map-editor-census-tip-count">{row.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
         {exitPick && (
           <span className="map-editor-context-item map-editor-context-exit">
             <span className="map-editor-context-label">Выход</span>

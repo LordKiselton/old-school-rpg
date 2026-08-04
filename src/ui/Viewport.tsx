@@ -10,6 +10,7 @@ import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../
 import { BIOMES, MAP_BIOMES } from '../world/maps';
 import { campfireLight, torchLight, type LightSource } from '../engine/lighting';
 import { useSettings } from '../engine/settings';
+import { sampleCameraFeel } from '../engine/cameraFeel';
 import { DustOverlay } from './DustOverlay';
 
 const LOGICAL_H = 200;
@@ -21,6 +22,8 @@ function computeLogicalW(): number {
   return Math.max(280, Math.min(560, Math.round(LOGICAL_H * aspect)));
 }
 const SHAKE_PIXELS = 14;
+/** Slight zoom so translate-based camera feel never shows page letterbox. */
+const CAMERA_OVERSCAN = 1.04;
 const PROMOTE_FADE_MS = 350;
 const DEATH_FADE_MS = 500;
 
@@ -79,7 +82,6 @@ export function Viewport() {
     window.addEventListener('resize', applySize);
 
     let raf = 0;
-    let lastShakeWasZero = true;
     // During combat, props CLOSE to the party (where an enemy could slide onto
     // their tile) fade out so there's no overlap; NPCs always fade. `combatFade`
     // ramps 0→1 on engage (~380ms, eased) and back on exit (~520ms, eased).
@@ -105,11 +107,13 @@ export function Viewport() {
         : Math.max(fadeTarget, combatFade - dt / COMBAT_FADE_IN_MS);
       const hideBlend = easedCombatFade(combatFade);
 
-      // Shake offset from active vfx
+      // Combat shake + exploration camera feel (wall bump / hit kick).
+      // All gated by settings.shake so reduced-motion players can turn it off.
       let shakeX = 0;
       let shakeY = 0;
+      const shakeOn = useSettings.getState().shake;
       const vfx = fullState.combat?.vfx;
-      if (vfx && vfx.length > 0 && useSettings.getState().shake) {
+      if (shakeOn && vfx) {
         for (const v of vfx) {
           if (v.kind !== 'shake') continue;
           const elapsed = now - v.t0;
@@ -121,13 +125,16 @@ export function Viewport() {
           shakeY += (Math.random() - 0.5) * 2 * mag;
         }
       }
-      if (shakeX || shakeY) {
-        canvas.style.transform = `translate(${shakeX.toFixed(1)}px, ${shakeY.toFixed(1)}px)`;
-        lastShakeWasZero = false;
-      } else if (!lastShakeWasZero) {
-        canvas.style.transform = '';
-        lastShakeWasZero = true;
+      // Always sample so bump/kick timers advance even if shake is off.
+      const feel = sampleCameraFeel(now);
+      if (shakeOn) {
+        shakeX += feel.x;
+        shakeY += feel.y;
       }
+      // Always keep a tiny overscan scale (aspect-safe) so translate offsets
+      // stay inside overflow:hidden instead of flashing page background.
+      canvas.style.transform =
+        `translate(${shakeX.toFixed(1)}px, ${shakeY.toFixed(1)}px) scale(${CAMERA_OVERSCAN})`;
 
       if (map) {
         // Pick the tileset from whichever biome the current map uses.

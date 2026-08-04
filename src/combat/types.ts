@@ -33,6 +33,7 @@ export interface PendingAction {
 
 import type { VfxEffect } from './vfx';
 import type { InventoryStack } from '../data/items';
+import type { Attribute } from '../data/classes';
 
 export interface CombatSlot {
   x: number;
@@ -40,11 +41,24 @@ export interface CombatSlot {
   enemyId: string | null;
 }
 
+export interface LevelUpDiff {
+  heroId: string;
+  name: string;
+  fromLevel: number;
+  toLevel: number;
+  attrDeltas: Partial<Record<Attribute, number>>;
+  hpMaxDelta: number;
+  manaMaxDelta: number;
+  freePointsGained: number;
+}
+
 export interface CombatLoot {
   gold: number;
   xp: number;
   items: InventoryStack[];
+  /** Combat-log lines only — UI uses levelUps after victory closes. */
   promotions: { name: string; level: number }[];
+  levelUps: LevelUpDiff[];
 }
 
 export interface CombatState {

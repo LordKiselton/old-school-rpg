@@ -19,9 +19,19 @@ import { rollChestLoot } from '../data/props';
 import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { playSfx, playHeroHurtSfx } from './audio';
+import { startHitKick } from './cameraFeel';
+import { useSettings } from './settings';
+import { respawnCurrentMapAfterRest } from './rest-respawn';
 
 /** Chest-trap damage dice — sprung on every conscious hero. */
 const TRAP_DICE = { n: 2, d: 6 };
+/** Pause after chest sprite flips open before the haul modal (ms). */
+/** Beat after the lid flips open before the loot modal. */
+const CHEST_OPEN_REVEAL_MS = 500;
+/** After dismissing the chest prompt, wait so the exit anim clears and the
+ *  closed lid is visible before flipping to the open sprite. */
+const CHEST_OPEN_AFTER_PROMPT_MS = 200;
+let chestHaulTimer = 0;
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
 import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP, mainWeapon, offhandWeapon } from '../party/character';
@@ -47,6 +57,7 @@ import type {
   CombatState,
   HeroAction,
   PendingAction,
+  LevelUpDiff,
 } from '../combat/types';
 import type { VfxEffect } from '../combat/vfx';
 import { DEATH_HOLD_MS, vfxDuration, vfxId } from '../combat/vfx';
@@ -152,6 +163,14 @@ export interface GameState extends UiSlice {
   seenItems: Set<ItemId>;
   lastLootAt: number | null;
   lastLootSummary: string | null;
+  /** Structured loot modal (chest) — same haul UI as victory; suppresses loot toast. */
+  lootHaul: { gold: number; items: InventoryStack[] } | null;
+  clearLootHaul: () => void;
+  /** Chest lid just opened — wait for sprite beat before showing lootHaul. */
+  chestOpeningId: string | null;
+  /** Level-up celebration after combat (or quest XP) — portraits + deltas + free points. */
+  pendingLevelUpOffer: LevelUpDiff[] | null;
+  dismissLevelUpOffer: () => void;
   /** Always-on hero-damage feedback events (combat hits, traps, hazards). */
   damageFx: DamageFx[];
   pruneDamageFx: (now: number) => void;
@@ -235,7 +254,7 @@ export interface GameState extends UiSlice {
   enemyAggroStep: (tickWeight?: number) => void;
   initTestRoom: (map: GameMap, mapId?: MapId) => void;
   loadFromSave: () => boolean;
-  addItems: (stacks: InventoryStack[]) => void;
+  addItems: (stacks: InventoryStack[], opts?: { silent?: boolean }) => void;
   openChest: (propId: string) => boolean;
   /** Smash a locked/jammed chest open by force (strongest member, STR check).
    *  Always available so a chest is never permanently lost; an armed trap
@@ -435,22 +454,74 @@ export const useGame = create<GameState>((set, get) => {
 
   /** Open a chest for real: spring an armed trap, roll loot, mark it opened.
    *  Shared by the safe-open path and the brute-force path so the trap can
-   *  never be bypassed. Callers gate on locked/jammed/strength beforehand. */
+   *  never be bypassed. Callers gate on locked/jammed/strength beforehand.
+   *  Opening from the chest prompt defers the lid sprite so the modal can
+   *  exit first; contact opens flip immediately. */
   function revealChest(prop: Prop) {
-    if (prop.trapped && !prop.disarmed) springTrap();
-    const loot = rollChestLoot(prop.lootTier);
-    const goldGain = loot.gold[0];
-    playSfx('chest_open');
-    set((s) => ({
-      props: s.props.map((p) =>
-        p.id === prop.id ? { ...p, opened: true, disarmed: true } : p,
-      ),
-      hoveredPropId: null,
-    }));
-    if (goldGain > 0) gainGold(goldGain);
-    get().addItems(loot.items);
-    // Quest hook: the trapped chest is the side quest's hidden cache.
-    if (prop.trapped) get().completeQuest('hidden-cache');
+    const fromPrompt = get().chestPromptId === prop.id;
+    const deferMs = fromPrompt ? CHEST_OPEN_AFTER_PROMPT_MS : 0;
+    window.clearTimeout(chestHaulTimer);
+
+    // Dismiss prompt first (exit anim) while the lid stays closed.
+    if (fromPrompt) {
+      set({
+        chestPromptId: null,
+        hoveredPropId: null,
+        chestOpeningId: prop.id,
+        lootHaul: null,
+      });
+    }
+
+    const flipOpen = () => {
+      // Re-read: disarm/lock state may have changed while the prompt was up.
+      const live = get().props.find((p) => p.id === prop.id);
+      if (!live || live.type !== 'chest' || live.opened) {
+        set({ chestOpeningId: null });
+        return;
+      }
+      if (live.trapped && !live.disarmed) springTrap();
+      const loot = rollChestLoot(live.lootTier);
+      const goldGain = loot.gold[0];
+      playSfx('chest_open');
+      set((s) => ({
+        props: s.props.map((p) =>
+          p.id === live.id ? { ...p, opened: true, disarmed: true } : p,
+        ),
+        hoveredPropId: null,
+        chestOpeningId: live.id,
+        lootHaul: null,
+      }));
+      // Silent grant — modal appears after the open beat (see timer below).
+      const stacks: InventoryStack[] = [
+        ...(goldGain > 0 ? [{ itemId: 'gold' as const, count: goldGain }] : []),
+        ...loot.items,
+      ];
+      if (stacks.length > 0) get().addItems(stacks, { silent: true });
+      if (goldGain > 0) {
+        set({
+          lastGoldGainAt: performance.now(),
+          lastGoldGainAmount: goldGain,
+        });
+      }
+      const haul =
+        goldGain > 0 || loot.items.length > 0
+          ? { gold: goldGain, items: loot.items.map((s) => ({ ...s })) }
+          : null;
+      chestHaulTimer = window.setTimeout(() => {
+        set({
+          chestOpeningId: null,
+          ...(haul ? { lootHaul: haul } : {}),
+        });
+      }, CHEST_OPEN_REVEAL_MS);
+      // Quest hook: the trapped chest is the side quest's hidden cache.
+      if (live.trapped) get().completeQuest('hidden-cache');
+    };
+
+    if (deferMs > 0) {
+      chestHaulTimer = window.setTimeout(flipOpen, deferMs);
+    } else {
+      flipOpen();
+    }
   }
 
   /** Pass through an (already-unlocked) door. Every door is a portal to
@@ -748,6 +819,11 @@ export const useGame = create<GameState>((set, get) => {
       text: crit ? `−${toHp} КРИТ!` : `−${toHp}`,
       target: { kind: 'hero', partyIdx: idx },
     });
+    // Directional camera recoil — skip poison ticks (spammy) and fully
+    // shielded hits; gated by the same settings.shake toggle as combat shake.
+    if (toHp > 0 && dtype !== 'poison' && useSettings.getState().shake) {
+      startHitKick(crit ? 1.2 : 0.45 + fx.severity * 0.7);
+    }
     if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
     if (sourceEnemy) applyCorrosionFrom(sourceEnemy, heroId);
     return resistPct;
@@ -1048,11 +1124,59 @@ export const useGame = create<GameState>((set, get) => {
   /**
    * Award XP equally to alive heroes (status === 'ok'). Mutates each
    * affected hero's xp; if any hero crosses an XP threshold, promotes
-   * them to the next level via applyLevelUp(). Latest level-up info is
-   * surfaced via lastLevelUpAt/Name/Level for HUD/toasts.
+   * them via applyLevelUp(). Diffs go on combat.loot.levelUps during a
+   * fight (shown after victory) or pendingLevelUpOffer in the dungeon.
    */
-  function awardPartyXp(amount: number): { totalXp: number; promotions: { name: string; level: number }[] } {
+  function mergeLevelUpDiffs(into: LevelUpDiff[], diff: LevelUpDiff): LevelUpDiff[] {
+    const i = into.findIndex((d) => d.heroId === diff.heroId);
+    if (i < 0) return [...into, diff];
+    const cur = into[i]!;
+    const attrDeltas: Partial<Record<Attribute, number>> = { ...cur.attrDeltas };
+    for (const [k, v] of Object.entries(diff.attrDeltas) as [Attribute, number][]) {
+      attrDeltas[k] = (attrDeltas[k] ?? 0) + v;
+    }
+    const next = [...into];
+    next[i] = {
+      ...cur,
+      toLevel: diff.toLevel,
+      attrDeltas,
+      hpMaxDelta: cur.hpMaxDelta + diff.hpMaxDelta,
+      manaMaxDelta: cur.manaMaxDelta + diff.manaMaxDelta,
+      freePointsGained: cur.freePointsGained + diff.freePointsGained,
+    };
+    return next;
+  }
+
+  function levelUpOnce(c: Character): { next: Character; diff: LevelUpDiff } {
+    const beforeAttrs = { ...c.attributes };
+    const beforeHp = c.hpMax;
+    const beforeMana = c.manaMax;
+    const beforePending = c.pendingPoints;
+    const fromLevel = c.level;
+    const next = applyLevelUp(c);
+    const attrDeltas: Partial<Record<Attribute, number>> = {};
+    (Object.keys(beforeAttrs) as Attribute[]).forEach((a) => {
+      const d = next.attributes[a] - beforeAttrs[a];
+      if (d) attrDeltas[a] = d;
+    });
+    return {
+      next,
+      diff: {
+        heroId: c.id,
+        name: c.name,
+        fromLevel,
+        toLevel: next.level,
+        attrDeltas,
+        hpMaxDelta: next.hpMax - beforeHp,
+        manaMaxDelta: next.manaMax - beforeMana,
+        freePointsGained: next.pendingPoints - beforePending,
+      },
+    };
+  }
+
+  function awardPartyXp(amount: number): { totalXp: number; promotions: { name: string; level: number }[]; levelUps: LevelUpDiff[] } {
     const promotions: { name: string; level: number }[] = [];
+    let levelUps: LevelUpDiff[] = [];
     let totalXp = 0;
     set((s) => {
       if (!s.party || amount <= 0) return s;
@@ -1060,8 +1184,6 @@ export const useGame = create<GameState>((set, get) => {
         .map((c, i) => (c.status === 'ok' ? i : -1))
         .filter((i) => i >= 0);
       if (aliveIdx.length === 0) return s;
-      // Fair distribution: floor split, remainder awarded to the first
-      // N heroes so the sum stays exactly `amount`.
       const each = Math.floor(amount / aliveIdx.length);
       const remainder = amount - each * aliveIdx.length;
       totalXp = amount;
@@ -1074,21 +1196,54 @@ export const useGame = create<GameState>((set, get) => {
           updated.level < XP_FOR_LEVEL.length - 1 &&
           updated.xp >= XP_FOR_LEVEL[updated.level + 1]
         ) {
-          updated = applyLevelUp(updated);
+          const stepped = levelUpOnce(updated);
+          updated = stepped.next;
           promotions.push({ name: updated.name, level: updated.level });
+          levelUps = mergeLevelUpDiffs(levelUps, stepped.diff);
         }
         return updated;
       });
       const lastPromo = promotions[promotions.length - 1] ?? null;
+      if (s.combat) {
+        return {
+          ...s,
+          party: next,
+          ...(levelUps.length
+            ? {
+                combat: {
+                  ...s.combat,
+                  loot: {
+                    ...s.combat.loot,
+                    levelUps: levelUps.reduce(
+                      (acc, d) => mergeLevelUpDiffs(acc, d),
+                      s.combat.loot.levelUps ?? [],
+                    ),
+                  },
+                },
+              }
+            : {}),
+          lastLevelUpAt: lastPromo ? performance.now() : s.lastLevelUpAt,
+          lastLevelUpName: lastPromo?.name ?? s.lastLevelUpName,
+          lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
+        };
+      }
       return {
         ...s,
         party: next,
+        ...(levelUps.length
+          ? {
+              pendingLevelUpOffer: levelUps.reduce(
+                (acc, d) => mergeLevelUpDiffs(acc, d),
+                s.pendingLevelUpOffer ?? [],
+              ),
+            }
+          : {}),
         lastLevelUpAt: lastPromo ? performance.now() : s.lastLevelUpAt,
         lastLevelUpName: lastPromo?.name ?? s.lastLevelUpName,
         lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
       };
     });
-    return { totalXp, promotions };
+    return { totalXp, promotions, levelUps };
   }
 
   function applyDamageToEnemy(enemyId: string, dmg: number) {
@@ -1168,6 +1323,7 @@ export const useGame = create<GameState>((set, get) => {
         }));
       }
       if (killedType === 'night-lady') {
+        get().setWorldFlag('night-lady-slain');
         const q = get().quests['quiet-niche'];
         if (q?.status === 'active') get().completeQuest('quiet-niche');
       }
@@ -2901,6 +3057,9 @@ export const useGame = create<GameState>((set, get) => {
     seenItems: new Set(),
     lastLootAt: null,
     lastLootSummary: null,
+    lootHaul: null,
+    chestOpeningId: null,
+    pendingLevelUpOffer: null,
     damageFx: [],
     pruneDamageFx: (now) => {
       const fx = get().damageFx;
@@ -2994,7 +3153,7 @@ export const useGame = create<GameState>((set, get) => {
     playCutscene: (id) => set({ pendingCutscene: id }),
     dismissCutscene: () => set({ pendingCutscene: null }),
 
-    addItems: (stacks) => {
+    addItems: (stacks, opts) => {
       if (stacks.length === 0) return;
       const inv = [...get().inventory];
       const summaryParts: string[] = [];
@@ -3012,10 +3171,17 @@ export const useGame = create<GameState>((set, get) => {
       set({
         inventory: inv,
         gold: goldCount(inv),
-        lastLootAt: performance.now(),
-        lastLootSummary: summaryParts.join(', '),
+        ...(opts?.silent
+          ? {}
+          : {
+              lastLootAt: performance.now(),
+              lastLootSummary: summaryParts.join(', '),
+            }),
       });
     },
+
+    clearLootHaul: () => set({ lootHaul: null }),
+    dismissLevelUpOffer: () => set({ pendingLevelUpOffer: null }),
 
     equipItem: (heroId, itemId, hand) => {
       const { party, inventory } = get();
@@ -3332,6 +3498,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     init: (map, mapId = 'm1-entry') => {
+      window.clearTimeout(chestHaulTimer);
       const facing: Facing = 1;
       const logical = { x: map.startX, y: map.startY, facing };
       const visited = new Set<number>();
@@ -3366,6 +3533,9 @@ export const useGame = create<GameState>((set, get) => {
         seenItems: new Set(),
         lastLootAt: null,
         lastLootSummary: null,
+        lootHaul: null,
+        chestOpeningId: null,
+        pendingLevelUpOffer: null,
         overlay: null,
         activeHeroIdx: 0,
         lastLevelUpAt: null,
@@ -3577,6 +3747,14 @@ export const useGame = create<GameState>((set, get) => {
         gold: goldCount(testInventory),
         seenItems: new Set(testInventory.map((s) => s.itemId)),
         scene: 'dungeon',
+        // Sandbox quest with haul-style rewards — journal / tooltip QA.
+        quests: {
+          'sandbox-loot': { status: 'active', stageIdx: 0 },
+        },
+        trackedQuestId: 'sandbox-loot',
+        questToasts: [
+          { id: ++questToastSeq, text: 'Новый квест: Песочница наград', kind: 'started' as const },
+        ],
       });
     },
 
@@ -3666,6 +3844,9 @@ export const useGame = create<GameState>((set, get) => {
           Object.entries(save.quests ?? {}).find(([, p]) => p.status === 'active')?.[0] ?? null,
         lastLootAt: null,
         lastLootSummary: null,
+        lootHaul: null,
+        chestOpeningId: null,
+        pendingLevelUpOffer: null,
         overlay: null,
         activeHeroIdx: 0,
         lastLevelUpAt: null,
@@ -3702,11 +3883,14 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     restParty: () => {
-      const { party, enemies, npcs, props, logical, visited, inventory } = get();
-      if (!party) return false;
+      const { party, enemies, npcs, props, logical, visited, inventory, map, campfirePromptId } = get();
+      if (!party || !map) return false;
       // A camp costs one ration — no food, no rest/save.
       const rIdx = inventory.findIndex((s) => s.itemId === 'rations' && s.count > 0);
       if (rIdx < 0) return false;
+      const campfire = props.find((p) => p.id === campfirePromptId && p.type === 'campfire');
+      if (!campfire) return false;
+
       const nextInv = inventory
         .map((s, i) => (i === rIdx ? { ...s, count: s.count - 1 } : s))
         .filter((s) => s.count > 0);
@@ -3714,7 +3898,23 @@ export const useGame = create<GameState>((set, get) => {
         if (c.status === 'dead') return c;
         return { ...c, hp: c.hpMax, mana: c.manaMax, status: 'ok' as const };
       });
-      set({ party: nextParty, inventory: nextInv, gold: goldCount(nextInv), lastRestAt: performance.now() });
+
+      // Design Contract v1: respawn trash on this map outside the campfire bubble.
+      const nextEnemies = respawnCurrentMapAfterRest(
+        map,
+        enemies,
+        campfire.x,
+        campfire.y,
+        get().worldFlags,
+      );
+
+      set({
+        party: nextParty,
+        inventory: nextInv,
+        gold: goldCount(nextInv),
+        enemies: nextEnemies,
+        lastRestAt: performance.now(),
+      });
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
@@ -3722,7 +3922,7 @@ export const useGame = create<GameState>((set, get) => {
       for (const [id, snap] of Object.entries(mapStates)) {
         maps[id] = { enemies: snap.enemies, npcs: snap.npcs, props: snap.props, visited: Array.from(snap.visited) };
       }
-      maps[currentMapId] = { enemies, npcs, props, visited: Array.from(visited) };
+      maps[currentMapId] = { enemies: nextEnemies, npcs, props, visited: Array.from(visited) };
       writeSave({
         party: nextParty,
         logical,
@@ -3911,7 +4111,7 @@ export const useGame = create<GameState>((set, get) => {
           frontSlots: slots,
           waitingIds: waiting,
           startedAt: performance.now(),
-          loot: { gold: 0, xp: 0, items: [], promotions: [] },
+          loot: { gold: 0, xp: 0, items: [], promotions: [], levelUps: [] },
         },
         defending: new Set(),
         guarding: {},
@@ -3924,6 +4124,11 @@ export const useGame = create<GameState>((set, get) => {
       // Clear combat-transient statuses so wards/buffs don't leak into the
       // dungeon. (Poison/stun on enemies dies with them, but be tidy anyway.)
       const party = get().party;
+      const levelUps = get().combat?.loot.levelUps ?? [];
+      const prevOffer = get().pendingLevelUpOffer;
+      const pendingLevelUpOffer = levelUps.length > 0
+        ? levelUps.reduce((acc, d) => mergeLevelUpDiffs(acc, d), prevOffer ?? [])
+        : prevOffer;
       set({
         scene: 'dungeon',
         combat: null,
@@ -3933,6 +4138,7 @@ export const useGame = create<GameState>((set, get) => {
         guarding: {},
         hoveredEnemyId: null,
         specialBanners: [],
+        pendingLevelUpOffer,
         party: party ? party.map((c) => ({ ...c, shield: 0, atkBuff: null, defBuff: null, forcedDefend: false, stunned: 0, poison: null })) : party,
         enemies: get().enemies.map((e) => ({
           ...e,
@@ -3979,6 +4185,7 @@ export const useGame = create<GameState>((set, get) => {
      *  party wipe). Combat state is cleared; the save on disk is untouched so
      *  the player can continue from their last campfire rest. */
     returnToMenu: () => {
+      window.clearTimeout(chestHaulTimer);
       set({
         scene: 'start',
         combat: null,
@@ -3987,6 +4194,9 @@ export const useGame = create<GameState>((set, get) => {
         defending: new Set(),
         guarding: {},
         overlay: null,
+        lootHaul: null,
+        chestOpeningId: null,
+        pendingLevelUpOffer: null,
       });
     },
 

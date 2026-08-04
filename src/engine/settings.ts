@@ -8,7 +8,7 @@ import type { Lang } from '../i18n';
 
 /** Boolean toggles (driven by `toggle`). */
 export interface BoolSettings {
-  /** Screen shake on combat hits. */
+  /** Combat shake + exploration camera feel (wall bump, hit kick). */
   shake: boolean;
   /** Ambient floating dust motes in the dungeon. */
   dust: boolean;

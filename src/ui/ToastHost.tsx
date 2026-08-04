@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
+import { takeDarknessToast } from '../engine/rest-respawn';
 import { Toast, TOAST_MS, type ToastVariant } from './Toast';
 
 interface QItem { id: number; variant: ToastVariant; icon: string; text: string }
@@ -16,16 +17,15 @@ export function ToastHost() {
   const lootAt = useGame((s) => s.lastLootAt);
   const lootSummary = useGame((s) => s.lastLootSummary);
   const restAt = useGame((s) => s.lastRestAt);
-  const lvlAt = useGame((s) => s.lastLevelUpAt);
-  const lvlName = useGame((s) => s.lastLevelUpName);
-  const lvlLevel = useGame((s) => s.lastLevelUpLevel);
   const questToasts = useGame((s) => s.questToasts);
 
   const [queue, setQueue] = useState<QItem[]>([]);
-  const seen = useRef({ loot: 0, rest: 0, lvl: 0, quest: 0 });
+  const seen = useRef({ loot: 0, rest: 0, quest: 0 });
 
   const enqueue = (variant: ToastVariant, icon: string, text: string) => {
     if (useGame.getState().scene === 'combat') return;
+    // Chest haul modal already shows the same loot — skip duplicate toast.
+    if (variant === 'loot' && useGame.getState().lootHaul) return;
     const item: QItem = { id: _id++, variant, icon, text };
     setQueue((q) => [...q, item].slice(-MAX_VISIBLE));
     setTimeout(() => setQueue((q) => q.filter((t) => t.id !== item.id)), TOAST_MS);
@@ -42,15 +42,12 @@ export function ToastHost() {
     if (restAt && restAt !== seen.current.rest) {
       seen.current.rest = restAt;
       enqueue('rest', '☾', 'Партия отдохнула. Игра сохранена.');
+      // Design Contract v1: one-shot warning that this map's packs returned.
+      if (takeDarknessToast()) {
+        enqueue('rest', '☠', 'Пока вы спали, тьма вернула тварей в эти залы.');
+      }
     }
   }, [restAt]);
-
-  useEffect(() => {
-    if (lvlAt && lvlAt !== seen.current.lvl) {
-      seen.current.lvl = lvlAt;
-      if (lvlName) enqueue('levelup', '★', `${lvlName} получает уровень ${lvlLevel}!`);
-    }
-  }, [lvlAt]);
 
   useEffect(() => {
     for (const qt of questToasts) {

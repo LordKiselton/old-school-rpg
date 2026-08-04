@@ -1,69 +1,216 @@
 /**
- * Level-up reward — appears in the dungeon when a hero has banked free
- * characteristic points (milestone levels). Shows what the class grew
- * automatically and lets the player spend the free point(s), then confirm.
+ * Level-up celebration + free-point spend — one panel for the whole party.
+ * Shown after victory closes (or when quest XP promotes someone in the dungeon).
+ * No free points → celebration only (deltas). With points → spend grid per hero.
+ * Enter/exit uses the same overlay-root pop as doors, haul, inventory.
  */
+import { useRef } from 'react';
 import { useGame } from '../engine/state';
+import type { LevelUpDiff } from '../combat/types';
 import { playSfx } from '../engine/audio';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import { STAT_HARD_CAP } from '../party/character';
+import { Portrait } from '../party/portraits';
+import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 const ATTR_ORDER: Attribute[] = ['str', 'dex', 'con', 'int', 'faith'];
+
+type DeltaChip = { key: string; label: string; value: string };
+type LevelUpRow = { diff: LevelUpDiff | null; heroId: string };
+
+function buildDeltaChips(diff: LevelUpDiff | null, classId: string): DeltaChip[] {
+  const chips: DeltaChip[] = [];
+  const deltas = diff?.attrDeltas ?? {};
+  for (const a of ATTR_ORDER) {
+    const n = deltas[a];
+    if (n) chips.push({ key: a, label: ATTRIBUTE_LABEL[a], value: `+${n}` });
+  }
+  if (diff && diff.hpMaxDelta > 0) {
+    chips.push({ key: 'hp', label: 'Макс. HP', value: `+${diff.hpMaxDelta}` });
+  }
+  if (diff && diff.manaMaxDelta > 0) {
+    chips.push({ key: 'mana', label: 'Макс. мана', value: `+${diff.manaMaxDelta}` });
+  }
+  if (chips.length === 0) {
+    const cls = CLASSES[classId as keyof typeof CLASSES];
+    if (cls) {
+      chips.push({
+        key: 'auto',
+        label: `Авторост: ${ATTRIBUTE_LABEL[cls.primaryAttr]}, ${ATTRIBUTE_LABEL[cls.secondaryAttr]}`,
+        value: '',
+      });
+    }
+  }
+  return chips;
+}
+
+function buildRows(
+  offer: LevelUpDiff[] | null | undefined,
+  pendingIds: string[],
+): LevelUpRow[] {
+  const rows: LevelUpRow[] = [];
+  const seen = new Set<string>();
+  for (const d of offer ?? []) {
+    rows.push({ diff: d, heroId: d.heroId });
+    seen.add(d.heroId);
+  }
+  for (const id of pendingIds) {
+    if (seen.has(id)) continue;
+    rows.push({ diff: null, heroId: id });
+  }
+  return rows;
+}
 
 export function LevelUpModal() {
   const party = useGame((s) => s.party);
   const scene = useGame((s) => s.scene);
   const overlay = useGame((s) => s.overlay);
+  const lootHaul = useGame((s) => s.lootHaul);
+  const chestOpeningId = useGame((s) => s.chestOpeningId);
+  const offer = useGame((s) => s.pendingLevelUpOffer);
   const spend = useGame((s) => s.spendCharacteristicPoint);
+  const dismiss = useGame((s) => s.dismissLevelUpOffer);
 
-  if (scene !== 'dungeon' || overlay) return null;
-  const heroes = (party ?? []).filter((c) => c.pendingPoints > 0 && c.status !== 'dead');
-  if (heroes.length === 0) return null;
+  const pendingHeroes = (party ?? []).filter((c) => c.pendingPoints > 0 && c.status !== 'dead');
+  const pendingIds = pendingHeroes.map((c) => c.id);
+  const hasContent = !!offer?.length || pendingIds.length > 0;
+  const want =
+    scene === 'dungeon'
+    && !overlay
+    && !lootHaul
+    && !chestOpeningId
+    && hasContent;
+
+  // Keep a stable token in usePresence (string/null). Snapshot rows so dismiss
+  // can clear the store without unmounting mid pop-out.
+  const rowsSnap = useRef<LevelUpRow[]>([]);
+  if (want) {
+    const next = buildRows(offer, pendingIds);
+    if (next.length > 0) rowsSnap.current = next;
+  }
+
+  const { shown, phase } = usePresence(want ? 'levelup' : null, OVERLAY_EXIT_MS);
+  if (!shown || !party) return null;
+
+  const rows = rowsSnap.current;
+  if (rows.length === 0) return null;
+
+  const allSpent = pendingHeroes.length === 0;
+  const needsSpend = pendingHeroes.length > 0;
 
   return (
-    <div className="overlay-root">
-      <div className="levelup-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="levelup-title">Повышение уровня</div>
-        <div className="levelup-sub">Распределите свободные очки характеристик</div>
+    <div className={`overlay-root ${phase}`}>
+      <div
+        className={`levelup-panel${needsSpend ? ' levelup-panel--spend' : ' levelup-panel--celebrate'}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 className="levelup-title">Повышение уровня</h2>
+        <div className="levelup-sub">
+          {needsSpend
+            ? 'Распределите свободные очки характеристик'
+            : 'Герои стали сильнее'}
+        </div>
 
-        {heroes.map((c) => {
-          const cls = CLASSES[c.classId];
-          return (
-            <div key={c.id} className="levelup-hero">
-              <div className="levelup-hero-head">
-                <span className="levelup-hero-name">{c.name}</span>
-                <span className="levelup-hero-lvl">ур. {c.level}</span>
-                <span className="levelup-points">очки: {c.pendingPoints}</span>
-              </div>
-              <div className="levelup-auto">
-                Класс растит сам: {ATTRIBUTE_LABEL[cls.primaryAttr]} · {ATTRIBUTE_LABEL[cls.secondaryAttr]}
-              </div>
-              <ul className="levelup-attrs">
-                {ATTR_ORDER.map((a) => {
-                  const v = c.attributes[a];
-                  const capped = v >= STAT_HARD_CAP;
-                  const canSpend = c.pendingPoints > 0 && !capped;
-                  return (
-                    <li key={a}>
-                      <span className="la-name">{ATTRIBUTE_LABEL[a]}</span>
-                      <span className="la-val">{v}</span>
-                      <button
-                        className="la-plus"
-                        disabled={!canSpend}
-                        title={capped ? 'Максимум' : 'Вложить очко'}
-                        onClick={() => { playSfx('ui_click'); spend(c.id, a); }}
-                      >
-                        +
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
+        <div className="levelup-heroes">
+          {rows.map(({ diff, heroId }) => {
+            const c = party.find((h) => h.id === heroId);
+            if (!c) return null;
+            const fromLvl = diff?.fromLevel ?? c.level;
+            const toLvl = diff?.toLevel ?? c.level;
+            const deltas = diff?.attrDeltas ?? {};
+            const chips = buildDeltaChips(diff, c.classId);
+            const canAllocate = c.pendingPoints > 0;
 
-        <div className="levelup-foot">Потратьте все очки, чтобы продолжить.</div>
+            return (
+              <div
+                key={heroId}
+                className={`levelup-hero${canAllocate ? ' levelup-hero--spend' : ' levelup-hero--delta'}`}
+              >
+                <div className="levelup-hero-top">
+                  <Portrait
+                    classId={c.classId}
+                    gender={c.gender}
+                    portraitId={c.portraitId}
+                    size={needsSpend ? 64 : 72}
+                  />
+                  <div className="levelup-hero-meta">
+                    <div className="levelup-hero-head">
+                      <span className="levelup-hero-name">{c.name}</span>
+                      <span className="levelup-hero-lvl">
+                        {fromLvl !== toLvl ? `ур. ${fromLvl} → ${toLvl}` : `ур. ${c.level}`}
+                      </span>
+                      {canAllocate && (
+                        <span className="levelup-points">
+                          очки: {c.pendingPoints}
+                        </span>
+                      )}
+                    </div>
+                    <ul className="levelup-deltas" aria-label="Улучшения">
+                      {chips.map((chip) => (
+                        <li
+                          key={chip.key}
+                          className={`levelup-chip${chip.value ? '' : ' levelup-chip--hint'}`}
+                        >
+                          <span className="levelup-chip-label">{chip.label}</span>
+                          {chip.value ? (
+                            <span className="levelup-chip-val">{chip.value}</span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {canAllocate && (
+                  <ul className="levelup-attrs">
+                    {ATTR_ORDER.map((a) => {
+                      const v = c.attributes[a];
+                      const capped = v >= STAT_HARD_CAP;
+                      const canSpend = c.pendingPoints > 0 && !capped;
+                      const gained = deltas[a] ?? 0;
+                      return (
+                        <li key={a}>
+                          <span className="la-name">
+                            {ATTRIBUTE_LABEL[a]}
+                            {gained > 0 && <span className="la-gain"> +{gained}</span>}
+                          </span>
+                          <span className="la-val">{v}</span>
+                          <button
+                            type="button"
+                            className="la-plus"
+                            disabled={!canSpend}
+                            title={capped ? 'Максимум' : 'Вложить очко'}
+                            onClick={() => { playSfx('ui_click'); spend(c.id, a); }}
+                          >
+                            +
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="levelup-foot">
+          {needsSpend
+            ? 'Потратьте все очки, чтобы продолжить.'
+            : 'Можно возвращаться к исследованию.'}
+        </div>
+        <button
+          type="button"
+          className="levelup-continue"
+          disabled={!allSpent}
+          onClick={() => {
+            if (!allSpent) return;
+            playSfx('ui_click');
+            dismiss();
+          }}
+        >
+          Продолжить
+        </button>
       </div>
     </div>
   );

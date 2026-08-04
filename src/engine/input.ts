@@ -3,9 +3,21 @@ import { tileAt, isBlocking } from '../world/map';
 import { hasLineOfSight } from '../world/los';
 import { isCombatAdjacent, expandCombatCluster } from '../world/adjacency';
 import { playSfx } from './audio';
+import {
+  bumpDirForStep,
+  startWallBump,
+  type BumpDir,
+} from './cameraFeel';
+import { useSettings } from './settings';
 
 const STEP_DURATION_MS = 350;
 const TURN_DURATION_MS = 250;
+
+type MoveAction = 'forward' | 'back' | 'strafeL' | 'strafeR';
+
+function cameraFeelOn(): boolean {
+  return useSettings.getState().shake;
+}
 
 type Action =
   | 'forward'
@@ -43,6 +55,18 @@ export function initInput(): () => void {
     }
     if (state.chestPromptId) {
       if (action === 'cancel') state.closeChestPrompt();
+      return;
+    }
+    if (state.lootHaul) {
+      if (action === 'cancel') state.clearLootHaul();
+      return;
+    }
+    if (state.chestOpeningId) {
+      // Wait for the open beat — no input until the haul modal appears.
+      return;
+    }
+    if (state.pendingLevelUpOffer || state.party?.some((c) => c.pendingPoints > 0)) {
+      // Level-up modal owns input until dismissed (points spent + continue).
       return;
     }
     if (state.campfirePromptId) {
@@ -161,13 +185,13 @@ function apply(action: Action) {
     case 'back': {
       const [dx, dy] = FORWARD_DELTA[logical.facing];
       const sign = action === 'forward' ? 1 : -1;
-      tryMove(logical.x + dx * sign, logical.y + dy * sign);
+      tryMove(logical.x + dx * sign, logical.y + dy * sign, action);
       return;
     }
     case 'strafeL':
     case 'strafeR': {
       const [dx, dy] = strafeDelta(logical.facing, action === 'strafeL' ? 'L' : 'R');
-      tryMove(logical.x + dx, logical.y + dy);
+      tryMove(logical.x + dx, logical.y + dy, action);
       return;
     }
     case 'turnL':
@@ -213,9 +237,14 @@ function tryEngage(triggerX: number, triggerY: number): boolean {
   return true;
 }
 
-function tryMove(nx: number, ny: number) {
+function bumpIfEnabled(dir: BumpDir) {
+  if (cameraFeelOn()) startWallBump(dir);
+}
+
+function tryMove(nx: number, ny: number, move: MoveAction) {
   const game = useGame.getState();
   if (!game.map) return;
+  const bumpDir = bumpDirForStep(move);
   const tile = tileAt(game.map, nx, ny);
   if (isBlocking(tile)) {
     // Door tiles block but interaction is allowed: walking INTO the door
@@ -227,11 +256,13 @@ function tryMove(nx: number, ny: number) {
       );
       if (doorProp) game.promptDoor(doorProp.id);
     }
+    bumpIfEnabled(bumpDir);
     return;
   }
   // Passive showroom/scenery billboards can occupy a tile without becoming
   // enemies, NPCs, or interactable props.
   if (game.map.staticSpriteSpawns.some((s) => s.blocking && s.x === nx && s.y === ny)) {
+    bumpIfEnabled(bumpDir);
     return;
   }
   // Walking into an enemy tile — engage on contact.
@@ -239,12 +270,14 @@ function tryMove(nx: number, ny: number) {
     (e) => e.hp > 0 && e.x === nx && e.y === ny,
   );
   if (onTile) {
+    bumpIfEnabled(bumpDir);
     tryEngage(nx, ny);
     return;
   }
   // Walking into an NPC — talk on contact (NPCs block the tile, like enemies).
   const npcOnTile = game.npcs.find((n) => !n.gone && n.x === nx && n.y === ny);
   if (npcOnTile) {
+    bumpIfEnabled(bumpDir);
     game.interactNpc(npcOnTile.id);
     return;
   }

@@ -1,6 +1,6 @@
 /**
  * Campfire rest/save prompt. Resting fully restores the party and saves the
- * game, but costs one ration — so camps are a managed resource, not free.
+ * game, but costs one ration and lets darkness reclaim this map's far packs.
  */
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
@@ -40,8 +40,9 @@ export function CampfirePrompt() {
         <div className="door-prompt-body">
           <h2>Костёр</h2>
           <p className="door-prompt-text">
-            Привал восстановит HP и ману всей партии и сохранит игру.
-            Стоит 1 паёк. В запасе: {rations}.
+            Привал восстановит здоровье и ману партии. Игра будет сохранена. Отдых требует 1 паёк.
+            Пока вы спите, монстры вернутся в эти залы.
+            В запасе: {rations}.
           </p>
           <div className="door-prompt-buttons">
             <button
