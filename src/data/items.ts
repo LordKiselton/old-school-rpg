@@ -1,5 +1,5 @@
 import type { Attribute, ClassId } from './classes';
-import { SPELLS, type SpellId } from './spells';
+import { SPELLS, isStarterSpell, type SpellId } from './spells';
 import type { DamageType, Resists } from '../combat/damage';
 import { type Dice, avgDice } from '../combat/dice';
 
@@ -767,6 +767,16 @@ const SCROLL_ITEMS: Record<ScrollId, ItemDef> = Object.fromEntries(
 ) as Record<ScrollId, ItemDef>;
 
 export const ITEMS: Record<ItemId, ItemDef> = { ...BASE_ITEMS, ...SCROLL_ITEMS };
+
+/** Scroll loot that only teaches a class starter spell (magic-arrow / cure-light-wounds). */
+export function isStarterSpellScroll(itemId: ItemId): boolean {
+  const def = ITEMS[itemId];
+  return def?.teachesSpell != null && isStarterSpell(def.teachesSpell);
+}
+
+export function filterStarterSpellScrolls<T extends { itemId: ItemId; count: number }>(items: T[]): T[] {
+  return items.filter((it) => !isStarterSpellScroll(it.itemId));
+}
 
 export interface InventoryStack {
   itemId: ItemId;

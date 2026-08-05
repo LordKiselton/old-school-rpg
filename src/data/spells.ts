@@ -244,6 +244,15 @@ export const STARTER_SPELLS: Record<ClassId, SpellId[]> = {
   cleric: ['cure-light-wounds'],
 };
 
+/** Spells granted at L1 — scroll loot should not duplicate these. */
+export const STARTER_SPELL_ID_SET: ReadonlySet<SpellId> = new Set(
+  Object.values(STARTER_SPELLS).flat(),
+);
+
+export function isStarterSpell(spellId: SpellId): boolean {
+  return STARTER_SPELL_ID_SET.has(spellId);
+}
+
 /** All spell ids learnable by a class (used by scrolls / level-up offers). */
 export function spellsForClass(classId: ClassId): SpellId[] {
   return (Object.keys(SPELLS) as SpellId[]).filter((id) => SPELLS[id].classes.includes(classId));

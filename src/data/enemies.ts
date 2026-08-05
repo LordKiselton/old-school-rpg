@@ -1,4 +1,5 @@
 import type { ItemId } from './items';
+import { filterStarterSpellScrolls } from './items';
 import type { Resists, DamageType } from '../combat/damage';
 import { RESIST, STRONG_RESIST, WEAK, IMMUNE } from '../combat/damage';
 import type { Dice } from '../combat/dice';
@@ -404,7 +405,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ignoreDefense: true,
     lootTable: [
       { itemId: 'potion-mana', count: 1, chance: 0.12 },
-      { itemId: 'scroll-magic-arrow', count: 1, chance: 0.12 },
+      { itemId: 'scroll-fireball', count: 1, chance: 0.1 },
       { itemId: 'scroll-frost-shard', count: 1, chance: 0.08 },
     ],
     spritePaths: {
@@ -853,5 +854,5 @@ export function rollEnemyLoot(def: EnemyDef): { itemId: ItemId; count: number }[
       drops.push({ itemId: entry.itemId, count: entry.count });
     }
   }
-  return drops;
+  return filterStarterSpellScrolls(drops);
 }

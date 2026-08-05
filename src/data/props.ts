@@ -1,4 +1,5 @@
 import type { ItemId } from './items';
+import { filterStarterSpellScrolls } from './items';
 
 export type PropType = 'campfire' | 'chest' | 'door';
 
@@ -78,20 +79,20 @@ export type ChestTier = 'common' | 'fine' | 'great';
 /** Cheap chests — curiosity over pantry: scrolls, light gear, rare supply. */
 const COMMON_LOOT: ChestLoot[] = [
   // ── Scrolls (tier 1) ───────────────────────────────────────────────────
-  { items: [{ itemId: 'scroll-magic-arrow', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [10, 18] },
-  { items: [{ itemId: 'scroll-cure-light-wounds', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [10, 18] },
+  { items: [{ itemId: 'scroll-fireball', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [10, 18] },
+  { items: [{ itemId: 'scroll-smite', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [10, 18] },
   { items: [{ itemId: 'scroll-smite', count: 1 }, { itemId: 'oak-wand', count: 1 }], gold: [12, 20] },
   { items: [{ itemId: 'scroll-venom-bolt', count: 1 }, { itemId: 'dagger', count: 1 }], gold: [12, 22] },
   { items: [{ itemId: 'scroll-fireball', count: 1 }], gold: [14, 24] },
   { items: [{ itemId: 'scroll-holy-bolt', count: 1 }], gold: [14, 24] },
   // ── Light gear / keys ──────────────────────────────────────────────────
-  { items: [{ itemId: 'oak-wand', count: 1 }, { itemId: 'scroll-magic-arrow', count: 1 }], gold: [12, 20] },
-  { items: [{ itemId: 'silver-key', count: 1 }, { itemId: 'scroll-cure-light-wounds', count: 1 }], gold: [10, 18] },
+  { items: [{ itemId: 'oak-wand', count: 1 }, { itemId: 'scroll-venom-bolt', count: 1 }], gold: [12, 20] },
+  { items: [{ itemId: 'silver-key', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [10, 18] },
   { items: [{ itemId: 'leather-armor', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [12, 22] },
   { items: [{ itemId: 'mage-robe', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [12, 22] },
   // ── Sparse supplies (not the default payoff) ───────────────────────────
   { items: [{ itemId: 'potion-health', count: 1 }, { itemId: 'scroll-smite', count: 1 }], gold: [8, 16] },
-  { items: [{ itemId: 'rations', count: 1 }, { itemId: 'scroll-magic-arrow', count: 1 }], gold: [8, 14] },
+  { items: [{ itemId: 'rations', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [8, 14] },
 ];
 
 /** Guarded / locked / trapped — fine gear + mid scrolls; supplies as garnish. */
@@ -198,7 +199,7 @@ export function rollChestLoot(tier: ChestTier = 'common'): ChestLoot {
   const t = tables[Math.floor(Math.random() * tables.length)];
   const [min, max] = t.gold;
   return {
-    items: t.items.map((i) => ({ ...i })),
+    items: filterStarterSpellScrolls(t.items.map((i) => ({ ...i }))),
     gold: [Math.floor(Math.random() * (max - min + 1)) + min, 0],
   };
 }
