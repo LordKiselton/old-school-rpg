@@ -105,6 +105,10 @@ export interface AttackOpts {
   dtype?: DamageType;
   /** Skip physical defense subtraction. */
   ignoreDefense?: boolean;
+  /** Extra flat to-hit (rogue mark, etc.). */
+  accuracyBonus?: number;
+  /** Extra flat damage on a landed hit (rogue mark, etc.). */
+  damageBonus?: number;
 }
 
 export function rollAttack(
@@ -120,7 +124,10 @@ export function rollAttack(
   // Accuracy scales off the attacker's weapon stat (halved → smooth, no wall);
   // dodge off the target's DEX (halved likewise).
   const d20 = rollD(20);
-  const hitRoll = d20 + Math.floor(getAccuracyStat(attacker) / 2) + getAccuracy(attacker);
+  const hitRoll = d20
+    + Math.floor(getAccuracyStat(attacker) / 2)
+    + getAccuracy(attacker)
+    + (opts.accuracyBonus ?? 0);
   const dodge = HIT_BASE + Math.floor(getDex(target) / 2);
   // D&D swing rule: a natural 1 ALWAYS misses (no sure thing), a natural 20
   // ALWAYS hits AND crits (no hopeless attack) — a 5% floor/ceiling on top of
@@ -138,6 +145,7 @@ export function rollAttack(
     ?? (!('attributes' in attacker) && !!ENEMIES[attacker.type].ignoreDefense);
   const def = ignoreDefense ? 0 : getDefense(target, targetDefending);
   let damage = Math.max(1, rollDice(dice, crit) - def);
+  if (opts.damageBonus) damage = Math.max(1, damage + opts.damageBonus);
   if (opts.damageMult != null) damage = Math.max(1, Math.floor(damage * opts.damageMult));
   // NOTE: elemental/physical RESISTANCE is applied by the caller (damageHero /
   // damageEnemyTyped), not here — so `damage` is the pre-resist raw value.

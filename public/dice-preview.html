@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>d20 wireframe — Багровая Башня</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;700&family=Forum&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ui-bg: #0e1018;
+      --ui-bg-raised: #161a26;
+      --ui-border: #3a4258;
+      --ui-bevel-hi: #7a849c;
+      --ui-text: #e4e8f2;
+      --ui-muted: #8b93a8;
+      --accent: #b58cff;
+      --accent-bright: #d4b8ff;
+      --accent-dim: #6e4fa8;
+      --ok: #3ecf8e;
+      --danger: #e06070;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 50% 28%, #1a1430 0%, #0a0c14 50%, #050508 100%);
+      color: var(--ui-text);
+      font: 18px/1.45 Alegreya, Georgia, serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 20px 40px;
+    }
+    h1 {
+      font-family: Forum, serif;
+      font-size: 28px;
+      color: var(--accent-bright);
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+    .note {
+      color: var(--ui-muted);
+      font-size: 15px;
+      max-width: 520px;
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .note code { color: var(--ui-text); }
+
+    .stage {
+      background: linear-gradient(180deg, var(--ui-bg-raised), var(--ui-bg));
+      border: 2px solid var(--ui-border);
+      box-shadow:
+        inset 1px 1px 0 var(--ui-bevel-hi),
+        inset -1px -1px 0 #1a1e2a,
+        6px 6px 0 rgba(0,0,0,0.55);
+      padding: 18px 18px 14px;
+    }
+    canvas {
+      display: block;
+      width: 360px;
+      height: 360px;
+      background:
+        radial-gradient(ellipse at 50% 45%, #141828 0%, #080a12 70%);
+      border: 1px solid #1a1e2a;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .readout {
+      margin-top: 12px;
+      font-family: Forum, serif;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+      text-align: center;
+      min-height: 1.4em;
+      color: var(--accent-bright);
+    }
+    .readout.ok { color: var(--ok); }
+    .readout.fail { color: var(--danger); }
+    .readout .muted { color: var(--ui-muted); font-family: Alegreya, serif; font-size: 16px; }
+
+    .formula {
+      margin-top: 8px;
+      font-size: 15px;
+      color: var(--ui-muted);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .formula b { color: var(--ui-text); }
+
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      max-width: 420px;
+    }
+    button {
+      font: inherit;
+      font-size: 16px;
+      padding: 8px 14px;
+      background: #080a10;
+      border: 1px solid var(--ui-border);
+      color: var(--ui-muted);
+      cursor: pointer;
+      box-shadow: inset 1px 1px 0 rgba(122,132,156,0.35), inset -1px -1px 0 #1a1e2a;
+    }
+    button:hover { color: var(--ui-text); border-color: var(--accent-dim); }
+    button.primary {
+      color: var(--accent-bright);
+      border-color: var(--accent);
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
+
+    .toggles {
+      margin-top: 14px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--ui-muted);
+    }
+    .toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Процедурный d20 (wireframe)</h1>
+  <p class="note">
+    Числа на гранях, лёгкая пикселизация (low-res + nearest-neighbor).
+    Бросок медленнее, с естественным замедлением. Превью: <code>/dice-preview.html</code>
+  </p>
+
+  <div class="stage">
+    <canvas id="dice" width="360" height="360"></canvas>
+    <div class="readout" id="readout"><span class="muted">нажми «Бросок»</span></div>
+    <div class="formula">d20 + <b>13</b> (ЛОВ) vs DC <b>21</b></div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="btn-roll" type="button">Бросок</button>
+    <button id="btn-crit" type="button">Форс 20</button>
+    <button id="btn-fumble" type="button">Форс 1</button>
+  </div>
+  <div class="toggles">
+    <label><input type="checkbox" id="chk-pixel" checked /> пикселизация</label>
+    <label><input type="checkbox" id="chk-glow" checked /> свечение рёбер</label>
+    <label><input type="checkbox" id="chk-back" checked /> дальние рёбра</label>
+    <label>pixel <input type="range" id="rng-pixel" min="2" max="4" value="3" /></label>
+  </div>
+
+  <script>
+(() => {
+  const canvas = document.getElementById('dice');
+  const ctx = canvas.getContext('2d');
+  const readout = document.getElementById('readout');
+  const btnRoll = document.getElementById('btn-roll');
+  const chkGlow = document.getElementById('chk-glow');
+  const chkBack = document.getElementById('chk-back');
+  const chkPixel = document.getElementById('chk-pixel');
+  const rngPixel = document.getElementById('rng-pixel');
+
+  const buf = document.createElement('canvas');
+  const bctx = buf.getContext('2d');
+
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const STAT = 13;
+  const DC = 21;
+  const CSS_SIZE = 360;
+
+  const raw = [
+    [-1,  PHI, 0], [1,  PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+    [0, -1,  PHI], [0,  1, PHI], [0, -1, -PHI], [0,  1, -PHI],
+    [ PHI, 0, -1], [PHI, 0,  1], [-PHI, 0, -1], [-PHI, 0,  1],
+  ].map(([x, y, z]) => {
+    const L = Math.hypot(x, y, z);
+    return [x / L, y / L, z / L];
+  });
+
+  const faces = [
+    [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+    [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+    [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+    [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1],
+  ];
+
+  // Fixed number per face (1..20).
+  const faceNums = faces.map((_, i) => i + 1);
+
+  let yaw = 0, pitch = 0, roll = 0;
+  let spinning = false;
+  let spinT0 = 0;
+  let spinDur = 2400;
+  let targetYaw = 0, targetPitch = 0, targetRoll = 0;
+  let startYaw = 0, startPitch = 0, startRoll = 0;
+  let result = null;
+  let settleValue = 1;
+  let dirty = true;
+
+  function sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+  function add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+  function scale(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+  function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+  function hypot3(a) { return Math.hypot(a[0], a[1], a[2]); }
+  function normalize(a) {
+    const L = hypot3(a) || 1;
+    return [a[0]/L, a[1]/L, a[2]/L];
+  }
+  function cross(a, b) {
+    return [
+      a[1]*b[2] - a[2]*b[1],
+      a[2]*b[0] - a[0]*b[2],
+      a[0]*b[1] - a[1]*b[0],
+    ];
+  }
+  function faceNormal(vs) {
+    return normalize(cross(sub(vs[1], vs[0]), sub(vs[2], vs[0])));
+  }
+
+  // Per-face local axes (stable paint orientation on each triangle).
+  const faceBasis = faces.map((f) => {
+    const vs = f.map((i) => raw[i]);
+    const n = faceNormal(vs);
+    const worldUp = [0, 1, 0];
+    let vPref = sub(worldUp, scale(n, dot(worldUp, n)));
+    if (hypot3(vPref) < 0.2) vPref = sub([1, 0, 0], scale(n, n[0]));
+    vPref = normalize(vPref);
+    const u = normalize(cross(vPref, n));
+    const v = cross(n, u);
+    return { n, u, v };
+  });
+
+  const edgeKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const edges = [];
+  {
+    const seen = new Set();
+    for (const f of faces) {
+      for (let i = 0; i < 3; i++) {
+        const a = f[i], b = f[(i + 1) % 3];
+        const k = edgeKey(a, b);
+        if (!seen.has(k)) {
+          seen.add(k);
+          edges.push([a, b]);
+        }
+      }
+    }
+  }
+
+  function rotX(v, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [v[0], v[1]*c - v[2]*s, v[1]*s + v[2]*c];
+  }
+  function rotY(v, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [v[0]*c + v[2]*s, v[1], -v[0]*s + v[2]*c];
+  }
+  function rotZ(v, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [v[0]*c - v[1]*s, v[0]*s + v[1]*c, v[2]];
+  }
+
+  function transformPoint(v, y, p, r) {
+    // Yaw → pitch → roll (matches orientationForFace)
+    let q = rotY(v, y);
+    q = rotX(q, p);
+    q = rotZ(q, r);
+    return q;
+  }
+
+  function project(v, w, h) {
+    const dist = 3.35;
+    const z = v[2] + dist;
+    const s = (Math.min(w, h) * 0.40) / z;
+    return [w * 0.5 + v[0] * s * dist, h * 0.52 - v[1] * s * dist, v[2]];
+  }
+
+  function faceCenter(vs) {
+    return [
+      (vs[0][0]+vs[1][0]+vs[2][0])/3,
+      (vs[0][1]+vs[1][1]+vs[2][1])/3,
+      (vs[0][2]+vs[1][2]+vs[2][2])/3,
+    ];
+  }
+
+  /** Rotate so face `fi` normal maps to +Z, number upright on screen. */
+  function orientationForFace(fi) {
+    const basis = faceBasis[fi];
+    const n = basis.n;
+    // 1) Yaw around Y: bring normal into YZ plane (x → 0)
+    const yaw = -Math.atan2(n[0], n[2]);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const ny = n[1];
+    const nz = -n[0] * sy + n[2] * cy;
+    // 2) Pitch around X: bring normal to +Z (y → 0)
+    const pitch = Math.atan2(ny, nz);
+    // 3) Roll around Z: face-local "up" → screen up (+Y)
+    const v = transformPoint(basis.v, yaw, pitch, 0);
+    const roll = Math.atan2(v[0], v[1]);
+    return { yaw, pitch, roll };
+  }
+
+  // Soft start + long settle (dice feel)
+  function easeDice(t) {
+    const a = 1 - Math.pow(1 - t, 3);
+    const b = 1 - Math.pow(1 - t, 5);
+    return a * 0.35 + b * 0.65;
+  }
+
+  function resizeBuffers() {
+    const px = chkPixel.checked ? (+rngPixel.value | 0) : 1;
+    const internal = Math.round(CSS_SIZE / px);
+    buf.width = internal;
+    buf.height = internal;
+    canvas.width = CSS_SIZE;
+    canvas.height = CSS_SIZE;
+    dirty = true;
+  }
+
+  function drawWire(g, w, h, y, p, r) {
+    const verts = raw.map((v) => transformPoint(v, y, p, r));
+    const px = Math.max(0.65, w / 180); // stroke scale vs internal res
+    const cam = [0, 0, 1];
+
+    g.strokeStyle = 'rgba(181,140,255,0.12)';
+    g.lineWidth = px;
+    g.beginPath();
+    g.ellipse(w * 0.5, h * 0.84, w * 0.26, h * 0.045, 0, 0, Math.PI * 2);
+    g.stroke();
+
+    const tris = faces.map((f, fi) => {
+      const vs = f.map((i) => verts[i]);
+      const n = faceNormal(vs);
+      const facing = dot(n, cam);
+      const depth = (vs[0][2] + vs[1][2] + vs[2][2]) / 3;
+      return { fi, vs, n, facing, depth };
+    });
+
+    for (const t of tris) {
+      if (t.facing <= 0.02) continue;
+      const pts = t.vs.map((v) => project(v, w, h));
+      const a = 0.035 + 0.06 * t.facing;
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      g.lineTo(pts[1][0], pts[1][1]);
+      g.lineTo(pts[2][0], pts[2][1]);
+      g.closePath();
+      g.fillStyle = `rgba(90, 100, 140, ${a})`;
+      g.fill();
+    }
+
+    const drawn = edges.map(([ia, ib]) => {
+      const a = verts[ia], b = verts[ib];
+      const midZ = (a[2] + b[2]) / 2;
+      const pa = project(a, w, h);
+      const pb = project(b, w, h);
+      const depthT = (midZ + 1) / 2;
+      return { pa, pb, midZ, depthT };
+    });
+    drawn.sort((a, b) => a.midZ - b.midZ);
+
+    for (const e of drawn) {
+      const isBack = e.depthT < 0.42;
+      if (isBack && !chkBack.checked) continue;
+
+      const alpha = isBack
+        ? 0.18 + 0.22 * e.depthT
+        : 0.45 + 0.55 * e.depthT;
+      const width = (isBack ? 1 : 1.2 + 0.7 * e.depthT) * px;
+
+      if (chkGlow.checked && !isBack) {
+        g.strokeStyle = `rgba(181,140,255,${0.12 + 0.18 * e.depthT})`;
+        g.lineWidth = width + 2.2 * px;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(e.pa[0], e.pa[1]);
+        g.lineTo(e.pb[0], e.pb[1]);
+        g.stroke();
+      }
+
+      if (isBack) {
+        g.strokeStyle = `rgba(122,132,156,${alpha})`;
+        g.setLineDash([2 * px, 3 * px]);
+      } else {
+        const t = Math.min(1, Math.max(0, (e.depthT - 0.4) / 0.6));
+        const rC = Math.round(122 + (212 - 122) * t);
+        const gC = Math.round(132 + (184 - 132) * t);
+        const bC = Math.round(156 + (255 - 156) * t);
+        g.strokeStyle = `rgba(${rC},${gC},${bC},${alpha})`;
+        g.setLineDash([]);
+      }
+      g.lineWidth = width;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(e.pa[0], e.pa[1]);
+      g.lineTo(e.pb[0], e.pb[1]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+
+    // Numbers painted in each face's plane (front faces only)
+    const frontFaces = tris
+      .filter((t) => t.facing > 0.02)
+      .sort((a, b) => a.depth - b.depth);
+
+    for (const t of frontFaces) {
+      const basis = faceBasis[t.fi];
+      const n = normalize(transformPoint(basis.n, y, p, r));
+      if (dot(n, cam) <= 0.02) continue;
+
+      const uW = normalize(transformPoint(basis.u, y, p, r));
+      const vW = normalize(transformPoint(basis.v, y, p, r));
+
+      const c3 = faceCenter(t.vs);
+      const origin = add(c3, scale(n, 0.07));
+
+      // Glyph extent in model units — numbers ride the triangle
+      const glyph = 0.34;
+      const o = project(origin, w, h);
+      const pu = project(add(origin, scale(uW, glyph)), w, h);
+      // Canvas text +Y goes down; face "up" is v — flip so glyphs read correctly
+      const pv = project(add(origin, scale(vW, -glyph)), w, h);
+
+      const ax = pu[0] - o[0], ay = pu[1] - o[1];
+      const bx = pv[0] - o[0], by = pv[1] - o[1];
+      const area = Math.abs(ax * by - ay * bx);
+      if (area < 1.5) continue;
+
+      const label = String(faceNums[t.fi]);
+      const alpha = 0.28 + 0.72 * Math.min(1, Math.max(0, t.facing));
+
+      g.save();
+      g.setTransform(ax, ay, bx, by, o[0], o[1]);
+      g.font = '700 1px Forum, Georgia, serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      // Soft dark underlay so number reads on glowing edges
+      g.fillStyle = `rgba(8,10,18,${alpha * 0.55})`;
+      g.fillText(label, 0.04, 0.05);
+      g.fillStyle = `rgba(240,234,255,${alpha})`;
+      g.fillText(label, 0, 0);
+      g.restore();
+    }
+
+    // Highlight frontmost face outline
+    const front = frontFaces.slice().sort((a, b) => b.facing - a.facing)[0];
+    if (front) {
+      const pts = front.vs.map((v) => project(v, w, h));
+      g.strokeStyle = 'rgba(212,184,255,0.5)';
+      g.lineWidth = 1.4 * px;
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      g.lineTo(pts[1][0], pts[1][1]);
+      g.lineTo(pts[2][0], pts[2][1]);
+      g.closePath();
+      g.stroke();
+    }
+  }
+
+  function paint() {
+    const w = buf.width, h = buf.height;
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, w, h);
+
+    const grd = bctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.55);
+    grd.addColorStop(0, '#141828');
+    grd.addColorStop(1, '#080a12');
+    bctx.fillStyle = grd;
+    bctx.fillRect(0, 0, w, h);
+
+    // Scale stroke widths implicitly via smaller buffer
+    drawWire(bctx, w, h, yaw, pitch, roll);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
+    dirty = false;
+  }
+
+  function setReadout(kind, text, sub) {
+    readout.className = 'readout' + (kind ? ' ' + kind : '');
+    readout.innerHTML = text + (sub ? ` <span class="muted">${sub}</span>` : '');
+  }
+
+  function rollTo(forced) {
+    if (spinning) return;
+    const value = forced ?? (1 + Math.floor(Math.random() * 20));
+    settleValue = value;
+    const orient = orientationForFace(value - 1);
+
+    // 1–2 turns — enough motion, not a blender
+    const spinsY = 1 + Math.floor(Math.random() * 2);
+    const spinsP = 1;
+    targetYaw = orient.yaw + spinsY * Math.PI * 2;
+    targetPitch = orient.pitch + spinsP * Math.PI * 2;
+    targetRoll = orient.roll + spinsY * Math.PI * 2;
+    startYaw = yaw;
+    startPitch = pitch;
+    startRoll = roll;
+
+    spinning = true;
+    spinT0 = performance.now();
+    spinDur = 2200 + Math.random() * 600; // ~2.2–2.8s
+    result = null;
+    setReadout('', '…', 'бросок');
+    btnRoll.disabled = true;
+  }
+
+  function tick(now) {
+    if (spinning) {
+      const t = Math.min(1, (now - spinT0) / spinDur);
+      const e = easeDice(t);
+      yaw = startYaw + (targetYaw - startYaw) * e;
+      pitch = startPitch + (targetPitch - startPitch) * e;
+      roll = startRoll + (targetRoll - startRoll) * e;
+      dirty = true;
+
+      if (t >= 1) {
+        spinning = false;
+        const o = orientationForFace(settleValue - 1);
+        yaw = o.yaw;
+        pitch = o.pitch;
+        roll = o.roll;
+        result = settleValue;
+        const total = result + STAT;
+        const fumble = result === 1;
+        const crit = result === 20;
+        const ok = crit || (!fumble && total >= DC);
+        if (fumble) setReadout('fail', `d20 → ${result}`, 'провал!');
+        else if (crit) setReadout('ok', `d20 → ${result}`, 'крит!');
+        else if (ok) setReadout('ok', `d20 → ${result}`, `${total} ≥ ${DC}`);
+        else setReadout('fail', `d20 → ${result}`, `${total} < ${DC}`);
+        btnRoll.disabled = false;
+        dirty = true;
+      }
+    }
+
+    if (dirty || spinning) paint();
+    requestAnimationFrame(tick);
+  }
+
+  btnRoll.addEventListener('click', () => rollTo());
+  document.getElementById('btn-crit').addEventListener('click', () => rollTo(20));
+  document.getElementById('btn-fumble').addEventListener('click', () => rollTo(1));
+  chkGlow.addEventListener('change', () => { dirty = true; });
+  chkBack.addEventListener('change', () => { dirty = true; });
+  chkPixel.addEventListener('change', () => { resizeBuffers(); });
+  rngPixel.addEventListener('input', () => { resizeBuffers(); });
+
+  // Rest pose: face 15 toward camera, completely still
+  const o0 = orientationForFace(14);
+  yaw = o0.yaw;
+  pitch = o0.pitch;
+  roll = o0.roll;
+  resizeBuffers();
+  requestAnimationFrame(tick);
+})();
+  </script>
+</body>
+</html>

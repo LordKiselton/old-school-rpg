@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UI palette — Багровая Башня</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;700&family=Forum&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050508;
+      color: #c8c8d0;
+      font: 16px/1.4 system-ui, sans-serif;
+      padding: 24px;
+    }
+    h1.page {
+      font-family: Forum, serif;
+      color: #e8e0c8;
+      font-size: 26px;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+    .note {
+      color: #8a8a98;
+      font-size: 14px;
+      margin-bottom: 22px;
+      max-width: 820px;
+    }
+    .note code { color: #b0b0c0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 18px;
+    }
+
+    /* —— shared mock panel —— */
+    .card {
+      --bg: #1d1c14;
+      --raised: #252318;
+      --border: #4a4636;
+      --bevel-hi: #6a6346;
+      --bevel-lo: #0e0d0a;
+      --text: #e8e0c8;
+      --muted: #c8b88a;
+      --accent: #ffd76b;
+      --accent-bright: #ffe6a0;
+      --metal: #aa9966;
+      --gold: #ffd76b;
+      --hp: #6ab06a;
+      --mana: #6a8ab0;
+      --danger: #e07070;
+      --rarity-fine: #7aaf7a;
+      --rarity-rare: #6a9ad4;
+      --rarity-unique: #b58cff;
+
+      background:
+        linear-gradient(180deg, color-mix(in srgb, var(--raised) 80%, #000), var(--bg));
+      border: 2px solid var(--border);
+      box-shadow:
+        inset 1px 1px 0 var(--bevel-hi),
+        inset -1px -1px 0 var(--bevel-lo),
+        4px 4px 0 rgba(0,0,0,0.65);
+      padding: 16px 18px 14px;
+      color: var(--text);
+      font-family: Alegreya, serif;
+      image-rendering: pixelated;
+    }
+    .card.current { outline: 2px solid #82c882; outline-offset: 3px; }
+    .card.pick { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .tag {
+      display: inline-block;
+      font: 11px/1 ui-monospace, monospace;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      margin-bottom: 8px;
+      border: 1px solid;
+    }
+    .tag.now { color: #82c882; border-color: #3a5a3a; }
+    .tag.rec { color: var(--accent-bright); border-color: var(--accent); }
+    .tag.alt { color: var(--muted); border-color: var(--border); }
+
+    .pair-name {
+      font-family: Forum, serif;
+      font-size: 15px;
+      color: var(--accent-bright);
+      letter-spacing: 0.04em;
+      margin-bottom: 12px;
+    }
+
+    .swatches {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border: 1px solid #000;
+      box-shadow: inset 1px 1px 0 rgba(255,255,255,0.25), inset -1px -1px 0 rgba(0,0,0,0.5);
+    }
+
+    .title-row {
+      font-family: Forum, serif;
+      font-size: 24px;
+      color: var(--accent-bright);
+      letter-spacing: 0.04em;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 2px solid var(--border);
+      /* VGA dither strip under title */
+      background-image:
+        linear-gradient(var(--bg), var(--bg)),
+        repeating-linear-gradient(
+          90deg,
+          var(--accent) 0 2px,
+          transparent 2px 4px
+        );
+      background-size: 100% calc(100% - 2px), 100% 2px;
+      background-position: top, bottom;
+      background-repeat: no-repeat;
+    }
+
+    .tabs { display: flex; gap: 0; margin-bottom: 12px; }
+    .tab {
+      flex: 1;
+      text-align: center;
+      padding: 8px 6px;
+      font-size: 15px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: default;
+    }
+    .tab.on {
+      background: var(--raised);
+      color: var(--accent-bright);
+      border-color: var(--accent);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 17px;
+      font-family: Alegreya, serif;
+      margin-top: 6px;
+      box-shadow: inset 1px 1px 0 var(--bevel-hi);
+    }
+    .btn .right { float: right; color: var(--accent); font-size: 14px; }
+    .btn.danger {
+      border-left-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .bars { display: grid; gap: 6px; margin: 12px 0; }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .bar-row b { width: 36px; color: var(--text); font-weight: 400; }
+    .bar {
+      flex: 1;
+      height: 12px;
+      background: #000;
+      border: 1px solid var(--border);
+      box-shadow: inset 1px 1px 0 #000;
+    }
+    .bar > i {
+      display: block;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+    .bar.hp > i {
+      width: 72%;
+      background:
+        repeating-linear-gradient(90deg, var(--hp) 0 3px, color-mix(in srgb, var(--hp) 70%, #000) 3px 4px);
+    }
+    .bar.mp > i {
+      width: 45%;
+      background:
+        repeating-linear-gradient(90deg, var(--mana) 0 3px, color-mix(in srgb, var(--mana) 70%, #000) 3px 4px);
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+    .chip {
+      font-size: 13px;
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .chip.gold { color: var(--gold); border-color: var(--gold); }
+    .chip.fine { color: var(--rarity-fine); border-color: var(--rarity-fine); }
+    .chip.rare { color: var(--rarity-rare); border-color: var(--rarity-rare); }
+    .chip.unique { color: var(--rarity-unique); border-color: var(--rarity-unique); }
+    .chip.lvl { color: var(--gold); border-color: var(--accent); background: color-mix(in srgb, var(--raised) 70%, var(--gold)); }
+
+    .body-line {
+      font-size: 16px;
+      color: var(--text);
+      margin: 8px 0 4px;
+    }
+    .muted-line { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+
+    .meta {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      font-family: system-ui, sans-serif;
+    }
+
+    /* —— palettes —— */
+    .p-now {
+      --bg: #1d1c14; --raised: #252318; --border: #4a4636;
+      --bevel-hi: #6a6346; --bevel-lo: #0e0d0a;
+      --text: #e8e0c8; --muted: #c8b88a;
+      --accent: #ffd76b; --accent-bright: #ffe6a0; --metal: #aa9966;
+      --gold: #ffd76b; --hp: #6ab06a; --mana: #6a8ab0; --danger: #e07070;
+      --rarity-fine: #7aaf7a; --rarity-rare: #6a9ad4; --rarity-unique: #c9a0ff;
+    }
+    .p-a {
+      --bg: #0e1018; --raised: #161a26; --border: #3a4258;
+      --bevel-hi: #7a849c; --bevel-lo: #1a1e2a;
+      --text: #e4e8f2; --muted: #8b93a8;
+      --accent: #b58cff; --accent-bright: #d4b8ff; --metal: #c5cedd;
+      --gold: #f0c14a; --hp: #3ecf8e; --mana: #5eb0ff; --danger: #e06070;
+      --rarity-fine: #3ecf8e; --rarity-rare: #5eb0ff; --rarity-unique: #b58cff;
+    }
+    .p-b {
+      --bg: #0c1220; --raised: #141c30; --border: #3d4a6a;
+      --bevel-hi: #7a8ab0; --bevel-lo: #0a101c;
+      --text: #e8eef8; --muted: #7e8aa8;
+      --accent: #6eb6ff; --accent-bright: #a8d4ff; --metal: #c5d0e8;
+      --gold: #f2c85a; --hp: #4ad9a0; --mana: #7ec8ff; --danger: #e07080;
+      --rarity-fine: #4ad9a0; --rarity-rare: #6eb6ff; --rarity-unique: #c49bff;
+    }
+    .p-c {
+      --bg: #120e14; --raised: #1c151c; --border: #4a3848;
+      --bevel-hi: #8a7080; --bevel-lo: #0a080c;
+      --text: #f0e8ef; --muted: #9a8896;
+      --accent: #e07090; --accent-bright: #ff9bb0; --metal: #b8b0c0;
+      --gold: #f0c14a; --hp: #3ecf8e; --mana: #9b7aff; --danger: #ff5060;
+      --rarity-fine: #3ecf8e; --rarity-rare: #9b7aff; --rarity-unique: #e07090;
+    }
+    .p-d {
+      --bg: #0c1210; --raised: #141c18; --border: #3a4a42;
+      --bevel-hi: #6a8a78; --bevel-lo: #080c0a;
+      --text: #e6f0ea; --muted: #849690;
+      --accent: #4ecf9a; --accent-bright: #8aefc4; --metal: #b0c8bc;
+      --gold: #f0c14a; --hp: #2ab87a; --mana: #6eb6ff; --danger: #e06070;
+      --rarity-fine: #4ecf9a; --rarity-rare: #6eb6ff; --rarity-unique: #b58cff;
+    }
+
+    .dungeon-strip {
+      margin: 20px 0 10px;
+      height: 48px;
+      border: 2px solid #3a3020;
+      background:
+        repeating-linear-gradient(90deg, #2a2218 0 16px, #3a3020 16px 18px),
+        linear-gradient(180deg, #4a3a28, #1a140e);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      color: #c8b070;
+      font-size: 13px;
+      font-family: system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="page">Сравнение UI-палитр</h1>
+  <p class="note">
+    Как со шрифтами: одна и та же панель (вкладки, кнопки, HP/мана, редкость, level-up), меняются только цвета.
+    Сверху — полоска «данж» (коричнево-жёлтый), чтобы сразу видеть контраст UI к миру.
+    Открой через dev-server: <code>/ui-palette-preview.html</code>
+    · спека: <code>art/ui-palette.md</code>
+  </p>
+
+  <div class="dungeon-strip">фон данжа (камень) — UI должен от него отрываться, не сливаться</div>
+
+  <div class="grid">
+
+    <article class="card p-now current">
+      <div class="tag now">сейчас в игре</div>
+      <div class="pair-name">NOW · Gold on dark (болото)</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#1d1c14" title="bg"></div>
+        <div class="swatch" style="background:#c8b88a" title="muted"></div>
+        <div class="swatch" style="background:#ffd76b" title="accent"></div>
+        <div class="swatch" style="background:#6ab06a" title="hp"></div>
+        <div class="swatch" style="background:#6a8ab0" title="mana"></div>
+      </div>
+      <div class="title-row">Инвентарь</div>
+      <div class="tabs">
+        <div class="tab on">Снаряжение</div>
+        <div class="tab">Рюкзак</div>
+        <div class="tab">Журнал</div>
+      </div>
+      <div class="body-line">Альрик · Рыцарь · ур. 4</div>
+      <div class="muted-line">Залы Чешуйчатых — сундук с ловушкой.</div>
+      <div class="bars">
+        <div class="bar-row"><b>HP</b><div class="bar hp"><i></i></div></div>
+        <div class="bar-row"><b>MP</b><div class="bar mp"><i></i></div></div>
+      </div>
+      <div class="chips">
+        <span class="chip gold">★ 240</span>
+        <span class="chip fine">Fine</span>
+        <span class="chip rare">Rare</span>
+        <span class="chip unique">Unique</span>
+        <span class="chip lvl">↑ Level up</span>
+      </div>
+      <div class="btn">Продолжить <span class="right">Enter</span></div>
+      <div class="btn">Настройки</div>
+      <div class="btn danger">Партия пала</div>
+      <p class="meta">Тот же тёплый тон, что у камня данжа → «золото» тонет.</p>
+    </article>
+
+    <article class="card p-a pick">
+      <div class="tag rec">рекомендую</div>
+      <div class="pair-name">A · Arcane Steel</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#0e1018"></div>
+        <div class="swatch" style="background:#8b93a8"></div>
+        <div class="swatch" style="background:#b58cff"></div>
+        <div class="swatch" style="background:#f0c14a"></div>
+        <div class="swatch" style="background:#3ecf8e"></div>
+        <div class="swatch" style="background:#5eb0ff"></div>
+      </div>
+      <div class="title-row">Инвентарь</div>
+      <div class="tabs">
+        <div class="tab on">Снаряжение</div>
+        <div class="tab">Рюкзак</div>
+        <div class="tab">Журнал</div>
+      </div>
+      <div class="body-line">Альрик · Рыцарь · ур. 4</div>
+      <div class="muted-line">Залы Чешуйчатых — сундук с ловушкой.</div>
+      <div class="bars">
+        <div class="bar-row"><b>HP</b><div class="bar hp"><i></i></div></div>
+        <div class="bar-row"><b>MP</b><div class="bar mp"><i></i></div></div>
+      </div>
+      <div class="chips">
+        <span class="chip gold">★ 240</span>
+        <span class="chip fine">Fine</span>
+        <span class="chip rare">Rare</span>
+        <span class="chip unique">Unique</span>
+        <span class="chip lvl">↑ Level up</span>
+      </div>
+      <div class="btn">Продолжить <span class="right">Enter</span></div>
+      <div class="btn">Настройки</div>
+      <div class="btn danger">Партия пала</div>
+      <p class="meta">Холодный уголь + аметист + сталь. Макс. отрыв от данжа. Золото = награда/XP.</p>
+    </article>
+
+    <article class="card p-b">
+      <div class="tag alt">вариант</div>
+      <div class="pair-name">B · Moon Sanctum</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#0c1220"></div>
+        <div class="swatch" style="background:#7e8aa8"></div>
+        <div class="swatch" style="background:#6eb6ff"></div>
+        <div class="swatch" style="background:#f2c85a"></div>
+        <div class="swatch" style="background:#4ad9a0"></div>
+        <div class="swatch" style="background:#c49bff"></div>
+      </div>
+      <div class="title-row">Инвентарь</div>
+      <div class="tabs">
+        <div class="tab on">Снаряжение</div>
+        <div class="tab">Рюкзак</div>
+        <div class="tab">Журнал</div>
+      </div>
+      <div class="body-line">Альрик · Рыцарь · ур. 4</div>
+      <div class="muted-line">Залы Чешуйчатых — сундук с ловушкой.</div>
+      <div class="bars">
+        <div class="bar-row"><b>HP</b><div class="bar hp"><i></i></div></div>
+        <div class="bar-row"><b>MP</b><div class="bar mp"><i></i></div></div>
+      </div>
+      <div class="chips">
+        <span class="chip gold">★ 240</span>
+        <span class="chip fine">Fine</span>
+        <span class="chip rare">Rare</span>
+        <span class="chip unique">Unique</span>
+        <span class="chip lvl">↑ Level up</span>
+      </div>
+      <div class="btn">Продолжить <span class="right">Enter</span></div>
+      <div class="btn">Настройки</div>
+      <div class="btn danger">Партия пала</div>
+      <p class="meta">Сапфир-primary, аметист только на unique. Спокойнее, «ночной храм».</p>
+    </article>
+
+    <article class="card p-c">
+      <div class="tag alt">вариант</div>
+      <div class="pair-name">C · Crimson Arcana</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#120e14"></div>
+        <div class="swatch" style="background:#9a8896"></div>
+        <div class="swatch" style="background:#e07090"></div>
+        <div class="swatch" style="background:#f0c14a"></div>
+        <div class="swatch" style="background:#3ecf8e"></div>
+        <div class="swatch" style="background:#9b7aff"></div>
+      </div>
+      <div class="title-row">Инвентарь</div>
+      <div class="tabs">
+        <div class="tab on">Снаряжение</div>
+        <div class="tab">Рюкзак</div>
+        <div class="tab">Журнал</div>
+      </div>
+      <div class="body-line">Альрик · Рыцарь · ур. 4</div>
+      <div class="muted-line">Залы Чешуйчатых — сундук с ловушкой.</div>
+      <div class="bars">
+        <div class="bar-row"><b>HP</b><div class="bar hp"><i></i></div></div>
+        <div class="bar-row"><b>MP</b><div class="bar mp"><i></i></div></div>
+      </div>
+      <div class="chips">
+        <span class="chip gold">★ 240</span>
+        <span class="chip fine">Fine</span>
+        <span class="chip rare">Rare</span>
+        <span class="chip unique">Unique</span>
+        <span class="chip lvl">↑ Level up</span>
+      </div>
+      <div class="btn">Продолжить <span class="right">Enter</span></div>
+      <div class="btn">Настройки</div>
+      <div class="btn danger">Партия пала</div>
+      <p class="meta">Багрянец как у колдуна. Риск: CTA и «Партия пала» близки по цвету.</p>
+    </article>
+
+    <article class="card p-d">
+      <div class="tag alt">вариант</div>
+      <div class="pair-name">D · Emerald Reliquary</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#0c1210"></div>
+        <div class="swatch" style="background:#849690"></div>
+        <div class="swatch" style="background:#4ecf9a"></div>
+        <div class="swatch" style="background:#f0c14a"></div>
+        <div class="swatch" style="background:#2ab87a"></div>
+        <div class="swatch" style="background:#6eb6ff"></div>
+      </div>
+      <div class="title-row">Инвентарь</div>
+      <div class="tabs">
+        <div class="tab on">Снаряжение</div>
+        <div class="tab">Рюкзак</div>
+        <div class="tab">Журнал</div>
+      </div>
+      <div class="body-line">Альрик · Рыцарь · ур. 4</div>
+      <div class="muted-line">Залы Чешуйчатых — сундук с ловушкой.</div>
+      <div class="bars">
+        <div class="bar-row"><b>HP</b><div class="bar hp"><i></i></div></div>
+        <div class="bar-row"><b>MP</b><div class="bar mp"><i></i></div></div>
+      </div>
+      <div class="chips">
+        <span class="chip gold">★ 240</span>
+        <span class="chip fine">Fine</span>
+        <span class="chip rare">Rare</span>
+        <span class="chip unique">Unique</span>
+        <span class="chip lvl">↑ Level up</span>
+      </div>
+      <div class="btn">Продолжить <span class="right">Enter</span></div>
+      <div class="btn">Настройки</div>
+      <div class="btn danger">Партия пала</div>
+      <p class="meta">Изумруд-primary. Сильный контраст к данжу, но HP и accent конкурируют.</p>
+    </article>
+
+  </div>
+</body>
+</html>

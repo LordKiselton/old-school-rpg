@@ -15,7 +15,8 @@ export const RARITY_LABEL: Record<Rarity, string> = {
   common: 'Обычный', fine: 'Добротный', rare: 'Редкий', unique: 'Уникальный',
 };
 export const RARITY_COLOR: Record<Rarity, string> = {
-  common: '#cfc09a', fine: '#79c66b', rare: '#5aa9e6', unique: '#c77dff',
+  /* Arcane Steel: metal → emerald → sapphire → amethyst */
+  common: '#c5cedd', fine: '#3ecf8e', rare: '#5eb0ff', unique: '#b58cff',
 };
 
 /** A status applied on a successful hit (interesting weapons / unique aspects).

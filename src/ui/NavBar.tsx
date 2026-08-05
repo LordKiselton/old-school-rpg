@@ -1,6 +1,8 @@
 /** On-screen navigation for the adventure screen — quick access to the
- *  per-hero overlays, journal and settings (mirrors the I/C/B/J hotkeys). */
+ *  per-hero overlays, journal and settings (mirrors the I/C/B/J hotkeys).
+ *  2×3 grid under the minimap column; swaps with combat controls via ui-pop. */
 import { useGame, type Overlay } from '../engine/state';
+import { usePresence, UI_POP_EXIT_MS } from './usePresence';
 
 const BUTTONS: {
   overlay: Exclude<Overlay, null>;
@@ -18,9 +20,13 @@ const BUTTONS: {
 export function NavBar() {
   const overlay = useGame((s) => s.overlay);
   const setOverlay = useGame((s) => s.setOverlay);
+  const scene = useGame((s) => s.scene);
+  const { shown, phase } = usePresence(scene === 'dungeon' ? 'nav' : null, UI_POP_EXIT_MS);
+
+  if (!shown) return null;
 
   return (
-    <div className="nav-bar">
+    <div className={`nav-bar hud-slot-${phase}`}>
       {BUTTONS.map((b) => (
         <button
           key={b.overlay}

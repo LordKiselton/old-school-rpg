@@ -19,6 +19,63 @@ export function rollSkill(statValue: number, dc: number): SkillRoll {
   return { d20, total, success, crit, fumble };
 }
 
+/** UI payload for the in-modal skill-check strip (doors / chests). */
+export type SkillStatLabel = 'ЛОВ' | 'СИЛ';
+
+/** Which world effect to apply after the strip reveal finishes. */
+export type SkillCheckAction =
+  | 'pickLock'
+  | 'disarmTrap'
+  | 'forceChest'
+  | 'pickDoorLock'
+  | 'bashDoor';
+
+export interface SkillCheckResult {
+  ok: boolean;
+  /** Short consequence shown after the formula, e.g. «замок открыт». */
+  outcome: string;
+  /** Present when a d20 was actually rolled. */
+  check?: {
+    d20: number;
+    stat: number;
+    total: number;
+    dc: number;
+    statLabel: SkillStatLabel;
+    crit: boolean;
+    fumble: boolean;
+  };
+  /** Set when the roll is valid — resolve after the UI reveal. */
+  action?: SkillCheckAction;
+  propId?: string;
+}
+
+export function skillCheckResult(
+  roll: SkillRoll,
+  stat: number,
+  dc: number,
+  statLabel: SkillStatLabel,
+  outcomeOk: string,
+  outcomeFail: string,
+  action: SkillCheckAction,
+  propId: string,
+): SkillCheckResult {
+  return {
+    ok: roll.success,
+    outcome: roll.success ? outcomeOk : outcomeFail,
+    action,
+    propId,
+    check: {
+      d20: roll.d20,
+      stat,
+      total: roll.total,
+      dc,
+      statLabel,
+      crit: roll.crit,
+      fumble: roll.fumble,
+    },
+  };
+}
+
 /** The living rogue with the highest DEX — locks & traps are a rogue class
  *  skill, so only rogues may attempt them. */
 export function bestRogue(party: Character[]): Character | null {
@@ -43,15 +100,15 @@ export function bestBruiser(party: Character[]): Character | null {
 }
 
 // Difficulty of dungeon locks/traps (tuned against raw DEX ~10-16).
-export const LOCK_DC = 16;
-export const TRAP_DC = 19;
-export const TRAP_DAMAGE = 10;
-// Brute-force a chest open / bash a door (STR check). Forgiving DC — it's a
-// fallback so a chest/door is never permanently lost, just costly (the trap
-// still bites if you smash a chest without disarming).
-export const FORCE_DC = 13;
-// Picking a door lock is a touch easier than a treasure chest's.
-export const DOOR_LOCK_DC = 15;
+// Starter rogue DEX 13 ≈ lock 65% / trap 55% / door 70% — fails should feel
+// common; high DEX still climbs toward the 95% nat-1 ceiling.
+export const LOCK_DC = 21;
+export const TRAP_DC = 23;
+// Brute-force a chest open / bash a door (STR check). Costly fallback —
+// starter STR 13 ≈ 60%; not a free bypass for lockpicking.
+export const FORCE_DC = 22;
+// Picking a door lock — slightly easier than a treasure chest.
+export const DOOR_LOCK_DC = 20;
 
 /** Rough success odds (%) of `statValue` against `dc`, for UI hints. */
 export function successChance(statValue: number, dc: number): number {

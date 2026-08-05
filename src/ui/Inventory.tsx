@@ -19,7 +19,7 @@ import { ItemIcon } from './ItemIcon';
 import { FrameFx, type FxRect } from './FrameFx';
 import { ItemTooltip, ITEM_TYPE_LABEL, SLOT_LABEL } from './ItemTooltip';
 
-const EQUIP_COLORS = ['#ffd76b', '#fff0b8', '#fff', '#c0c0c0'];
+const EQUIP_COLORS = ['#b58cff', '#d4b8ff', '#fff', '#c5cedd'];
 const HEAL_HP_COLORS = ['#5fb56a', '#82c882', '#b8e8a0', '#fff'];
 const HEAL_MANA_COLORS = ['#5a8db5', '#a8d8ff', '#6a92c8', '#fff'];
 let _fxId = 1;

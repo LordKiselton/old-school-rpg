@@ -151,7 +151,8 @@ export function App() {
         <ParticleOverlay />
         <ToastHost />
         <OverlayLayer />
-        {scene === 'dungeon' && <NavBar />}
+        {/* Keep mounted in combat so nav can ui-pop-out; gates itself via usePresence. */}
+        {(scene === 'dungeon' || scene === 'combat') && <NavBar />}
         <DoorPrompt />
         <ChestPrompt />
         <DialogueOverlay />

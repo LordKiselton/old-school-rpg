@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
  *  `.overlay-root.out` animation durations. */
 export const OVERLAY_EXIT_MS = 160;
 
+/** Exit duration for HUD chrome swap (nav ↔ combat). Match `ui-pop-out`. */
+export const UI_POP_EXIT_MS = 130;
+
 /**
  * Keeps a value (and thus its rendered content) alive through an exit
  * animation. While `value` is set the hook reports it with phase 'in'; when

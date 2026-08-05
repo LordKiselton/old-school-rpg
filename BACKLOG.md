@@ -535,26 +535,22 @@ modular архитектура).
 - **Тематическая зональность** — группы комнат по теме (костяная крипта→скелеты, механический зал→голем, гнилое крыло→некромант/яд); резисты читаются по антуражу.
 - _На будущее (нет механики):_ **vista/окна на арену** — проёмы, открывающие босса/цель заранее (нужен рендер «вида вдаль» сквозь проём).
 
-### Что осталось до публичного демо (приоритет, 2026-08-04)
+### Что осталось до публичного демо (приоритет, 2026-08-05)
 1. **Pre-public UI** — спрятать Test Room; Exit в браузере; убрать «Phase / позже» из листов.
 2. **Level design** — расстановка монстров, объектов, лута; ритм комнат по zone-split картам.
 3. **Balance & length** — честный проход demo-пути (цель 35–45 мин); правки после прохода.
-4. **Outro** — катсцена после колдуна + ясный «демо пройдено» (сейчас только диалог).
-5. **Звук P0** — combat start, death, level-up, loot, campfire, spell cast/impact и др. по `art/sound-brief.md`.
-6. **Visual QA** — idle/иконки; VFX бафов/щитов.
-7. **Friends playtest** — URL + телеметрия воронки; smoke checklist / production URL.
+4. ~~**Outro**~~ — ✅ однокадровая катсцена + modal playtest → меню.
+5. **Звук P0** — отдельная сессия; combat start, death, level-up, loot, campfire, spell cast/impact.
+6. **Visual QA** — idle/иконки; VFX бафов/щитов; **UI palette pass** (см. ниже).
+7. **Friends playtest** — включить телеметрию; smoke checklist / production URL.
 
-_Архив pre-2026-07 (лор-идентичность, D.11 +1 враг, Phase E город…) — см. исторический лог ниже; для demo-crawl не блокирует текущий путь._
+**После блокеров демо (не P0 сейчас):** QoL из Wizardry remake — Inspect→Bestiary, Repeat last, Classic/Comfort → [DESIGN-WIZARDRY-QOL.md](./DESIGN-WIZARDRY-QOL.md).
 
-### Сессия 2026-08-04 — UI shell, wipe cycle, docs sync
-- ✅ Party HUD full-height + quest tracker слева от миникарты; класс·ур. одна строка.
-- ✅ Wipe UI + restart/campfire; settings panels + `ControlsHelp`; confirm выхода.
-- ✅ Шрифты Forum/Alegreya (Handjet — лого); floaters/HP chrome.
-- ✅ Enemy damage buff (ранний armor); `SESSION-SYNC` / README / zone doors синхронизированы с live.
-- ❌ Не закрыто: level design pass, outro, звук P0, Test Room hide, friends playtest.
+### 🎨 Pending: UI color / chrome
+Текущий «gold on dark» читается как грязно-оливковое болото на фоне коричнево-жёлтого данжа. Нужен fantasy accent + old-school gradient/highlights без ломки пиксель-вайба. Спека → после выбора направления (сессия 2026-08-05).
 
 ### 🚨 Pending decisions
-- D.16 Puzzle Infrastructure (yes/no) · Tone & themes · Main-quest нарратив.
+- D.16 Puzzle Infrastructure (yes/no) · Tone & themes · Main-quest нарратив · **UI accent palette**.
 
 ---
 

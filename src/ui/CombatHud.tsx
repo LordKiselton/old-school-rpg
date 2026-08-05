@@ -16,8 +16,23 @@ import { SpellIcon } from './SpellIcon';
 import { Portrait } from '../party/portraits';
 import { ViewportPicker } from './ViewportPicker';
 import { HaulList } from './HaulList';
+import { EnemyInfoPanel } from './EnemyInfoPanel';
+import { usePresence, UI_POP_EXIT_MS } from './usePresence';
+import {
+  canInspectAny,
+  isTypeFullyKnown,
+} from '../data/bestiary';
+import { heroHasCleanableAilment } from '../data/combat-skills';
 
-const ACTION_ICON = { attack: '⚔', defend: '⛨', cast: '✦', item: '⚗' };
+const ACTION_ICON = {
+  attack: '⚔',
+  defend: '⛨',
+  inspect: '✧',
+  mark: '◎',
+  cleanse: '✚',
+  cast: '✦',
+  item: '⚗',
+};
 
 type CastFlow =
   | null
@@ -25,7 +40,10 @@ type CastFlow =
   | { phase: 'pick-target'; spellId: SpellId }
   | { phase: 'item-list' }
   | { phase: 'item-target'; itemId: ItemId }
-  | { phase: 'guard-target' };
+  | { phase: 'guard-target' }
+  | { phase: 'inspect-target' }
+  | { phase: 'mark-target' }
+  | { phase: 'cleanse-target' };
 
 type EnemyStatusKind = 'threat' | 'ward' | 'broken' | 'info';
 
@@ -96,6 +114,8 @@ export function CombatHud() {
   const endCombat = useGame((s) => s.endCombat);
   const returnToMenu = useGame((s) => s.returnToMenu);
   const setHoveredEnemy = useGame((s) => s.setHoveredEnemy);
+  const hoveredEnemyId = useGame((s) => s.hoveredEnemyId);
+  const bestiaryKnowledge = useGame((s) => s.bestiaryKnowledge);
   const visual = useGame((s) => s.visual);
   const animNow = useRafNow(useGame((s) => s.combat != null));
   const loadFromSave = useGame((s) => s.loadFromSave);
@@ -168,6 +188,13 @@ export function CombatHud() {
     restartRunWithParty();
   };
 
+  // Keep combat controls mounted through ui-pop-out when the fight ends (victory
+  // / wipe panel takes over). NavBar does the reverse swap on the adventure side.
+  const { shown: controlsShown, phase: controlsPhase } = usePresence(
+    combat != null && !combat.ended ? 'controls' : null,
+    UI_POP_EXIT_MS,
+  );
+
   if (!combat || !party) return null;
 
   const activeRef = combat.turnOrder[combat.activeIdx];
@@ -206,19 +233,62 @@ export function CombatHud() {
     .map((id) => enemies.find((e) => e.id === id))
     .filter((e): e is typeof enemies[number] => !!e && e.hp > 0);
 
+  // All living foes in this fight (front + waiting / summons) — Inspect list.
+  const fightingEnemies = combat.turnOrder
+    .filter((r) => r.kind === 'enemy')
+    .map((r) => enemies.find((e) => e.id === r.id))
+    .filter((e): e is typeof enemies[number] => !!e && e.hp > 0);
+
   // Currently-targeted enemy: the clicked one if still alive & slotted, else
   // the front-most. Drives melee attacks and single-target enemy spells.
   const slottedIds = slottedEnemies.map((e) => e.id);
+  const fightingIds = fightingEnemies.map((e) => e.id);
   const targetId =
     selectedEnemyId && slottedIds.includes(selectedEnemyId)
       ? selectedEnemyId
       : slottedIds[0] ?? null;
+
+  // Info panel focus: selected → hovered → first living in the fight.
+  const infoFocusId =
+    (selectedEnemyId && fightingIds.includes(selectedEnemyId) && selectedEnemyId)
+    || (hoveredEnemyId && fightingIds.includes(hoveredEnemyId) && hoveredEnemyId)
+    || fightingIds[0]
+    || null;
+
+  const inspectTypes = fightingEnemies.map((e) => e.type);
+  const canInspect = canInspectAny(bestiaryKnowledge, inspectTypes);
+  const canCleanse = aliveAllies.some(heroHasCleanableAilment);
+  const isMage = activeHero?.classId === 'mage';
+  const isRogue = activeHero?.classId === 'rogue';
+  const isCleric = activeHero?.classId === 'cleric';
+  const hunterMark = combat.hunterMark;
 
   // Enemies are clickable for targeting throughout the hero's decision phase
   // (main menu or any sub-menu).
   const heroDeciding = combat.awaitingHero && !!activeHero && !combat.ended;
   const enemiesClickable = heroDeciding;
   const onEnemyClick = (id: string) => {
+    // Inspect mode: click a living foe in the scene to study them.
+    if (castFlow?.phase === 'inspect-target') {
+      const foe = fightingEnemies.find((e) => e.id === id);
+      if (!foe) return;
+      setSelectedEnemyId(id);
+      if (isTypeFullyKnown(bestiaryKnowledge, foe.type)) return;
+      playSfx('ui_click');
+      performAction('inspect', id);
+      setCastFlow(null);
+      return;
+    }
+    // Mark mode: click a foe to paint the hunter's mark.
+    if (castFlow?.phase === 'mark-target') {
+      const foe = fightingEnemies.find((e) => e.id === id);
+      if (!foe) return;
+      setSelectedEnemyId(id);
+      playSfx('ui_click');
+      performAction('mark', id);
+      setCastFlow(null);
+      return;
+    }
     // On the main action menu, a second click on the already-selected enemy
     // performs a basic attack; a first click just selects it.
     if (showActionMenu && !castFlow) {
@@ -282,6 +352,9 @@ export function CombatHud() {
                     ))}
                   </div>
                 )}
+                {hunterMark?.enemyId === e.id && hunterMark.turns > 0 && (
+                  <div className="enemy-mark-tag">МЕТКА · {hunterMark.turns}</div>
+                )}
                 <div className="enemy-bar">
                   <div className="enemy-fill" style={{ width: `${hpPct}%` }} />
                   <span>{e.hp}/{e.hpMax}</span>
@@ -307,8 +380,16 @@ export function CombatHud() {
         onActivate={(p) => { if (p && slottedIds.includes(p.id)) onEnemyClick(p.id); }}
       />
 
-      {!ended && (
-        <div className="combat-controls">
+      {controlsShown && (
+        <div className="combat-right-col">
+          <div className={`enemy-info-slot hud-slot-${controlsPhase}`}>
+            <EnemyInfoPanel
+              enemies={fightingEnemies}
+              focusId={infoFocusId}
+              knowledge={bestiaryKnowledge}
+            />
+          </div>
+          <div className={`combat-controls hud-slot-${controlsPhase}`}>
           <div className="combat-log" ref={logRef}>
             {combat.log.slice(-80).map((entry, i) => (
               <div key={i} className={`log-entry log-${entry.kind}`}>
@@ -354,10 +435,50 @@ export function CombatHud() {
                 <span className="act-icon">{ACTION_ICON.attack}</span>
                 <span>Атаковать</span>
               </button>
-              <button className={`act-btn act-defend${castFlow?.phase === 'guard-target' ? ' open' : ''}`} disabled={!showActionMenu} onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'guard-target' }); }}>
-                <span className="act-icon">{ACTION_ICON.defend}</span>
-                <span>Защита</span>
-              </button>
+              {isMage ? (
+                <button
+                  className={`act-btn act-inspect${castFlow?.phase === 'inspect-target' ? ' open' : ''}`}
+                  disabled={!showActionMenu || !canInspect}
+                  title={
+                    !canInspect
+                      ? 'Все враги в бою уже изучены'
+                      : 'Изучить врага (1 ход)'
+                  }
+                  onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'inspect-target' }); }}
+                >
+                  <span className="act-icon">{ACTION_ICON.inspect}</span>
+                  <span>Изучить</span>
+                </button>
+              ) : isRogue ? (
+                <button
+                  className={`act-btn act-mark${castFlow?.phase === 'mark-target' ? ' open' : ''}`}
+                  disabled={!showActionMenu || fightingEnemies.length === 0}
+                  title="Метка: партия легче попадает и бьёт сильнее (2 раунда)"
+                  onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'mark-target' }); }}
+                >
+                  <span className="act-icon">{ACTION_ICON.mark}</span>
+                  <span>Метка</span>
+                </button>
+              ) : isCleric ? (
+                <button
+                  className={`act-btn act-cleanse${castFlow?.phase === 'cleanse-target' ? ' open' : ''}`}
+                  disabled={!showActionMenu || !canCleanse}
+                  title={
+                    !canCleanse
+                      ? 'Некому снимать недуг'
+                      : 'Снять яд, оглушение, ужас и ослабления (1 ход, без маны)'
+                  }
+                  onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'cleanse-target' }); }}
+                >
+                  <span className="act-icon">{ACTION_ICON.cleanse}</span>
+                  <span>Молитва</span>
+                </button>
+              ) : (
+                <button className={`act-btn act-defend${castFlow?.phase === 'guard-target' ? ' open' : ''}`} disabled={!showActionMenu} onClick={() => { playSfx('ui_open'); setCastFlow({ phase: 'guard-target' }); }}>
+                  <span className="act-icon">{ACTION_ICON.defend}</span>
+                  <span>Защита</span>
+                </button>
+              )}
               <button
                 className={`act-btn act-cast${castFlow?.phase === 'spell-list' || castFlow?.phase === 'pick-target' ? ' open' : ''}`}
                 disabled={!showActionMenu || !canCast}
@@ -384,6 +505,7 @@ export function CombatHud() {
               </button>
             </div>
           </div>
+          </div>
         </div>
       )}
 
@@ -406,6 +528,96 @@ export function CombatHud() {
                 <span className="target-hp">{c.hp}/{c.hpMax}</span>
               </button>
             ))}
+          </div>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>← Отмена</button>
+        </div>
+      )}
+
+      {castFlow?.phase === 'inspect-target' && activeHero && (
+        <div className="action-menu cast-menu">
+          <div className="action-active">
+            Изучить кого? <b>{activeHero.name}</b>
+          </div>
+          <div className="cast-target-list">
+            {fightingEnemies.map((e) => {
+              const def = ENEMIES[e.type];
+              const known = isTypeFullyKnown(bestiaryKnowledge, e.type);
+              return (
+                <button
+                  key={e.id}
+                  className="cast-target-row"
+                  disabled={known}
+                  title={known ? 'Уже полностью изучен' : def.name}
+                  onClick={() => {
+                    playSfx('ui_click');
+                    performAction('inspect', e.id);
+                    setCastFlow(null);
+                  }}
+                >
+                  <span>{def.name}</span>
+                  <span className="target-hp">{known ? 'изучен' : `${e.hp}/${e.hpMax}`}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>← Отмена</button>
+        </div>
+      )}
+
+      {castFlow?.phase === 'mark-target' && activeHero && (
+        <div className="action-menu cast-menu">
+          <div className="action-active">
+            Метка: кого? <b>{activeHero.name}</b>
+          </div>
+          <div className="cast-target-list">
+            {fightingEnemies.map((e) => {
+              const def = ENEMIES[e.type];
+              const on = hunterMark?.enemyId === e.id;
+              return (
+                <button
+                  key={e.id}
+                  className="cast-target-row"
+                  onClick={() => {
+                    playSfx('ui_click');
+                    performAction('mark', e.id);
+                    setCastFlow(null);
+                  }}
+                >
+                  <span>{def.name}{on ? ' · метка' : ''}</span>
+                  <span className="target-hp">{e.hp}/{e.hpMax}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>← Отмена</button>
+        </div>
+      )}
+
+      {castFlow?.phase === 'cleanse-target' && activeHero && (
+        <div className="action-menu cast-menu">
+          <div className="action-active">
+            Молитва: кого? <b>{activeHero.name}</b>
+          </div>
+          <div className="cast-target-list">
+            {aliveAllies.map((c) => {
+              const ok = heroHasCleanableAilment(c);
+              return (
+                <button
+                  key={c.id}
+                  className="cast-target-row ally"
+                  disabled={!ok}
+                  title={ok ? 'Снять недуги' : 'Нет недугов'}
+                  onClick={() => {
+                    playSfx('ui_click');
+                    performAction('cleanse', undefined, c.id);
+                    setCastFlow(null);
+                  }}
+                >
+                  <span>{c.name}</span>
+                  <span className="target-hp">{ok ? 'недуг' : 'чист'}</span>
+                </button>
+              );
+            })}
           </div>
           <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow(null); }}>← Отмена</button>
         </div>

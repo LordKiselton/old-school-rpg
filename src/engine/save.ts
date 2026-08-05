@@ -66,6 +66,8 @@ export interface SavedGame {
   quests?: Record<string, QuestProgress>;
   /** Persistent world flags (dialogue/events). */
   flags?: string[];
+  /** Mage Inspect unlocks per enemy type (field ids). Optional — old saves omit. */
+  bestiary?: Record<string, string[]>;
 }
 
 /** Read the raw save string from the current key, falling back once to any

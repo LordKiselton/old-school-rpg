@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>check strip B — Багровая Башня</title>
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;700&family=Forum&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ui-bg-raised: #161a26; --ui-bg-sunken: #080a10; --ui-border: #3a4258;
+      --ui-text: #e4e8f2; --ui-muted: #8b93a8; --accent-bright: #d4b8ff;
+      --ok: #3ecf8e; --danger: #e06070;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% 10%, #161a28 0%, #080a10 55%, #050508 100%);
+      color: var(--ui-text); font: 18px/1.4 Alegreya, Georgia, serif;
+      padding: 28px 20px 40px;
+    }
+    h1 { font-family: Forum, serif; font-size: 26px; color: var(--accent-bright); text-align: center; margin-bottom: 8px; }
+    .lead { text-align: center; color: var(--ui-muted); font-size: 15px; max-width: 560px; margin: 0 auto 22px; }
+    .stage {
+      max-width: 420px; margin: 0 auto; background: var(--ui-bg-sunken);
+      border: 2px solid var(--accent-bright); box-shadow: 6px 6px 0 rgba(0,0,0,0.75);
+      padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    h2 { font-family: Forum, serif; font-size: 22px; color: var(--accent-bright); }
+    .blurb { color: var(--ui-muted); font-style: italic; font-size: 16px; }
+    .check-strip {
+      border: 1px solid var(--ui-border); background: var(--ui-bg-raised);
+      padding: 10px 12px; min-height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    }
+    .dc { color: var(--ui-muted); font-size: 16px; }
+    .dc b { color: var(--ui-text); }
+    .line {
+      font-family: Forum, serif; font-size: 20px; font-variant-numeric: tabular-nums;
+      color: var(--ui-text); min-height: 1.25em;
+    }
+    .line.ok { color: var(--ok); }
+    .line.fail { color: var(--danger); }
+    .btn {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--ui-bg-raised); border: 1px solid var(--ui-border); color: var(--ui-text);
+      padding: 10px 12px; font: inherit; font-size: 18px; cursor: pointer; text-align: left;
+    }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .pct { color: var(--ok); font-size: 15px; }
+    .hero { color: var(--ui-muted); font-size: 15px; }
+  </style>
+</head>
+<body>
+  <h1>Полоска проверки (как в игре)</h1>
+  <p class="lead">Сначала крутится только d20 → потом быстро допечатывается остальное. Имя героя справа на кнопке.</p>
+  <div class="stage">
+    <h2>Сундук</h2>
+    <p class="blurb" id="blurb">Заперт на замок.</p>
+    <div class="check-strip">
+      <div class="dc">Сложность <b>21</b> · Ловкость</div>
+      <div class="line" id="line">&nbsp;</div>
+    </div>
+    <button class="btn" id="btn" type="button">
+      <span>Взломать замок <span class="pct">65%</span></span>
+      <span class="hero">Тирис</span>
+    </button>
+  </div>
+  <script>
+(() => {
+  const line = document.getElementById('line');
+  const blurb = document.getElementById('blurb');
+  const btn = document.getElementById('btn');
+  const STAT = 13, DC = 21;
+  let busy = false;
+
+  btn.addEventListener('click', () => {
+    if (busy) return;
+    busy = true; btn.disabled = true;
+    const d20 = 1 + Math.floor(Math.random() * 20);
+    const total = d20 + STAT;
+    const fumble = d20 === 1, crit = d20 === 20;
+    const ok = crit || (!fumble && total >= DC);
+    const outcome = fumble ? 'замок заклинило' : crit || ok ? 'замок открыт' : 'замок заклинило';
+    line.className = 'line';
+    blurb.textContent = 'Заперт на замок.';
+
+    const t0 = performance.now();
+    let last = 0;
+    const append = () => {
+      line.textContent = String(d20);
+      const full = crit ? `${d20} — крит! — ${outcome}`
+        : fumble ? `${d20} — провал! — ${outcome}`
+        : `${d20}+${STAT}=${total} — ${outcome}`;
+      const rest = full.slice(String(d20).length);
+      let i = 0;
+      const id = setInterval(() => {
+        i++;
+        line.textContent = String(d20) + rest.slice(0, i);
+        if (i >= rest.length) {
+          clearInterval(id);
+          line.className = 'line ' + (ok ? 'ok' : 'fail');
+          blurb.textContent = ok ? 'Замок вскрыт.' : 'Замок заклинило намертво.';
+          busy = false; btn.disabled = false;
+        }
+      }, 18);
+    };
+    const tick = (now) => {
+      if (now - last > 70) { line.textContent = String(1 + Math.floor(Math.random() * 20)); last = now; }
+      if (now - t0 >= 1100) append();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+})();
+  </script>
+</body>
+</html>

@@ -16,7 +16,7 @@ import { DIALOGUES, condMet } from '../data/dialogues';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS, ASPECT_LABEL, goldCount, mergeLegacyGold, rollGoldTheft } from '../data/items';
 import { rollChestLoot } from '../data/props';
-import { rollSkill, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC } from '../data/skills';
+import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { playSfx, playHeroHurtSfx } from './audio';
 import { startHitKick } from './cameraFeel';
@@ -37,8 +37,9 @@ import {
   hasPlaytestLog,
 } from '../playtest';
 
-/** Chest-trap damage dice — sprung on every conscious hero. */
-const TRAP_DICE = { n: 2, d: 6 };
+/** Chest-trap damage dice — sprung on every conscious hero.
+ *  3d6 (avg ~10.5) — bites hard, especially mages; rewards disarming. */
+const TRAP_DICE = { n: 3, d: 6 };
 /** Pause after chest sprite flips open before the haul modal (ms). */
 /** Beat after the lid flips open before the loot modal. */
 const CHEST_OPEN_REVEAL_MS = 500;
@@ -92,6 +93,50 @@ import {
 } from '../combat/engine';
 import { clearSave, loadSave, writeSave } from './save';
 import { matchTriggers, firedKey, type TriggerEvent } from './triggers';
+import {
+  MARK_DAMAGE_BONUS,
+  MARK_HIT_BONUS,
+  MARK_TURNS,
+  applyCleanse,
+  heroHasCleanableAilment,
+} from '../data/combat-skills';
+import {
+  BESTIARY_FIELDS,
+  type BestiaryField,
+  type BestiaryKnowledge,
+  isTypeFullyKnown,
+  pickRandomLockedField,
+  withUnlockedField,
+  fieldLabel,
+  fieldValue,
+} from '../data/bestiary';
+
+function parseBestiarySave(raw: Record<string, string[]> | undefined): BestiaryKnowledge {
+  if (!raw) return {};
+  const allowed = new Set<string>(BESTIARY_FIELDS);
+  const out: BestiaryKnowledge = {};
+  for (const [type, fields] of Object.entries(raw)) {
+    if (!Array.isArray(fields)) continue;
+    const cleaned: BestiaryField[] = [];
+    for (const f of fields) {
+      // Legacy unlock id from early Inspect pass.
+      const id = f === 'accuracy' ? 'dodge' : f;
+      if (allowed.has(id) && !cleaned.includes(id as BestiaryField)) {
+        cleaned.push(id as BestiaryField);
+      }
+    }
+    if (cleaned.length > 0) out[type as EnemyType] = cleaned;
+  }
+  return out;
+}
+
+function serializeBestiary(knowledge: BestiaryKnowledge): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [type, fields] of Object.entries(knowledge)) {
+    if (fields && fields.length > 0) out[type] = [...fields];
+  }
+  return out;
+}
 
 export type Scene = 'start' | 'creation' | 'dungeon' | 'combat' | 'map-editor';
 export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings' | 'map';
@@ -229,6 +274,8 @@ export interface GameState extends UiSlice {
   dismissSpecialBanner: (id: number) => void;
   /** World NPCs on the current map. */
   npcs: Npc[];
+  /** Mage Inspect unlocks — permanent per EnemyType (GDD §5). */
+  bestiaryKnowledge: BestiaryKnowledge;
   /** Single persistent world-flag store (dialogue / events / cutscenes / shop /
    *  quests-side-channel). Drives reactivity, "once", and trigger conditions.
    *  CONVENTION — namespaced dotted keys: `event.<name>` (golem-slain),
@@ -278,7 +325,9 @@ export interface GameState extends UiSlice {
   /** Smash a locked/jammed chest open by force (strongest member, STR check).
    *  Always available so a chest is never permanently lost; an armed trap
    *  still springs. */
-  forceChest: (propId: string) => { ok: boolean; text: string };
+  forceChest: (propId: string) => SkillCheckResult;
+  /** Apply a deferred skill-check result after the modal strip finishes. */
+  resolveSkillCheck: (result: SkillCheckResult) => void;
   /** Chest-interaction modal (locked/trapped chests). */
   chestPromptId: string | null;
   promptChest: (propId: string) => void;
@@ -287,8 +336,8 @@ export interface GameState extends UiSlice {
   campfirePromptId: string | null;
   promptCampfire: (propId: string) => void;
   closeCampfirePrompt: () => void;
-  pickLock: (propId: string) => { ok: boolean; text: string };
-  disarmTrap: (propId: string) => { ok: boolean; text: string };
+  pickLock: (propId: string) => SkillCheckResult;
+  disarmTrap: (propId: string) => SkillCheckResult;
   promptDoor: (propId: string) => void;
   closeDoorPrompt: () => void;
   /** Open an unlocked, non-quest door (or traverse a map portal). */
@@ -297,9 +346,9 @@ export interface GameState extends UiSlice {
    *  quest doors. Consumes the key. */
   unlockDoor: (propId: string) => { ok: boolean; text: string };
   /** Rogue picks a normal locked door (chance; jams on failure). */
-  pickDoorLock: (propId: string) => { ok: boolean; text: string };
+  pickDoorLock: (propId: string) => SkillCheckResult;
   /** Strongest member bashes a normal locked door open (chance, retryable). */
-  bashDoor: (propId: string) => { ok: boolean; text: string };
+  bashDoor: (propId: string) => SkillCheckResult;
   equipItem: (heroId: string, itemId: ItemId, hand?: 'leftHand' | 'rightHand') => boolean;
   unequipSlot: (heroId: string, slot: EquipSlot) => boolean;
   markItemSeen: (itemId: ItemId) => void;
@@ -1563,12 +1612,34 @@ export const useGame = create<GameState>((set, get) => {
       nextIdx += 1;
     }
 
+    let nextMark = s.combat.hunterMark;
+    if (nextRound > s.combat.round && nextMark) {
+      const left = nextMark.turns - 1;
+      if (left <= 0) {
+        const foe = s.enemies.find((e) => e.id === nextMark!.enemyId);
+        appendLog({
+          kind: 'info',
+          text: foe
+            ? `Метка с ${ENEMIES[foe.type].name} спадает.`
+            : 'Метка спадает.',
+        });
+        nextMark = null;
+      } else {
+        nextMark = { ...nextMark, turns: left };
+      }
+    }
+    // Mark dies with its target.
+    if (nextMark && !isCombatantAlive({ kind: 'enemy', id: nextMark.enemyId })) {
+      nextMark = null;
+    }
+
     set({
       combat: {
         ...get().combat!,
         activeIdx: nextIdx,
         round: nextRound,
         awaitingHero: false,
+        hunterMark: nextMark,
       },
       defending: clearDefendingForActor(get().defending, get().combat!.turnOrder[nextIdx]),
       guarding: clearGuardingForActor(get().guarding, get().combat!.turnOrder[nextIdx]),
@@ -2092,7 +2163,11 @@ export const useGame = create<GameState>((set, get) => {
         const element = def.element ?? 'dark';
         for (const e of enemyTargets()) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
-          const { final, resistPct } = damageEnemyTyped(e.id, result.amount, element);
+          const markBonus =
+            s.combat!.hunterMark?.enemyId === e.id && s.combat!.hunterMark.turns > 0
+              ? MARK_DAMAGE_BONUS
+              : 0;
+          const { final, resistPct } = damageEnemyTyped(e.id, result.amount + markBonus, element);
           const critTag = result.crit ? ' КРИТ!' : '';
           appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${final}.${critTag}${resistSuffix(element, resistPct)}` });
           pushFloater({ kind: 'damage', dtype: element, crit: result.crit, text: result.crit ? `−${final} КРИТ!` : `−${final}`, target: { kind: 'enemy', enemyId: e.id }, t0: now });
@@ -2650,7 +2725,14 @@ export const useGame = create<GameState>((set, get) => {
     }
 
     const targetDefending = p.target?.kind === 'hero' && s.defending.has(heroTargetId);
-    const outcome = rollAttack(actor, target, !!targetDefending);
+    const marked =
+      p.target?.kind === 'enemy'
+      && s.combat.hunterMark?.enemyId === p.target.id
+      && s.combat.hunterMark.turns > 0;
+    const outcome = rollAttack(actor, target, !!targetDefending, {
+      accuracyBonus: marked && p.actor.kind === 'hero' ? MARK_HIT_BONUS : 0,
+      damageBonus: marked && p.actor.kind === 'hero' ? MARK_DAMAGE_BONUS : 0,
+    });
     // A blessed hero hits harder — add the flat attack buff to a landed blow.
     if (!outcome.miss && 'attributes' in actor && (actor as Character).atkBuff) {
       outcome.damage += (actor as Character).atkBuff!.amount;
@@ -3089,6 +3171,7 @@ export const useGame = create<GameState>((set, get) => {
     lastGoldGainAmount: 0,
     inventory: [],
     seenItems: new Set(),
+    bestiaryKnowledge: {},
     lastLootAt: null,
     lastLootSummary: null,
     lootHaul: null,
@@ -3413,17 +3496,15 @@ export const useGame = create<GameState>((set, get) => {
         traverseDoor(prop);
         return { ok: true, text: `${name} подходит. Дверь отворяется.` };
       }
-      // Normal locked door: a silver key.
+      // Normal locked door: a silver key unlocks; player confirms with «Открыть».
       if (!prop.doorLocked) {
-        traverseDoor(prop);
-        return { ok: true, text: 'Открыто.' };
+        return { ok: true, text: 'Дверь уже не заперта.' };
       }
       if (inventoryCount('silver-key') < 1) {
         return { ok: false, text: 'Нет серебряного ключа.' };
       }
       consumeOneItem('silver-key');
       unlockDoorProp(prop.id);
-      traverseDoor(prop);
       return { ok: true, text: 'Серебряный ключ поворачивается в замке.' };
     },
 
@@ -3431,35 +3512,38 @@ export const useGame = create<GameState>((set, get) => {
       const { props, party } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'door' || prop.opened || !prop.doorLocked || prop.questDoor) {
-        return { ok: false, text: 'Здесь нечего взламывать.' };
+        return { ok: false, outcome: 'Здесь нечего взламывать.' };
       }
-      if (prop.doorJammed) return { ok: false, text: 'Замок заклинило — только силой.' };
+      if (prop.doorJammed) return { ok: false, outcome: 'Замок заклинило — только силой.' };
       const rogue = party ? bestRogue(party) : null;
-      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы вскрыть замок.' };
+      if (!rogue) return { ok: false, outcome: 'Нужен плут, чтобы вскрыть замок.' };
       const r = rollSkill(rogue.attributes.dex, DOOR_LOCK_DC);
-      if (r.success) {
-        unlockDoorProp(prop.id);
-        traverseDoor(prop);
-        return { ok: true, text: r.crit ? 'Щелчок — и дверь открыта.' : 'Замок поддался.' };
-      }
-      // Failure jams the door lock — picking is no longer possible, force only.
-      set({ props: get().props.map((p) => (p.id === propId ? { ...p, doorJammed: true } : p)) });
-      return { ok: false, text: 'Отмычка сломалась — замок заклинило. Остаётся только сила.' };
+      // Roll only — resolveSkillCheck applies unlock / jam after the strip.
+      return skillCheckResult(
+        r, rogue.attributes.dex, DOOR_LOCK_DC, 'ЛОВ',
+        'дверь открыта',
+        'замок заклинило',
+        'pickDoorLock',
+        propId,
+      );
     },
 
     bashDoor: (propId) => {
       const { props, party } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'door' || prop.opened || prop.questDoor) {
-        return { ok: false, text: 'Эту дверь силой не взять.' };
+        return { ok: false, outcome: 'Эту дверь силой не взять.' };
       }
       const bruiser = party ? bestBruiser(party) : null;
-      if (!bruiser) return { ok: false, text: 'Некому выламывать дверь.' };
+      if (!bruiser) return { ok: false, outcome: 'Некому выламывать дверь.' };
       const r = rollSkill(bruiser.attributes.str, FORCE_DC);
-      if (!r.success) return { ok: false, text: 'Дверь выдержала удар — попробуйте ещё.' };
-      unlockDoorProp(prop.id);
-      traverseDoor(prop);
-      return { ok: true, text: r.crit ? 'Дверь слетает с петель!' : 'Дверь выломана.' };
+      return skillCheckResult(
+        r, bruiser.attributes.str, FORCE_DC, 'СИЛ',
+        'дверь выломана',
+        'дверь устояла',
+        'bashDoor',
+        propId,
+      );
     },
 
     openChest: (propId) => {
@@ -3476,20 +3560,79 @@ export const useGame = create<GameState>((set, get) => {
       const { props, party } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'chest' || prop.opened) {
-        return { ok: false, text: 'Сундук уже открыт.' };
+        return { ok: false, outcome: 'Сундук уже открыт.' };
       }
       const bruiser = party ? bestBruiser(party) : null;
-      if (!bruiser) return { ok: false, text: 'Некому ломать сундук.' };
+      if (!bruiser) return { ok: false, outcome: 'Некому ломать сундук.' };
       const r = rollSkill(bruiser.attributes.str, FORCE_DC);
-      if (!r.success) {
-        return { ok: false, text: 'Крышка не поддалась — попробуйте ещё раз.' };
+      return skillCheckResult(
+        r, bruiser.attributes.str, FORCE_DC, 'СИЛ',
+        'сундук вскрыт',
+        'крышка устояла',
+        'forceChest',
+        propId,
+      );
+    },
+
+    resolveSkillCheck: (result) => {
+      if (!result.action || !result.propId || !result.check) return;
+      const propId = result.propId;
+      const prop = get().props.find((p) => p.id === propId);
+      if (!prop) return;
+
+      if (result.action === 'pickLock') {
+        if (prop.type !== 'chest' || !prop.locked) return;
+        if (result.ok) {
+          set({ props: get().props.map((p) => (p.id === propId ? { ...p, locked: false } : p)) });
+          return;
+        }
+        const sprungTrap = result.check.fumble && prop.trapped && !prop.disarmed;
+        if (sprungTrap) springTrap();
+        set({
+          props: get().props.map((p) =>
+            p.id === propId ? { ...p, lockBroken: true, disarmed: p.disarmed || sprungTrap } : p,
+          ),
+        });
+        return;
       }
-      // Smashed open: an armed trap still bites (revealChest springs it).
-      revealChest(prop);
-      return {
-        ok: true,
-        text: r.crit ? 'Крышка разлетелась в щепки!' : 'Сундук вскрыт силой.',
-      };
+
+      if (result.action === 'disarmTrap') {
+        if (prop.type !== 'chest' || !prop.trapped || prop.disarmed) return;
+        if (result.ok) {
+          set({ props: get().props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
+          return;
+        }
+        springTrap();
+        set({ props: get().props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
+        return;
+      }
+
+      if (result.action === 'forceChest') {
+        if (prop.type !== 'chest' || prop.opened) return;
+        if (!result.ok) return;
+        set({
+          props: get().props.map((p) =>
+            p.id === propId ? { ...p, locked: false, lockBroken: false } : p,
+          ),
+        });
+        return;
+      }
+
+      if (result.action === 'pickDoorLock') {
+        if (prop.type !== 'door' || !prop.doorLocked || prop.questDoor) return;
+        if (result.ok) {
+          unlockDoorProp(propId);
+          return;
+        }
+        set({ props: get().props.map((p) => (p.id === propId ? { ...p, doorJammed: true } : p)) });
+        return;
+      }
+
+      if (result.action === 'bashDoor') {
+        if (prop.type !== 'door' || prop.questDoor) return;
+        if (!result.ok) return;
+        unlockDoorProp(propId);
+      }
     },
 
     promptChest: (propId) => {
@@ -3508,49 +3651,37 @@ export const useGame = create<GameState>((set, get) => {
       const { props, party } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'chest' || !prop.locked) {
-        return { ok: false, text: 'Замок уже не заперт.' };
+        return { ok: false, outcome: 'Замок уже не заперт.' };
       }
       const rogue = party ? bestRogue(party) : null;
-      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы вскрыть замок.' };
+      if (!rogue) return { ok: false, outcome: 'Нужен плут, чтобы вскрыть замок.' };
       const r = rollSkill(rogue.attributes.dex, LOCK_DC);
-      if (r.success) {
-        set({ props: props.map((p) => (p.id === propId ? { ...p, locked: false } : p)) });
-        return { ok: true, text: r.crit ? 'Щелчок! Замок поддался мгновенно.' : 'Замок вскрыт.' };
-      }
-      // Failure jams the lock for good. A fumble on a trapped chest also
-      // springs the trap.
-      const sprungTrap = r.fumble && prop.trapped && !prop.disarmed;
-      if (sprungTrap) springTrap();
-      set({
-        props: get().props.map((p) =>
-          p.id === propId ? { ...p, lockBroken: true, disarmed: p.disarmed || sprungTrap } : p,
-        ),
-      });
-      return {
-        ok: false,
-        text: sprungTrap
-          ? 'Отмычка сорвалась — ловушка сработала, замок заклинило намертво.'
-          : 'Отмычка сломалась в замке — сундук больше не открыть.',
-      };
+      const sprungTrap = !r.success && r.fumble && prop.trapped && !prop.disarmed;
+      return skillCheckResult(
+        r, rogue.attributes.dex, LOCK_DC, 'ЛОВ',
+        'замок открыт',
+        sprungTrap ? 'ловушка сработала' : 'замок заклинило',
+        'pickLock',
+        propId,
+      );
     },
 
     disarmTrap: (propId) => {
       const { props, party } = get();
       const prop = props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'chest' || !prop.trapped || prop.disarmed) {
-        return { ok: false, text: 'Ловушки нет.' };
+        return { ok: false, outcome: 'Ловушки нет.' };
       }
       const rogue = party ? bestRogue(party) : null;
-      if (!rogue) return { ok: false, text: 'Нужен плут, чтобы обезвредить ловушку.' };
+      if (!rogue) return { ok: false, outcome: 'Нужен плут, чтобы обезвредить ловушку.' };
       const r = rollSkill(rogue.attributes.dex, TRAP_DC);
-      if (r.success) {
-        set({ props: props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
-        return { ok: true, text: r.crit ? 'Механизм аккуратно обезврежен.' : 'Ловушка обезврежена.' };
-      }
-      // Failure springs the trap, but spends it (now safe to open).
-      springTrap();
-      set({ props: get().props.map((p) => (p.id === propId ? { ...p, disarmed: true } : p)) });
-      return { ok: false, text: 'Ловушка сработала!' };
+      return skillCheckResult(
+        r, rogue.attributes.dex, TRAP_DC, 'ЛОВ',
+        'ловушка обезврежена',
+        'ловушка сработала',
+        'disarmTrap',
+        propId,
+      );
     },
 
     init: (map, mapId = 'm1-entry') => {
@@ -3568,6 +3699,7 @@ export const useGame = create<GameState>((set, get) => {
         currentMapId: mapId,
         mapStates: {},
         worldFlags: new Set<string>(),
+        bestiaryKnowledge: {},
         dialogue: null,
         map,
         enemies,
@@ -3877,6 +4009,7 @@ export const useGame = create<GameState>((set, get) => {
         npcs: curSnap ? (curSnap.npcs ?? []) : map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y)),
         props: curSnap ? curSnap.props : map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId })),
         worldFlags: new Set(save.flags ?? []),
+        bestiaryKnowledge: parseBestiarySave(save.bestiary),
         dialogue: null,
         logical: save.logical,
         visual: {
@@ -3950,6 +4083,7 @@ export const useGame = create<GameState>((set, get) => {
         currentMapId: 'm1-entry',
         mapStates: {},
         worldFlags: new Set<string>(),
+        bestiaryKnowledge: {},
         dialogue: null,
         map,
         enemies: map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
@@ -4072,6 +4206,7 @@ export const useGame = create<GameState>((set, get) => {
         inventory: nextInv,
         quests: get().quests,
         flags: Array.from(get().worldFlags),
+        bestiary: serializeBestiary(get().bestiaryKnowledge),
       });
       const rationsLeft = nextInv.find((s) => s.itemId === 'rations')?.count ?? 0;
       logPlaytestCampfire(currentMapId, nextParty, rationsLeft);
@@ -4254,6 +4389,7 @@ export const useGame = create<GameState>((set, get) => {
           waitingIds: waiting,
           startedAt: performance.now(),
           loot: { gold: 0, xp: 0, items: [], promotions: [], levelUps: [] },
+          hunterMark: null,
         },
         defending: new Set(),
         guarding: {},
@@ -4394,6 +4530,104 @@ export const useGame = create<GameState>((set, get) => {
           resolved: true,
         };
         set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+        return;
+      }
+
+      if (action === 'inspect') {
+        // Mage-only: spend the turn to unlock one random unknown bestiary row.
+        if (hero.classId !== 'mage') return;
+        if (!targetEnemyId) return;
+        const enemy = s.enemies.find((e) => e.id === targetEnemyId && e.hp > 0);
+        if (!enemy) return;
+        // Must be part of this fight (turn order), not a distant map foe.
+        const inFight = s.combat!.turnOrder.some(
+          (r) => r.kind === 'enemy' && r.id === enemy.id,
+        );
+        if (!inFight) return;
+        if (isTypeFullyKnown(s.bestiaryKnowledge, enemy.type)) return;
+        const field = pickRandomLockedField(s.bestiaryKnowledge, enemy.type);
+        if (!field) return;
+        const def = ENEMIES[enemy.type];
+        const nextKnowledge = withUnlockedField(s.bestiaryKnowledge, enemy.type, field);
+        const revealed = fieldValue(def, field);
+        appendLog({
+          kind: 'info',
+          text: `${hero.name} изучает ${def.name}: ${fieldLabel(field)} — ${revealed}.`,
+        });
+        set({ bestiaryKnowledge: nextKnowledge });
+        const pending: PendingAction = {
+          actor: { kind: 'hero', id: hero.id },
+          target: { kind: 'enemy', id: enemy.id },
+          action: 'inspect',
+          startedAt: now,
+          applyAt: now + 100,
+          endAt: now + 400,
+          resolved: true,
+        };
+        set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+        return;
+      }
+
+      if (action === 'mark') {
+        if (hero.classId !== 'rogue') return;
+        if (!targetEnemyId) return;
+        const enemy = s.enemies.find((e) => e.id === targetEnemyId && e.hp > 0);
+        if (!enemy) return;
+        const inFight = s.combat!.turnOrder.some(
+          (r) => r.kind === 'enemy' && r.id === enemy.id,
+        );
+        if (!inFight) return;
+        const def = ENEMIES[enemy.type];
+        appendLog({
+          kind: 'info',
+          text: `${hero.name} метит ${def.name}: партия бьёт точнее (+${MARK_HIT_BONUS} к попаданию, +${MARK_DAMAGE_BONUS} урона, ${MARK_TURNS} р.).`,
+        });
+        set({
+          combat: {
+            ...get().combat!,
+            hunterMark: { enemyId: enemy.id, turns: MARK_TURNS },
+            pending: {
+              actor: { kind: 'hero', id: hero.id },
+              target: { kind: 'enemy', id: enemy.id },
+              action: 'mark',
+              startedAt: now,
+              applyAt: now + 100,
+              endAt: now + 400,
+              resolved: true,
+            },
+            awaitingHero: false,
+          },
+        });
+        return;
+      }
+
+      if (action === 'cleanse') {
+        if (hero.classId !== 'cleric') return;
+        const allyId = guardAllyId ?? hero.id;
+        const ally = s.party.find((c) => c.id === allyId);
+        if (!ally || ally.status === 'dead') return;
+        if (!heroHasCleanableAilment(ally)) return;
+        const { next, cleared } = applyCleanse(ally);
+        appendLog({
+          kind: 'heal',
+          text: `${hero.name} снимает недуг с ${ally.name}: ${cleared.join(', ')}.`,
+        });
+        set({
+          party: s.party.map((c) => (c.id === ally.id ? next : c)),
+          combat: {
+            ...get().combat!,
+            pending: {
+              actor: { kind: 'hero', id: hero.id },
+              target: { kind: 'hero', id: ally.id },
+              action: 'cleanse',
+              startedAt: now,
+              applyAt: now + 100,
+              endAt: now + 400,
+              resolved: true,
+            },
+            awaitingHero: false,
+          },
+        });
         return;
       }
 

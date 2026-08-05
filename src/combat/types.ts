@@ -7,7 +7,7 @@ export interface CombatantRef {
   id: string;
 }
 
-export type HeroAction = 'attack' | 'defend' | 'cast' | 'use-item';
+export type HeroAction = 'attack' | 'defend' | 'inspect' | 'mark' | 'cleanse' | 'cast' | 'use-item';
 
 export interface CombatLogEntry {
   text: string;
@@ -78,4 +78,6 @@ export interface CombatState {
   waitingIds: string[];
   startedAt: number;
   loot: CombatLoot;
+  /** Rogue hunter's mark — one foe; party gets hit/damage bonus while active. */
+  hunterMark: { enemyId: string; turns: number } | null;
 }

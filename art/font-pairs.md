@@ -4,6 +4,8 @@ Current game: **Forum** (UI titles) + **Alegreya** (body) + **Handjet** (menu lo
 
 Preview page (dev server): [`/font-preview.html`](../public/font-preview.html)
 
+UI color compare (same pattern): [`/ui-palette-preview.html`](../public/ui-palette-preview.html)
+
 | Id | Display | Body | Notes |
 |----|---------|------|-------|
 | A (shipped) | Forum | Alegreya | Classic CRPG / parchment |
