@@ -3,11 +3,28 @@ dist
 .vite
 *.log
 .DS_Store
+
+# Local build / tool scratch
 sim/.out
+tools/.out/
+
+# Balance-sim dumps at repo root (keep local)
+sim-*.txt
+sim-*.json
+sim-out*.txt
+
+# Map editor scratch / backups
+src/world/maps/_backup/
+src/world/maps/editor-stash.json
+
+# Local archives (not game assets)
+*.7z
+
 # Composer raw dumps (Cyrillic names) — keep local; game uses sfx_*/mus_* ids
 public/audio/sfx/Багровая*
 public/audio/sfx/Первичка/
 public/audio/sfx/_candidates/
+
 # Art scratch — never deploy (Vite copies all of public/)
 **/_candidates/
 recordings/
