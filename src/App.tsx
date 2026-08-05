@@ -17,6 +17,7 @@ import { DialogueOverlay } from './ui/DialogueOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { FloatersOverlay } from './ui/FloatersOverlay';
 import { CutsceneOverlay } from './ui/CutsceneOverlay';
+import { DemoCompleteModal } from './ui/DemoCompleteModal';
 import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
@@ -163,6 +164,7 @@ export function App() {
           <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
         )}
         <CutsceneOverlay />
+        <DemoCompleteModal />
         {(curtain === 'out' || curtain === 'hold') && (
           <div className={`scene-curtain scene-curtain--${curtain}`} />
         )}

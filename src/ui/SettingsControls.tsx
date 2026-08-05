@@ -2,6 +2,12 @@ import { useState, useEffect } from 'react';
 import { useSettings, type BoolSettings } from '../engine/settings';
 import { playSfx } from '../engine/audio';
 import { useT, LANGS, LANG_LABEL } from '../i18n';
+import {
+  hasPlaytestLog,
+  downloadPlaytestLog,
+  clearPlaytestLog,
+  isPlaytestTelemetryActive,
+} from '../playtest';
 
 const TOGGLE_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
   { key: 'music', labelKey: 'settings.music' },
@@ -14,6 +20,8 @@ export function SettingsControls() {
   const settings = useSettings();
   const t = useT();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [playtestLog, setPlaytestLog] = useState(hasPlaytestLog());
+  const telemetryOn = isPlaytestTelemetryActive();
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
@@ -31,6 +39,17 @@ export function SettingsControls() {
     playSfx('ui_click');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else document.documentElement.requestFullscreen().catch(() => {});
+  };
+
+  const onExportPlaytest = () => {
+    playSfx('ui_click');
+    if (downloadPlaytestLog()) setPlaytestLog(hasPlaytestLog());
+  };
+
+  const onClearPlaytest = () => {
+    playSfx('ui_click');
+    clearPlaytestLog();
+    setPlaytestLog(false);
   };
 
   return (
@@ -61,6 +80,19 @@ export function SettingsControls() {
           </span>
         </button>
       ))}
+      {(playtestLog || telemetryOn) && (
+        <button type="button" className="settings-item" onClick={onExportPlaytest} disabled={!playtestLog}>
+          <span className="settings-item-stack">
+            <span>{t('settings.playtestExport')}</span>
+            <span className="settings-sub">{t('settings.playtestExport.sub')}</span>
+          </span>
+        </button>
+      )}
+      {playtestLog && (
+        <button type="button" className="settings-item settings-item--test" onClick={onClearPlaytest}>
+          {t('settings.playtestClear')}
+        </button>
+      )}
     </>
   );
 }

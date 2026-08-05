@@ -1,0 +1,5 @@
+Demo outro cutscene panels (16:9):
+  shot-1.png — final battle in the sorcerer's hall
+  shot-2.png — sorcerer opens portal and steps through
+
+See art/cutscene-demo-outro.md for generation prompts.

@@ -22,6 +22,20 @@ import { playSfx, playHeroHurtSfx } from './audio';
 import { startHitKick } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
+import {
+  beginPlaytestSession,
+  endPlaytestSession,
+  logPlaytestCutsceneEnd,
+  logPlaytestMapEnter,
+  logPlaytestCombatStart,
+  logPlaytestCombatEnd,
+  logPlaytestCampfire,
+  logPlaytestQuest,
+  logPlaytestChest,
+  logPlaytestDemoComplete,
+  isPlaytestTelemetryActive,
+  hasPlaytestLog,
+} from '../playtest';
 
 /** Chest-trap damage dice — sprung on every conscious hero. */
 const TRAP_DICE = { n: 2, d: 6 };
@@ -233,6 +247,9 @@ export interface GameState extends UiSlice {
   playCutscene: (id: string) => void;
   /** Dismiss the queued cutscene (overlay calls this when the player closes it). */
   dismissCutscene: () => void;
+  /** Post-demo modal after the outro cutscene (playtest export prompt). */
+  pendingDemoComplete: boolean;
+  finishDemoComplete: () => void;
   /** Active conversation, or null. `history` is the running transcript. */
   dialogue: {
     npcId: string;
@@ -499,6 +516,12 @@ export const useGame = create<GameState>((set, get) => {
         ...loot.items,
       ];
       if (stacks.length > 0) get().addItems(stacks, { silent: true });
+      logPlaytestChest(
+        get().currentMapId,
+        live.lootTier,
+        loot.items.length,
+        goldGain,
+      );
       if (goldGain > 0) {
         set({
           lastGoldGainAt: performance.now(),
@@ -577,6 +600,7 @@ export const useGame = create<GameState>((set, get) => {
       visited = new Set<number>();
     }
     markVisited(visited, newMap, target.exitX, target.exitY);
+    logPlaytestMapEnter(currentMapId, target.mapId);
     set({
       currentMapId: target.mapId,
       mapStates,
@@ -1316,13 +1340,7 @@ export const useGame = create<GameState>((set, get) => {
       if (killedType === 'crimson-sorcerer') {
         get().setWorldFlag('crimson-slain');
         get().advanceQuest('cat-bargain', 2);
-        appendLog({ kind: 'info', text: 'Багровый колдун пал. Вернитесь к Баюну.' });
-        set((s) => ({
-          questToasts: [
-            ...s.questToasts,
-            { id: ++questToastSeq, text: 'Колдун повержен — вернитесь к Баюну', kind: 'completed' as const },
-          ].slice(-8),
-        }));
+        appendLog({ kind: 'info', text: 'Багровый колдун пал.' });
       }
       if (killedType === 'night-lady') {
         get().setWorldFlag('night-lady-slain');
@@ -1562,6 +1580,20 @@ export const useGame = create<GameState>((set, get) => {
 
     const ended = checkEndConditions();
     if (ended) {
+      const cs = get();
+      if (cs.combat && cs.party) {
+        const types = cs.enemies
+          .filter((e) => cs.combat!.enemyIds.includes(e.id))
+          .map((e) => e.type);
+        logPlaytestCombatEnd(
+          ended,
+          cs.currentMapId,
+          types,
+          cs.party,
+          cs.combat.round,
+          cs.combat.startedAt,
+        );
+      }
       set({ combat: { ...get().combat!, ended } });
       if (ended === 'victory') {
         appendLog({ kind: 'death', text: 'Победа.' });
@@ -3091,6 +3123,7 @@ export const useGame = create<GameState>((set, get) => {
         trackedQuestId: s.trackedQuestId ?? id,
         questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Новый квест: ${def.title}`, kind: 'started' as const }].slice(-8),
       }));
+      logPlaytestQuest(id, 'active', 0);
     },
     advanceQuest: (id, toStageIdx) => {
       const def = QUESTS[id];
@@ -3109,6 +3142,7 @@ export const useGame = create<GameState>((set, get) => {
         quests: { ...s.quests, [id]: { ...cur, status: 'completed' } },
         questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Квест выполнен: ${def.title}`, kind: 'completed' as const }].slice(-8),
       }));
+      logPlaytestQuest(id, 'completed', cur.stageIdx);
       // Grant reward.
       const r = def.reward;
       if (r) {
@@ -3143,11 +3177,15 @@ export const useGame = create<GameState>((set, get) => {
     worldFlags: new Set<string>(),
     dialogue: null,
 
-    setParty: (party) => set({ party }),
+    setParty: (party) => {
+      set({ party });
+      beginPlaytestSession(party);
+    },
     setMap: (map) => set({ map }),
     setWorldFlag: (flag) => {
       if (get().worldFlags.has(flag)) return;
       set({ worldFlags: new Set(get().worldFlags).add(flag) });
+      if (flag === 'demo-won') logPlaytestDemoComplete();
       runTriggers({ kind: 'flag-set', flag });
     },
     hasWorldFlag: (flag) => get().worldFlags.has(flag),
@@ -3157,7 +3195,19 @@ export const useGame = create<GameState>((set, get) => {
       const id = get().pendingCutscene;
       set({ pendingCutscene: null });
       if (id === 'intro') get().startQuest('echo-in-halls');
+      if (id === 'demo-outro') {
+        get().completeQuest('cat-bargain');
+        get().setWorldFlag('demo-won');
+        if (isPlaytestTelemetryActive() || hasPlaytestLog()) {
+          set({ pendingDemoComplete: true });
+        } else {
+          get().returnToMenu();
+        }
+      }
+      if (id) logPlaytestCutsceneEnd(id);
     },
+    pendingDemoComplete: false,
+    finishDemoComplete: () => set({ pendingDemoComplete: false }),
 
     addItems: (stacks, opts) => {
       if (stacks.length === 0) return;
@@ -3504,6 +3554,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     init: (map, mapId = 'm1-entry') => {
+      endPlaytestSession('new_game');
       window.clearTimeout(chestHaulTimer);
       const facing: Facing = 1;
       const logical = { x: map.startX, y: map.startY, facing };
@@ -3552,6 +3603,7 @@ export const useGame = create<GameState>((set, get) => {
         trackedQuestId: null,
         questToasts: [],
         pendingCutscene: null,
+        pendingDemoComplete: false,
       });
       // Starter quest queues after intro cutscene; cat-bargain starts at Bayun.
       runTriggers({ kind: 'game-start' });
@@ -4021,6 +4073,8 @@ export const useGame = create<GameState>((set, get) => {
         quests: get().quests,
         flags: Array.from(get().worldFlags),
       });
+      const rationsLeft = nextInv.find((s) => s.itemId === 'rations')?.count ?? 0;
+      logPlaytestCampfire(currentMapId, nextParty, rationsLeft);
       return true;
     },
 
@@ -4206,6 +4260,12 @@ export const useGame = create<GameState>((set, get) => {
       });
 
       activateCurrentTurn();
+      logPlaytestCombatStart(
+        get().currentMapId,
+        inFight.map((e) => e.type),
+        party,
+        surprise,
+      );
     },
 
     endCombat: () => {
@@ -4246,6 +4306,10 @@ export const useGame = create<GameState>((set, get) => {
           lifestealOverride: null,
         })),
       });
+      const g = get();
+      if (g.hasWorldFlag('crimson-slain') && !g.hasWorldFlag('demo-won')) {
+        g.playCutscene('demo-outro');
+      }
       runTriggers({ kind: 'combat-end', mapId: get().currentMapId });
     },
 
@@ -4273,6 +4337,7 @@ export const useGame = create<GameState>((set, get) => {
      *  party wipe). Combat state is cleared; the save on disk is untouched so
      *  the player can continue from their last campfire rest. */
     returnToMenu: () => {
+      endPlaytestSession('menu');
       window.clearTimeout(chestHaulTimer);
       set({
         scene: 'start',
@@ -4285,6 +4350,8 @@ export const useGame = create<GameState>((set, get) => {
         lootHaul: null,
         chestOpeningId: null,
         pendingLevelUpOffer: null,
+        pendingDemoComplete: false,
+        pendingCutscene: null,
       });
     },
 

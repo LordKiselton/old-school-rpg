@@ -4638,6 +4638,41 @@ body {
   font-size: 18px;
   cursor: pointer;
 }
+
+.demo-complete-modal {
+  max-width: 420px;
+  text-align: center;
+}
+.demo-complete-modal h2 {
+  margin: 0 0 12px;
+  color: #ffd76b;
+}
+.demo-complete-blurb {
+  margin: 0 0 16px;
+  color: #c8b88a;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.demo-complete-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.demo-complete-actions .confirm {
+  background: #2a1c14;
+  color: #ffd76b;
+  border: 1px solid #ffd76b;
+  padding: 10px 22px;
+  font-family: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.demo-complete-actions button {
+  padding: 10px 22px;
+  font-family: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
 .combat-end-buttons .confirm:hover {
   background: #3a2618;
 }

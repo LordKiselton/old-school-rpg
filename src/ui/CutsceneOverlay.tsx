@@ -75,8 +75,9 @@ export function CutsceneOverlay() {
     fadeTimer.current = window.setTimeout(() => {
       holdBlack();
       fadeTimer.current = window.setTimeout(() => {
+        const outro = id === 'demo-outro';
         dismiss();
-        window.requestAnimationFrame(() => fadeFromBlack());
+        if (!outro) window.requestAnimationFrame(() => fadeFromBlack());
       }, 32);
     }, CLOSE_FADE_MS);
   };

@@ -87,7 +87,7 @@ export function Journal() {
 
         <div className="journal-body" onMouseLeave={() => tip.setHoverId(null)}>
           {entries.length === 0 && (
-            <div className="inventory-empty">Журнал пуст. Приключения ещё впереди.</div>
+            <div className="inventory-empty">Журнал пуст. Приключения впереди.</div>
           )}
 
           {active.length > 0 && (
