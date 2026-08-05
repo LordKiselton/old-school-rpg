@@ -3153,7 +3153,11 @@ export const useGame = create<GameState>((set, get) => {
     hasWorldFlag: (flag) => get().worldFlags.has(flag),
     pendingCutscene: null,
     playCutscene: (id) => set({ pendingCutscene: id }),
-    dismissCutscene: () => set({ pendingCutscene: null }),
+    dismissCutscene: () => {
+      const id = get().pendingCutscene;
+      set({ pendingCutscene: null });
+      if (id === 'intro') get().startQuest('echo-in-halls');
+    },
 
     addItems: (stacks, opts) => {
       if (stacks.length === 0) return;
@@ -3549,7 +3553,7 @@ export const useGame = create<GameState>((set, get) => {
         questToasts: [],
         pendingCutscene: null,
       });
-      // Quests start only via Bayun (or other authored handoffs) — no auto-sides.
+      // Starter quest queues after intro cutscene; cat-bargain starts at Bayun.
       runTriggers({ kind: 'game-start' });
     },
 

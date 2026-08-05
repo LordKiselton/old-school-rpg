@@ -141,6 +141,8 @@ export interface EnemyDef {
   goldDrop: [number, number];
   xpReward: number;
   lootTable?: LootEntry[];
+  /** Guaranteed one random pick on kill (demo elites / bosses). */
+  uniqueLootPool?: ItemId[];
   spritePaths: Record<EnemyState, string>;
   /** Billboard multiplier over one world unit. */
   spriteScale?: number;
@@ -198,19 +200,19 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   'kobold-scavenger': {
     type: 'kobold-scavenger',
     name: 'Кобольд-падальщик',
-    hpMax: 18,
+    hpMax: 20,
     // Raw must clear early armor (knight ~6 def) — old 1d6+2 often floored at 1.
-    damage: { n: 2, d: 6, bonus: 3 },
+    damage: { n: 2, d: 6, bonus: 4 },
     defense: 1,
     dex: 14,
-    accuracy: 3,
+    accuracy: 4,
     vision: 8,
     moveEvery: 1,
     goldDrop: [3, 8],
-    xpReward: 14,
+    xpReward: 12,
     lootTable: [
-      { itemId: 'rations', count: 1, chance: 0.25 },
-      { itemId: 'potion-health', count: 1, chance: 0.12 },
+      { itemId: 'rations', count: 1, chance: 0.1 },
+      { itemId: 'potion-health', count: 1, chance: 0.06 },
       { itemId: 'silver-key', count: 1, chance: 0.04 },
     ],
     spritePaths: {
@@ -224,7 +226,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     actions: [
       {
         kind: 'steal',
-        chance: 0.35,
+        chance: 0.4,
         maxUses: 1,
         requires: 'has-loot',
         telegraph: 'КРАЖА',
@@ -242,11 +244,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     vision: 9,
     moveEvery: 1,
     goldDrop: [5, 12],
-    xpReward: 26,
+    xpReward: 22,
     lootTable: [
-      { itemId: 'potion-health', count: 1, chance: 0.18 },
+      { itemId: 'potion-health', count: 1, chance: 0.1 },
       { itemId: 'kris-knife', count: 1, chance: 0.08 },
-      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.08 },
+      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.1 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/snake-man-idle.png',
@@ -281,11 +283,12 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     vision: 7,
     moveEvery: 1,
     goldDrop: [0, 4],
-    xpReward: 44,
+    xpReward: 37,
     lootTable: [
-      { itemId: 'potion-mana', count: 1, chance: 0.2 },
+      { itemId: 'potion-mana', count: 1, chance: 0.12 },
       { itemId: 'amulet-of-vigor', count: 1, chance: 0.08 },
       { itemId: 'iron-shield', count: 1, chance: 0.06 },
+      { itemId: 'scroll-shield-of-faith', count: 1, chance: 0.08 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/gargoyle-idle.png',
@@ -325,10 +328,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     vision: 6,
     moveEvery: 1,
     goldDrop: [2, 10],
-    xpReward: 28,
+    xpReward: 24,
     lootTable: [
-      { itemId: 'potion-health', count: 1, chance: 0.2 },
-      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.06 },
+      { itemId: 'potion-health', count: 1, chance: 0.1 },
+      { itemId: 'scroll-venom-bolt', count: 1, chance: 0.08 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/black-slime-idle.png',
@@ -395,13 +398,14 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     vision: 10,
     moveEvery: 1,
     goldDrop: [6, 14],
-    xpReward: 30,
+    xpReward: 26,
     backRank: true,
     manaTax: 2,
     ignoreDefense: true,
     lootTable: [
-      { itemId: 'potion-mana', count: 1, chance: 0.28 },
-      { itemId: 'scroll-magic-arrow', count: 1, chance: 0.1 },
+      { itemId: 'potion-mana', count: 1, chance: 0.12 },
+      { itemId: 'scroll-magic-arrow', count: 1, chance: 0.12 },
+      { itemId: 'scroll-frost-shard', count: 1, chance: 0.08 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/flying-eye-idle.png',
@@ -474,11 +478,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     moveEvery: 1,
     goldDrop: [20, 35],
     xpReward: 64,
+    uniqueLootPool: ['bloodletter', 'dawnbreaker'],
     lootTable: [
-      { itemId: 'potion-health', count: 1, chance: 0.25 },
-      { itemId: 'chainmail', count: 1, chance: 0.18 },
-      { itemId: 'steel-sword', count: 1, chance: 0.14 },
-      { itemId: 'bloodletter', count: 1, chance: 0.06 },
+      { itemId: 'potion-health', count: 1, chance: 0.15 },
+      { itemId: 'chainmail', count: 1, chance: 0.12 },
+      { itemId: 'steel-sword', count: 1, chance: 0.1 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/black-knight-idle.png',
@@ -512,21 +516,20 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   'night-lady': {
     type: 'night-lady',
     name: 'Ночная леди',
-    hpMax: 64,
-    damage: { n: 2, d: 8, bonus: 5 },
+    hpMax: 72,
+    damage: { n: 2, d: 8, bonus: 6 },
     defense: 4,
     dex: 14,
-    accuracy: 5,
+    accuracy: 6,
     vision: 9,
     moveEvery: 1,
     goldDrop: [18, 32],
     xpReward: 58,
-    lifesteal: 0.5,
+    lifesteal: 0.55,
+    uniqueLootPool: ['serpent-fang', 'bloodletter'],
     lootTable: [
-      { itemId: 'potion-health', count: 1, chance: 0.35 },
-      { itemId: 'potion-mana', count: 1, chance: 0.2 },
-      { itemId: 'cloak-of-evasion', count: 1, chance: 0.18 },
-      { itemId: 'serpent-fang', count: 1, chance: 0.1 },
+      { itemId: 'potion-mana', count: 1, chance: 0.15 },
+      { itemId: 'cloak-of-evasion', count: 1, chance: 0.12 },
       { itemId: 'scroll-holy-bolt', count: 1, chance: 0.08 },
     ],
     spritePaths: {
@@ -541,9 +544,9 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     actions: [
       {
         kind: 'blood-bite',
-        chance: 0.25,
+        chance: 0.3,
         cooldown: 2,
-        damageOverride: { n: 2, d: 8, bonus: 6 },
+        damageOverride: { n: 2, d: 8, bonus: 7 },
         damageType: 'piercing',
         lifesteal: 1,
         telegraph: 'КРОВАВЫЙ УКУС',
@@ -554,28 +557,28 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         hpRatio: 0.5,
         banner: 'ЖАЖДА',
         log: 'Ночная леди впадает в жажду — вампиризм усиливается!',
-        thirst: { lifesteal: 0.75, accuracyBonus: 1 },
+        thirst: { lifesteal: 0.85, accuracyBonus: 1 },
       },
     ],
   },
   'labyrinth-minotaur': {
     type: 'labyrinth-minotaur',
     name: 'Минотавр Лабиринта',
-    hpMax: 105,
-    damage: { n: 3, d: 8, bonus: 5 },
+    hpMax: 118,
+    damage: { n: 3, d: 8, bonus: 6 },
     defense: 6,
     dex: 10,
-    accuracy: 4,
+    accuracy: 5,
     vision: 9,
     moveEvery: 1,
     goldDrop: [40, 70],
     xpReward: 100,
     maxStunTurns: 1,
+    uniqueLootPool: ['bone-crusher', 'bloodletter', 'dawnbreaker'],
     lootTable: [
-      { itemId: 'potion-health', count: 2, chance: 0.55 },
-      { itemId: 'warhammer', count: 1, chance: 0.2 },
-      { itemId: 'bone-crusher', count: 1, chance: 0.25 },
-      { itemId: 'ring-of-might', count: 1, chance: 0.12 },
+      { itemId: 'potion-health', count: 1, chance: 0.35 },
+      { itemId: 'warhammer', count: 1, chance: 0.15 },
+      { itemId: 'ring-of-might', count: 1, chance: 0.1 },
     ],
     spritePaths: {
       idle: '/sprites/monsters/labyrinth-minotaur-idle.png',
@@ -588,17 +591,17 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     actions: [
       {
         kind: 'swing',
-        chance: 0.2,
+        chance: 0.24,
         cooldown: 2,
-        damageMult: 0.45,
+        damageMult: 0.48,
         telegraph: 'КРУГОВОЙ УДАР',
       },
       {
         kind: 'charge',
-        chance: 0.22,
+        chance: 0.28,
         cooldown: 2,
         heavy: true,
-        damageOverride: { n: 3, d: 8, bonus: 6 },
+        damageOverride: { n: 3, d: 8, bonus: 7 },
         damageType: 'bludgeoning',
         ignoreDefense: false,
         offBalancePenalty: 3,
@@ -839,8 +842,12 @@ export function enemySpriteUrl(
 }
 
 export function rollEnemyLoot(def: EnemyDef): { itemId: ItemId; count: number }[] {
-  if (!def.lootTable) return [];
   const drops: { itemId: ItemId; count: number }[] = [];
+  if (def.uniqueLootPool?.length) {
+    const pick = def.uniqueLootPool[Math.floor(Math.random() * def.uniqueLootPool.length)];
+    drops.push({ itemId: pick, count: 1 });
+  }
+  if (!def.lootTable) return drops;
   for (const entry of def.lootTable) {
     if (Math.random() < entry.chance) {
       drops.push({ itemId: entry.itemId, count: entry.count });

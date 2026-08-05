@@ -432,8 +432,6 @@ const STARTER_EQUIP: Record<ClassId, { hands: ItemId[]; armor?: ItemId }> = {
 /** Shared party supplies handed out at the start of a new game. */
 export const STARTER_PARTY_ITEMS: { itemId: ItemId; count: number }[] = [
   { itemId: 'rations', count: 3 },
-  { itemId: 'potion-health', count: 2 },
-  { itemId: 'potion-mana', count: 1 },
 ];
 
 /** Return a copy of `c` wearing its class starting kit, with HP/mana caps

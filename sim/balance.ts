@@ -8,11 +8,11 @@
  *
  * Run:  npm run sim
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { ENEMIES, type EnemyType } from '../src/data/enemies';
+import { ENEMIES, rollEnemyLoot, type EnemyType } from '../src/data/enemies';
 import { makeEnemy, type Enemy } from '../src/world/enemy';
 import { CLASSES, type Attribute } from '../src/data/classes';
 import {
@@ -40,6 +40,7 @@ import { resistMultiplier, type DamageType } from '../src/combat/damage';
 import { avgDice } from '../src/combat/dice';
 import { SPELLS, rollSpellEffect, type SpellId } from '../src/data/spells';
 import { loadMap, tileAt, type GameMap } from '../src/world/map';
+import { expandCombatCluster } from '../src/world/adjacency';
 
 /** Resisted damage to an enemy (mirrors damageEnemyTyped). */
 function applyToEnemy(e: Enemy, raw: number, dtype: DamageType, meleeAttacker?: Character, allEnemies: Enemy[] = []) {
@@ -115,8 +116,12 @@ function getPhaseConfig(e: Enemy) {
 // ----------------------------------------------------------------------------
 // Config
 // ----------------------------------------------------------------------------
-const RUNS = 3000;
+const RUNS = 800;
 const ROUND_CAP = 60;
+/** When true, wipe restores the last campfire snapshot and the run continues. */
+const CAMPFIRE_REVIVE = true;
+/** Matches live `expandCombatCluster` cap in state.ts / input.ts. */
+const FIGHT_CAP = 6;
 
 // ----------------------------------------------------------------------------
 // Party — the canonical reference roster (shared with the game's "recommended
@@ -142,6 +147,10 @@ interface Encounter {
   dist: number; // BFS distance from start (play order)
   /** Mini-boss / final boss — used for climax-curve verdicts. */
   isBoss: boolean;
+  /** Zone id for reporting (map file stem). */
+  zone: string;
+  /** Nearest campfire BFS-distance at or before this fight (within the zone). */
+  campfireDist: number | null;
 }
 
 interface ChestSite {
@@ -174,40 +183,66 @@ function bfsDistances(map: GameMap): number[] {
   return D;
 }
 
-/** Cluster enemy spawns that would engage together (Chebyshev ≤ 3), order by
- *  BFS distance from the start so the sequence ≈ the order a player meets them. */
-function extractEncounters(map: GameMap): Encounter[] {
-  const spawns = map.enemySpawns;
-  const n = spawns.length;
-  const parent = Array.from({ length: n }, (_, i) => i);
-  const find = (a: number): number => (parent[a] === a ? a : (parent[a] = find(parent[a])));
-  const union = (a: number, b: number) => { parent[find(a)] = find(b); };
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) {
-      const cheb = Math.max(Math.abs(spawns[i].x - spawns[j].x), Math.abs(spawns[i].y - spawns[j].y));
-      if (cheb <= 3) union(i, j);
-    }
+/** Build fights the way the game does: seed each unclaimed spawn, grow by
+ *  combat-adjacency (Chebyshev ≤ 1) up to FIGHT_CAP. Order by BFS from start. */
+function extractEncounters(map: GameMap, zone: string): Encounter[] {
+  const spawns = map.enemySpawns.map((s, i) => ({
+    id: `s${i}`,
+    x: s.x,
+    y: s.y,
+    hp: 1,
+    type: s.type,
+  }));
   const D = bfsDistances(map);
-  const groups = new Map<number, number[]>();
-  for (let i = 0; i < n; i++) {
-    const r = find(i);
-    if (!groups.has(r)) groups.set(r, []);
-    groups.get(r)!.push(i);
-  }
+  const campDists = campfireDistances(map, D);
+  const claimed = new Set<string>();
   const encounters: Encounter[] = [];
-  for (const idxs of groups.values()) {
-    const types = idxs.map((i) => spawns[i].type);
-    const cells = idxs.map((i) => ({ x: spawns[i].x, y: spawns[i].y }));
-    const dist = Math.min(...idxs.map((i) => D[spawns[i].y * map.width + spawns[i].x]));
+
+  // Prefer closer seeds first so early-path packs form before distant ones steal members.
+  const byDist = [...spawns].sort(
+    (a, b) => D[a.y * map.width + a.x] - D[b.y * map.width + b.x],
+  );
+
+  for (const seed of byDist) {
+    if (claimed.has(seed.id)) continue;
+    const pool = spawns.filter((s) => !claimed.has(s.id) || s.id === seed.id);
+    const group = expandCombatCluster([seed], pool, FIGHT_CAP);
+    if (!group.length) continue;
+    for (const g of group) claimed.add(g.id);
+    const types = group.map((g) => g.type);
+    const cells = group.map((g) => ({ x: g.x, y: g.y }));
+    const dist = Math.min(...group.map((g) => D[g.y * map.width + g.x]));
     encounters.push({
       enemies: types,
       cells,
       dist,
-      isBoss: types.some((t) => t === 'labyrinth-minotaur' || t === 'crimson-sorcerer' || t === 'golem' || t === 'necromancer'),
+      zone,
+      campfireDist: nearestCampfireBefore(campDists, dist),
+      isBoss: types.some((t) =>
+        t === 'labyrinth-minotaur' || t === 'crimson-sorcerer' || t === 'golem' || t === 'necromancer',
+      ),
     });
   }
   encounters.sort((a, b) => a.dist - b.dist);
   return encounters;
+}
+
+function campfireDistances(map: GameMap, D: number[]): number[] {
+  return map.propSpawns
+    .filter((p) => p.type === 'campfire')
+    .map((p) => D[p.y * map.width + p.x])
+    .filter((d) => Number.isFinite(d))
+    .sort((a, b) => a - b);
+}
+
+/** Nearest campfire at or before this encounter distance (player could have rested). */
+function nearestCampfireBefore(campDists: number[], encDist: number): number | null {
+  let best: number | null = null;
+  for (const d of campDists) {
+    if (d <= encDist + 1) best = d;
+    else break;
+  }
+  return best;
 }
 
 /** Map each chest to the encounter that guards it (nearest cluster by
@@ -691,16 +726,56 @@ function tryEquipUpgrades(party: Character[], items: ItemId[]) {
   }
 }
 
-/** Roll a chest's loot → equippable item ids + ration count. */
-function lootChest(site: ChestSite): { items: ItemId[]; rations: number } {
+/** Roll a chest's loot → equippable item ids + consumable counts. */
+function lootChest(site: ChestSite): {
+  items: ItemId[];
+  rations: number;
+  potionsHp: number;
+  potionsMana: number;
+  gold: number;
+} {
   const loot = rollChestLoot(site.tier);
   const items: ItemId[] = [];
   let rations = 0;
+  let potionsHp = 0;
+  let potionsMana = 0;
   for (const it of loot.items) {
     if (it.itemId === 'rations') rations += it.count;
-    else for (let k = 0; k < it.count; k++) items.push(it.itemId); // gear + scrolls
+    else if (it.itemId === 'potion-health') potionsHp += it.count;
+    else if (it.itemId === 'potion-mana') potionsMana += it.count;
+    else for (let k = 0; k < it.count; k++) items.push(it.itemId);
   }
-  return { items, rations };
+  const gold = Array.isArray(loot.gold) ? loot.gold[0] : 0;
+  return { items, rations, potionsHp, potionsMana, gold };
+}
+
+function lootEnemies(types: EnemyType[]): {
+  items: ItemId[];
+  rations: number;
+  potionsHp: number;
+  potionsMana: number;
+  gold: number;
+  xp: number;
+} {
+  const items: ItemId[] = [];
+  let rations = 0;
+  let potionsHp = 0;
+  let potionsMana = 0;
+  let gold = 0;
+  let xp = 0;
+  for (const t of types) {
+    const def = ENEMIES[t];
+    xp += def.xpReward;
+    const [g0, g1] = def.goldDrop;
+    gold += g0 + Math.floor(Math.random() * (g1 - g0 + 1));
+    for (const it of rollEnemyLoot(def)) {
+      if (it.itemId === 'rations') rations += it.count;
+      else if (it.itemId === 'potion-health') potionsHp += it.count;
+      else if (it.itemId === 'potion-mana') potionsMana += it.count;
+      else for (let k = 0; k < it.count; k++) items.push(it.itemId);
+    }
+  }
+  return { items, rations, potionsHp, potionsMana, gold, xp };
 }
 
 /** Learn spells from looted scrolls (eligible caster who doesn't know it). */
@@ -717,119 +792,305 @@ function learnScrolls(party: Character[], items: ItemId[]) {
 }
 
 // ----------------------------------------------------------------------------
-// Full-run Monte Carlo
+// Full-run Monte Carlo (campfire revive continues the run)
 // ----------------------------------------------------------------------------
+interface EncAgg {
+  label: string;
+  zone: string;
+  size: number;
+  isBoss: boolean;
+  wins: number;
+  attempts: number;
+  firstTryWins: number;
+  firstTryAttempts: number;
+  rounds: number;
+  dmg: number;
+  kos: number;
+  mana: number;
+  hpPctAfter: number;
+  threat: number;
+  wipesHere: number;
+  levelBefore: number;
+}
+
 interface RunAgg {
-  perEncounter: {
-    label: string;
-    wins: number;
-    rounds: number;
-    dmg: number;
-    kos: number;
-    mana: number;
-    hpPctAfter: number;
-    threat: number; // dmg / party max HP
-    reached: number;
-  }[];
-  wipes: number;
+  perEncounter: EncAgg[];
+  /** Runs that finished the last encounter (with any number of campfire revives). */
+  clears: number;
+  /** Total wipe events across all runs (revive resets). */
+  wipeEvents: number;
+  /** Runs that wiped at least once. */
+  runsWithWipe: number;
+  wipesPerClear: number[];
   endHpPct: number[];
   endLevels: number[];
-  rationsUsed: number[];
-  // Estimated wall-clock for completed runs (seconds).
+  rationsLeft: number[];
   timeTotal: number[];
   timeCombat: number[];
   timeWalk: number[];
   timeInter: number[];
+  /** Economy sampled when a run first clears each encounter (no double-count on retry). */
+  farmXp: number[];
+  farmGold: number[];
+  farmRations: number[];
+  farmPotHp: number[];
+  farmPotMana: number[];
+  /** Avg party level when first leaving each zone (keyed later in JSON). */
+  levelAtZoneEnd: Record<string, number[]>;
 }
+
+function snapshotParty(party: Character[]): Character[] {
+  return party.map(clone);
+}
+
+function restoreParty(into: Character[], from: Character[]) {
+  for (let i = 0; i < into.length; i++) into[i] = clone(from[i]);
+}
+
+function encounterLabel(e: Encounter, i: number): string {
+  const counts: Record<string, number> = {};
+  for (const t of e.enemies) counts[t] = (counts[t] ?? 0) + 1;
+  const parts = Object.entries(counts).map(([t, c]) => `${c}×${ENEMIES[t as EnemyType].name}`);
+  return `E${i + 1} [${e.zone}] ${e.isBoss ? '[BOSS] ' : ''}${parts.join(' + ')}`;
+}
+
+/**
+ * Index of the latest encounter at/after which a campfire is available
+ * (zone campfire with dist ≤ encounter.dist). Used as revive rewind point.
+ */
+function _campfireCheckpointBefore(
+  encounters: Encounter[],
+  idx: number,
+): number {
+  let best = 0;
+  for (let i = 0; i <= idx; i++) {
+    if (encounters[i].campfireDist != null) best = i;
+  }
+  return best;
+}
+void _campfireCheckpointBefore;
 
 function run(
   encounters: Encounter[],
   chestSites: Map<number, ChestSite[]>,
   opts: { waitingAttack: boolean; mistake: number },
 ): RunAgg {
-  const labels = encounters.map((e, i) => {
-    const counts: Record<string, number> = {};
-    for (const t of e.enemies) counts[t] = (counts[t] ?? 0) + 1;
-    const parts = Object.entries(counts).map(([t, c]) => `${c}×${ENEMIES[t as EnemyType].name}`);
-    return `E${i + 1} ${e.isBoss ? '[BOSS] ' : ''}${parts.join(' + ')}`;
-  });
-
   const agg: RunAgg = {
-    perEncounter: labels.map((label) => ({
-      label, wins: 0, rounds: 0, dmg: 0, kos: 0, mana: 0, hpPctAfter: 0, threat: 0, reached: 0,
+    perEncounter: encounters.map((e, i) => ({
+      label: encounterLabel(e, i),
+      zone: e.zone,
+      size: e.enemies.length,
+      isBoss: e.isBoss,
+      wins: 0,
+      attempts: 0,
+      firstTryWins: 0,
+      firstTryAttempts: 0,
+      rounds: 0,
+      dmg: 0,
+      kos: 0,
+      mana: 0,
+      hpPctAfter: 0,
+      threat: 0,
+      wipesHere: 0,
+      levelBefore: 0,
     })),
-    wipes: 0,
+    clears: 0,
+    wipeEvents: 0,
+    runsWithWipe: 0,
+    wipesPerClear: [],
     endHpPct: [],
     endLevels: [],
-    rationsUsed: [],
+    rationsLeft: [],
     timeTotal: [],
     timeCombat: [],
     timeWalk: [],
     timeInter: [],
+    farmXp: [],
+    farmGold: [],
+    farmRations: [],
+    farmPotHp: [],
+    farmPotMana: [],
+    levelAtZoneEnd: {},
   };
 
-  // Campfire rests roughly: one mid-run, one before the boss. Gated by rations.
-  const restBefore = new Set<number>([
-    Math.floor(encounters.length / 2),
-    encounters.length - 1,
-  ]);
+  const MAX_WIPES_PER_RUN = 40;
+  const zoneOrder = [...new Set(encounters.map((e) => e.zone))];
+  for (const z of zoneOrder) agg.levelAtZoneEnd[z] = [];
 
   for (let r = 0; r < RUNS; r++) {
     const party = freshParty().map(clone);
     let rations = 3;
-    let wiped = false;
-    let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0, cleared = 0;
+    let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0, fightsFought = 0;
+    let wipeEvents = 0;
+    let runHadWipe = false;
+    const cleared = new Set<number>();
+    const lootedChests = new Set<string>(); // "x,y" — chests stay open after wipe in real save
+    let farmXp = 0, farmGold = 0, farmRations = 0, farmPotHp = 0, farmPotMana = 0;
+    const zoneDone = new Set<string>();
 
-    for (let i = 0; i < encounters.length; i++) {
-      // Pre-encounter rest decision.
-      if (restBefore.has(i) && rations > 0) {
-        const avg = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
+    // Start checkpoint = fresh party at dungeon entry (implicit first "wake").
+    let checkParty = snapshotParty(party);
+    let checkRations = rations;
+    let checkCleared = new Set<number>();
+    let checkLootedChests = new Set<string>();
+    let checkFarm = { xp: 0, gold: 0, rations: 0, potHp: 0, potMana: 0 };
+    let checkIdx = 0;
+    let lastCampKey: string | null = null;
+
+    let i = 0;
+    while (i < encounters.length) {
+      const campKey =
+        encounters[i].campfireDist != null
+          ? `${encounters[i].zone}@${encounters[i].campfireDist}`
+          : null;
+      if (campKey && campKey !== lastCampKey) {
+        lastCampKey = campKey;
+        const avgHp = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
         const anyKO = party.some((c) => c.status !== 'ok');
-        if (avg < 0.6 || anyKO) { rest(party); rations--; restsTaken++; }
+        if ((avgHp < 0.75 || anyKO) && rations > 0) {
+          rest(party);
+          rations--;
+          restsTaken++;
+        }
+        checkParty = snapshotParty(party);
+        checkRations = rations;
+        checkCleared = new Set(cleared);
+        checkLootedChests = new Set(lootedChests);
+        checkFarm = { xp: farmXp, gold: farmGold, rations: farmRations, potHp: farmPotHp, potMana: farmPotMana };
+        checkIdx = i;
+      }
+
+      if (cleared.has(i)) {
+        i++;
+        continue;
       }
 
       const totalMax = party.reduce((s, c) => s + c.hpMax, 0);
-      const res = simulateFight(party, encounters[i].enemies, opts);
+      const lvlBefore = party.reduce((s, c) => s + c.level, 0) / party.length;
+      const countAsFirstTry = wipeEvents === 0;
+
       const cell = agg.perEncounter[i];
-      cell.reached++;
+      const res = simulateFight(party, encounters[i].enemies, opts);
+      cell.attempts++;
       cell.rounds += res.rounds;
       cell.dmg += res.dmgToParty;
       cell.kos += res.kos;
       cell.mana += res.manaSpent;
       cell.threat += res.dmgToParty / totalMax;
+      cell.levelBefore += lvlBefore;
       const avgHpAfter = party.reduce((s, c) => s + Math.max(0, hpPct(c)), 0) / party.length;
       cell.hpPctAfter += avgHpAfter;
+      if (countAsFirstTry) {
+        cell.firstTryAttempts++;
+        if (res.win) cell.firstTryWins++;
+      }
 
-      heroA += res.heroActs; enemyA += res.enemyActs; cleared++;
+      heroA += res.heroActs;
+      enemyA += res.enemyActs;
+      fightsFought++;
+
       if (res.win) {
         cell.wins++;
         awardXp(party, res.xp);
-        // Loot the chest(s) this fight guarded, equip best-in-slot, bank rations.
+        cleared.add(i);
+
+        const el = lootEnemies(encounters[i].enemies);
+        farmXp += el.xp;
+        farmGold += el.gold;
+        farmRations += el.rations;
+        farmPotHp += el.potionsHp;
+        farmPotMana += el.potionsMana;
+        rations += el.rations;
+        learnScrolls(party, el.items);
+        tryEquipUpgrades(party, el.items);
+
         for (const site of chestSites.get(i) ?? []) {
-          const { items, rations: r } = lootChest(site);
-          rations += r;
+          const key = `${site.x},${site.y}`;
+          if (lootedChests.has(key)) continue;
+          lootedChests.add(key);
+          const ch = lootChest(site);
+          rations += ch.rations;
+          farmRations += ch.rations;
+          farmPotHp += ch.potionsHp;
+          farmPotMana += ch.potionsMana;
+          farmGold += ch.gold;
           chestsOpened++;
-          learnScrolls(party, items);
-          tryEquipUpgrades(party, items);
+          learnScrolls(party, ch.items);
+          tryEquipUpgrades(party, ch.items);
         }
-      } else {
-        wiped = true;
-        agg.wipes++;
+
+        // Zone-end level sample: when all fights in this zone are cleared.
+        const z = encounters[i].zone;
+        if (!zoneDone.has(z)) {
+          const zoneIdxs = encounters.map((e, idx) => (e.zone === z ? idx : -1)).filter((x) => x >= 0);
+          if (zoneIdxs.every((idx) => cleared.has(idx))) {
+            zoneDone.add(z);
+            agg.levelAtZoneEnd[z].push(party.reduce((s, c) => s + c.level, 0) / party.length);
+          }
+        }
+
+        i++;
+        continue;
+      }
+
+      wipeEvents++;
+      runHadWipe = true;
+      cell.wipesHere++;
+      agg.wipeEvents++;
+
+      if (!CAMPFIRE_REVIVE || wipeEvents > MAX_WIPES_PER_RUN) {
         break;
       }
+
+      restoreParty(party, checkParty);
+      rest(party);
+      rations = checkRations;
+      cleared.clear();
+      for (const id of checkCleared) cleared.add(id);
+      lootedChests.clear();
+      for (const k of checkLootedChests) lootedChests.add(k);
+      farmXp = checkFarm.xp;
+      farmGold = checkFarm.gold;
+      farmRations = checkFarm.rations;
+      farmPotHp = checkFarm.potHp;
+      farmPotMana = checkFarm.potMana;
+      i = checkIdx;
+      lastCampKey = encounters[i].campfireDist != null
+        ? `${encounters[i].zone}@${encounters[i].campfireDist}`
+        : lastCampKey;
     }
 
-    if (!wiped) {
+    // Always record farm at furthest progress (even partial clears).
+    agg.farmXp.push(farmXp);
+    agg.farmGold.push(farmGold);
+    agg.farmRations.push(farmRations);
+    agg.farmPotHp.push(farmPotHp);
+    agg.farmPotMana.push(farmPotMana);
+
+    const finished = encounters.every((_, idx) => cleared.has(idx));
+    if (finished) {
+      agg.clears++;
+      if (runHadWipe) agg.runsWithWipe++;
+      agg.wipesPerClear.push(wipeEvents);
       agg.endHpPct.push(party.reduce((s, c) => s + Math.max(0, hpPct(c)), 0) / party.length);
       agg.endLevels.push(party.reduce((s, c) => s + c.level, 0) / party.length);
-      agg.rationsUsed.push(3 - rations);
+      agg.rationsLeft.push(rations);
       const combat = heroA * TIME.heroTurn + enemyA * TIME.enemyTurn;
-      const walk = cleared * TIME.walkTilesPerEncounter * TIME.step;
-      const inter = chestsOpened * TIME.chest + TIME.doorsTotal * TIME.door + TIME.dialogue + restsTaken * TIME.rest;
+      const walk = fightsFought * TIME.walkTilesPerEncounter * TIME.step;
+      const inter =
+        chestsOpened * TIME.chest +
+        TIME.doorsTotal * TIME.door +
+        TIME.dialogue +
+        restsTaken * TIME.rest +
+        wipeEvents * TIME.rest;
       agg.timeCombat.push(combat);
       agg.timeWalk.push(walk);
       agg.timeInter.push(inter);
       agg.timeTotal.push(combat + walk + inter);
+    } else if (runHadWipe) {
+      agg.runsWithWipe++;
+      // Partial end level
+      agg.endLevels.push(party.reduce((s, c) => s + c.level, 0) / party.length);
     }
   }
   return agg;
@@ -842,88 +1103,148 @@ const avg = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 function report(encounters: Encounter[], agg: RunAgg, title: string) {
-  console.log(`\n=== БАЛАНС-СИМУЛЯТОР · ${RUNS} прогонов · ${title} ===\n`);
-  console.log('Цель ≤3 врага в фокусе (V-формация); остальные в очереди.\n');
+  console.log(`\n=== БАЛАНС · ${RUNS} прогонов · ${title} ===`);
+  console.log(`Модель: вайп → последний костёр → продолжение (CAMPFIRE_REVIVE=${CAMPFIRE_REVIVE})\n`);
 
   console.log(
-    ['#', 'Энкаунтер'.padEnd(34), 'WinRate', 'Раунды', 'HP после', 'KO/бой', 'Урон', 'Мана', 'Угроза'].join('  '),
+    ['#', 'Зона'.padEnd(12), 'Энкаунтер'.padEnd(40), '1stWin', 'Win', 'Угроза', 'KO', 'HP%', 'Вайпы', 'N'].join('  '),
   );
-  console.log('-'.repeat(110));
-  for (const c of agg.perEncounter) {
-    if (c.reached === 0) continue;
-    const wr = c.wins / c.reached;
+  console.log('-'.repeat(130));
+  for (let i = 0; i < agg.perEncounter.length; i++) {
+    const c = agg.perEncounter[i];
+    if (c.attempts === 0) continue;
+    const first = c.firstTryAttempts ? c.firstTryWins / c.firstTryAttempts : 0;
+    const wr = c.wins / c.attempts;
     console.log(
       [
-        c.label.slice(0, 2).padEnd(2),
-        c.label.slice(3).padEnd(31),
-        pct(wr).padStart(7),
-        (c.rounds / c.reached).toFixed(1).padStart(6),
-        pct(c.hpPctAfter / c.reached).padStart(8),
-        (c.kos / c.reached).toFixed(2).padStart(6),
-        (c.dmg / c.reached).toFixed(1).padStart(5),
-        (c.mana / c.reached).toFixed(1).padStart(5),
-        pct(c.threat / c.reached).padStart(7),
+        String(i + 1).padStart(2),
+        c.zone.padEnd(12),
+        c.label.replace(/^E\d+ \[[^\]]+\] /, '').slice(0, 40).padEnd(40),
+        pct(first).padStart(6),
+        pct(wr).padStart(6),
+        pct(c.threat / c.attempts).padStart(6),
+        (c.kos / c.attempts).toFixed(2).padStart(4),
+        pct(c.hpPctAfter / c.attempts).padStart(5),
+        String(c.wipesHere).padStart(5),
+        String(c.size).padStart(2),
       ].join('  '),
     );
   }
 
-  console.log('\n=== ИТОГ ПОЛНОГО ПРОХОЖДЕНИЯ ===');
-  console.log(`Вероятность вайпа за прохождение: ${pct(agg.wipes / RUNS)}`);
-  console.log(`Средний HP партии на выходе:       ${pct(avg(agg.endHpPct))}`);
-  console.log(`Средний уровень к концу данжа:     ${avg(agg.endLevels).toFixed(2)}`);
-  console.log(`Пайков потрачено (отдыхи):         ${avg(agg.rationsUsed).toFixed(2)} / 3`);
+  console.log('\n=== ИТОГ ===');
+  console.log(`Клиров (с revive):                 ${agg.clears}/${RUNS} (${pct(agg.clears / RUNS)})`);
+  console.log(`Прогонов с ≥1 вайпом:              ${pct(agg.runsWithWipe / RUNS)}`);
+  console.log(`Вайпов на успешный клир (среднее): ${avg(agg.wipesPerClear).toFixed(2)}`);
+  console.log(`Средний HP на выходе:              ${pct(avg(agg.endHpPct))}`);
+  console.log(`Средний уровень к концу:           ${avg(agg.endLevels).toFixed(2)}`);
+  console.log(`Пайков осталось:                   ${avg(agg.rationsLeft).toFixed(2)}`);
+  console.log(`\n--- Фарм (накопленный к стопу/клиру) ---`);
+  console.log(`  XP (сумма врагов):               ${avg(agg.farmXp).toFixed(0)}`);
+  console.log(`  → на героя (÷4):                 ${(avg(agg.farmXp) / 4).toFixed(0)}  (L2=10, L3=30, L4=80, L5=200, L6=500 cum)`);
+  console.log(`  Золото:                          ${avg(agg.farmGold).toFixed(0)}`);
+  console.log(`  Пайки найдено:                   ${avg(agg.farmRations).toFixed(1)}`);
+  console.log(`  Зелья HP / маны:                 ${avg(agg.farmPotHp).toFixed(1)} / ${avg(agg.farmPotMana).toFixed(1)}`);
+  for (const [z, arr] of Object.entries(agg.levelAtZoneEnd)) {
+    if (arr.length) console.log(`  Уровень после ${z}:`.padEnd(34) + `L${avg(arr).toFixed(2)} (n=${arr.length})`);
+  }
   const mins = (s: number) => `${Math.floor(s / 60)}м ${Math.round(s % 60)}с`;
-  console.log(`\n--- Время прохождения (оценка) ---`);
-  console.log(`  Всего:    ${mins(avg(agg.timeTotal))}  (бой ${mins(avg(agg.timeCombat))} · ходьба ${mins(avg(agg.timeWalk))} · взаимодействия ${mins(avg(agg.timeInter))})`);
+  console.log(`Время клира:                       ${mins(avg(agg.timeTotal))} (бой ${mins(avg(agg.timeCombat))} · ходьба ${mins(avg(agg.timeWalk))} · прочее ${mins(avg(agg.timeInter))})`);
+
   const heroMissRate = swings.heroAtk ? swings.heroMiss / swings.heroAtk : 0;
-  const enemyMissRate = swings.enemyAtk ? swings.enemyMiss / swings.enemyAtk : 0;
   console.log(`Промахи героев:                    ${pct(heroMissRate)}`);
-  console.log(`Промахи врагов:                    ${pct(enemyMissRate)}`);
 
-  // --- Verdicts. NB: the sim plays OPTIMALLY (perfect focus-fire + heals), so
-  // its numbers are the EASY FLOOR — real play loses ~2× more HP and wipes
-  // more. Targets below are calibrated to that floor.
-  console.log('\n=== ВЕРДИКТЫ (цель: умеренная; sim = идеальный ИИ = «пол» сложности) ===');
+  console.log('\n=== ВЕРДИКТЫ ===');
   const flags: string[] = [];
-  const wipeRate = agg.wipes / RUNS;
-  if (wipeRate > 0.05) flags.push(`⚠ Вайп ${pct(wipeRate)} даже при идеальной игре — для живого игрока будет жёстко (>5% на полу). Ослабить.`);
-  else if (wipeRate < 0.001) flags.push(`• Вайп ${pct(wipeRate)} на идеальном ИИ — норм, риск придёт от живой (неидеальной) игры. Смотри KO/угрозу босса.`);
-  else flags.push(`✓ Вайп ${pct(wipeRate)} на полу — здоровый коридор (риск у живого игрока выше).`);
+  const clearRate = agg.clears / RUNS;
+  if (clearRate < 0.9) flags.push(`⚠ Клир только ${pct(clearRate)} даже с revive — есть непроходимые стены.`);
+  else flags.push(`✓ Клир ${pct(clearRate)} с revive — путь проходим.`);
 
-  const threats = agg.perEncounter.filter((c) => c.reached).map((c) => c.threat / c.reached);
+  const avgWipes = avg(agg.wipesPerClear);
+  if (avgWipes > 3) flags.push(`⚠ ~${avgWipes.toFixed(1)} вайпа/клир — слишком много откатов к костру.`);
+  else if (avgWipes < 0.15) flags.push(`• Почти без вайпов на этом skill — риск даст живой игрок.`);
+  else flags.push(`✓ ~${avgWipes.toFixed(1)} вайпа/клир — здоровое давление.`);
+
+  const threats = agg.perEncounter.map((c) => (c.attempts ? c.threat / c.attempts : 0));
   const bossIdx = encounters.findIndex((e) => e.enemies.includes('crimson-sorcerer'));
   const miniIdx = encounters.findIndex((e) => e.enemies.includes('labyrinth-minotaur'));
+  let peakIdx = 0;
+  for (let i = 0; i < threats.length; i++) if (threats[i] > threats[peakIdx]) peakIdx = i;
+
   threats.forEach((th, i) => {
-    if (th < 0.02 && !encounters[i].isBoss) flags.push(`⚠ ${agg.perEncounter[i].label.split(' ').slice(0, 1)} почти без потерь (угроза ${pct(th)} на полу).`);
+    if (th < 0.03 && !encounters[i].isBoss && encounters[i].enemies.length <= 2) {
+      flags.push(`· E${i + 1} (${encounters[i].zone}) почти бесплатный (угроза ${pct(th)}).`);
+    }
+    if (th > 0.35 && !encounters[i].isBoss) {
+      flags.push(`⚠ E${i + 1} (${encounters[i].zone}, n=${encounters[i].enemies.length}) перебор угрозы ${pct(th)} — сильнее боссов-кандидатов?`);
+    }
+    if (encounters[i].enemies.length >= 6) {
+      flags.push(`⚠ E${i + 1} (${encounters[i].zone}) пачка ${encounters[i].enemies.length} — разнести или оставить как set-piece.`);
+    }
   });
-  for (const idx of [miniIdx, bossIdx]) {
-    const boss = agg.perEncounter[idx];
-    if (!boss) continue;
-    const bossKO = boss.kos / boss.reached;
-    const name = encounters[idx].enemies.includes('crimson-sorcerer') ? 'Финал' : 'Мини-босс';
-    if (bossKO < 0.3) flags.push(`⚠ ${name} роняет ${bossKO.toFixed(2)} героя/бой — мало напряжения.`);
-    else flags.push(`✓ ${name} роняет ${bossKO.toFixed(2)} героя/бой — ощутимое напряжение.`);
-  }
-  if (heroMissRate > 0.35) flags.push(`⚠ Промахи героев ${pct(heroMissRate)} — многовато, ещё снизить HIT_BASE.`);
-  else flags.push(`✓ Промахи героев ${pct(heroMissRate)} — комфортно (не miss-spam).`);
-  if (bossIdx >= 0) {
-    const bossThreat = threats[bossIdx];
-    const maxNonBoss = Math.max(...threats.filter((_, i) => i !== bossIdx && i !== miniIdx), 0);
-    if (bossThreat < maxNonBoss) flags.push(`⚠ Финал (угроза ${pct(bossThreat)}) НЕ самый опасный — пик у обычного боя (${pct(maxNonBoss)}). Кривая немонотонна.`);
-    else flags.push(`✓ Финал — пик угрозы (${pct(bossThreat)}). Кривая к климаксу.`);
+
+  if (bossIdx >= 0 && miniIdx >= 0) {
+    if (threats[peakIdx] > threats[bossIdx] * 1.15 && peakIdx !== bossIdx) {
+      flags.push(`⚠ Пик угрозы не у финала (E${peakIdx + 1} ${pct(threats[peakIdx])} vs финал ${pct(threats[bossIdx])}).`);
+    } else {
+      flags.push(`✓ Финал/мини в зоне пика (финал ${pct(threats[bossIdx])}, мини ${pct(threats[miniIdx])}).`);
+    }
   }
 
-  // Mana starvation: caster encounters where mana spend hits its ceiling.
   const lvlAvg = avg(agg.endLevels);
-  if (lvlAvg < 2.5) flags.push(`⚠ Партия к концу ~L${lvlAvg.toFixed(1)} — прокачка вялая, мало награды за прогресс.`);
-  else flags.push(`✓ Партия к концу ~L${lvlAvg.toFixed(1)} — ощутимый рост.`);
+  if (lvlAvg < 3) flags.push(`⚠ К концу ~L${lvlAvg.toFixed(1)} — мало роста.`);
+  else if (lvlAvg > 6) flags.push(`⚠ К концу ~L${lvlAvg.toFixed(1)} — перекорм XP, поздние бои мнутся.`);
+  else flags.push(`✓ К концу ~L${lvlAvg.toFixed(1)} — целевой коридор L3–L5.`);
 
   for (const f of flags) console.log('  ' + f);
   console.log('');
 }
 
-/** Isolated L1 checks for the first new-enemy slice. These are not a campaign
- * verdict yet; they catch obviously free/lethal stat blocks before map tuning. */
+function toJsonReport(encounters: Encounter[], agg: RunAgg, skill: string) {
+  const levelAtZoneEnd: Record<string, number> = {};
+  for (const [z, arr] of Object.entries(agg.levelAtZoneEnd)) {
+    if (arr.length) levelAtZoneEnd[z] = avg(arr);
+  }
+  return {
+    skill,
+    runs: RUNS,
+    campfireRevive: CAMPFIRE_REVIVE,
+    clears: agg.clears,
+    clearRate: agg.clears / RUNS,
+    runsWithWipe: agg.runsWithWipe,
+    avgWipesPerClear: avg(agg.wipesPerClear),
+    avgEndLevel: avg(agg.endLevels),
+    avgEndHp: avg(agg.endHpPct),
+    avgRationsLeft: avg(agg.rationsLeft),
+    avgTimeSec: avg(agg.timeTotal),
+    farm: {
+      xpTotal: avg(agg.farmXp),
+      xpPerHero: avg(agg.farmXp) / 4,
+      gold: avg(agg.farmGold),
+      rations: avg(agg.farmRations),
+      potionsHp: avg(agg.farmPotHp),
+      potionsMana: avg(agg.farmPotMana),
+    },
+    levelAtZoneEnd,
+    xpCurve: { L2: 10, L3: 30, L4: 80, L5: 200, L6: 500, L7: 1100 },
+    encounters: agg.perEncounter.map((c, i) => ({
+      i: i + 1,
+      zone: c.zone,
+      label: c.label,
+      size: c.size,
+      isBoss: c.isBoss,
+      firstTryWin: c.firstTryAttempts ? c.firstTryWins / c.firstTryAttempts : null,
+      winRate: c.attempts ? c.wins / c.attempts : null,
+      threat: c.attempts ? c.threat / c.attempts : null,
+      ko: c.attempts ? c.kos / c.attempts : null,
+      hpAfter: c.attempts ? c.hpPctAfter / c.attempts : null,
+      avgLevelBefore: c.attempts ? c.levelBefore / c.attempts : null,
+      wipesHere: c.wipesHere,
+      enemies: encounters[i].enemies,
+    })),
+  };
+}
+
+/** Isolated L1 checks for the roster (not campaign). */
 function reportFirstSlice() {
   const scenarios: { label: string; enemies: EnemyType[] }[] = [
     { label: '3× Кобольд', enemies: ['kobold-scavenger', 'kobold-scavenger', 'kobold-scavenger'] },
@@ -941,9 +1262,10 @@ function reportFirstSlice() {
     { label: 'Минотавр', enemies: ['labyrinth-minotaur'] },
     { label: 'Багровый колдун', enemies: ['crimson-sorcerer'] },
   ];
-  console.log(`\n=== НОВЫЙ РОСТЕР · L1 · ${RUNS} прогонов · ОБЫЧНЫЙ игрок ===\n`);
+  console.log(`\n=== РОСТЕР L1 · ${RUNS} · ОБЫЧНЫЙ (25% ошибок) ===\n`);
   console.log(['Энкаунтер'.padEnd(18), 'WinRate', 'Раунды', 'Урон', 'KO/бой', 'Угроза'].join('  '));
   console.log('-'.repeat(68));
+  const rows = [];
   for (const scenario of scenarios) {
     let wins = 0, rounds = 0, damage = 0, kos = 0, threat = 0;
     for (let i = 0; i < RUNS; i++) {
@@ -964,13 +1286,21 @@ function reportFirstSlice() {
       (kos / RUNS).toFixed(2).padStart(6),
       pct(threat / RUNS).padStart(7),
     ].join('  '));
+    rows.push({
+      label: scenario.label,
+      winRate: wins / RUNS,
+      rounds: rounds / RUNS,
+      damage: damage / RUNS,
+      ko: kos / RUNS,
+      threat: threat / RUNS,
+    });
   }
+  return rows;
 }
 
 // ----------------------------------------------------------------------------
 // Main
 // ----------------------------------------------------------------------------
-/** Resolve a map file by walking up from cwd/the bundle until src/ is found. */
 function findFile(rel: string): string {
   let dir = process.cwd();
   for (let i = 0; i < 6; i++) {
@@ -985,22 +1315,22 @@ function findFile(rel: string): string {
   throw new Error(`Не нашёл ${rel}`);
 }
 
-/** The whole first-dungeon run: crawl → Яма Минотавра → Чертог Маски. */
-function buildCampaign(): { encounters: Encounter[]; chests: Map<number, ChestSite[]> } {
-  const files = [
-    'm1-entry.txt',
-    'm1-scales.txt',
-    'm1-bayun.txt',
-    'm1-garrison.txt',
-    'm-minotaur.txt',
-    'm-crimson.txt',
-  ];
+function loadZone(file: string, zone: string): { enc: Encounter[]; chests: Map<number, ChestSite[]> } {
+  const m = loadMap(readFileSync(findFile(`src/world/maps/${file}`), 'utf8'));
+  const enc = extractEncounters(m, zone);
+  const chests = chestsByEncounter(m, enc);
+  return { enc, chests };
+}
+
+/** Gold path only — scales is a side branch (reported separately). */
+function buildCampaign(files: { file: string; zone: string }[]): {
+  encounters: Encounter[];
+  chests: Map<number, ChestSite[]>;
+} {
   const encounters: Encounter[] = [];
   const chests = new Map<number, ChestSite[]>();
-  for (const f of files) {
-    const m = loadMap(readFileSync(findFile(`src/world/maps/${f}`), 'utf8'));
-    const enc = extractEncounters(m);
-    const ch = chestsByEncounter(m, enc);
+  for (const { file, zone } of files) {
+    const { enc, chests: ch } = loadZone(file, zone);
     const offset = encounters.length;
     enc.forEach((e) => encounters.push(e));
     for (const [i, sites] of ch) chests.set(offset + i, sites);
@@ -1008,22 +1338,107 @@ function buildCampaign(): { encounters: Encounter[]; chests: Map<number, ChestSi
   return { encounters, chests };
 }
 
-const { encounters, chests: chestSites } = buildCampaign();
-
-// Model B (only front ≤3 attack — matches the shipped code), loot ON.
-// Player-skill matrix: the sim AI is optimal, so we sweep a "mistake rate"
-// to bracket what a real player actually experiences.
-const SKILLS: { label: string; mistake: number }[] = [
-  { label: 'ИДЕАЛ (пол сложности)', mistake: 0.0 },
-  { label: 'ОПЫТНЫЙ игрок (~12% ошибок/ход)', mistake: 0.12 },
-  { label: 'ОБЫЧНЫЙ игрок (~25% ошибок/ход)', mistake: 0.25 },
-  { label: 'СЛАБЫЙ игрок (~40% ошибок/ход)', mistake: 0.4 },
+const GOLD_PATH = [
+  { file: 'm1-entry.txt', zone: 'entry' },
+  { file: 'm1-bayun.txt', zone: 'bayun' },
+  { file: 'm1-garrison.txt', zone: 'garrison' },
+  { file: 'm-minotaur.txt', zone: 'minotaur' },
+  { file: 'm-crimson.txt', zone: 'crimson' },
 ];
+
+const SIDE_SCALES = [{ file: 'm1-scales.txt', zone: 'scales' }];
+
+const { encounters, chests: chestSites } = buildCampaign(GOLD_PATH);
+const scalesCamp = buildCampaign(SIDE_SCALES);
+
+/** Deterministic full-clear XP / expected consumables for gold path. */
+function theoreticalEconomy(encs: Encounter[], chests: Map<number, ChestSite[]>) {
+  let xp = 0;
+  const byZone: Record<string, number> = {};
+  let expRations = 0, expHp = 0, expMana = 0, expGold = 0;
+  for (const e of encs) {
+    byZone[e.zone] = byZone[e.zone] ?? 0;
+    for (const t of e.enemies) {
+      const d = ENEMIES[t];
+      xp += d.xpReward;
+      byZone[e.zone] += d.xpReward;
+      expGold += (d.goldDrop[0] + d.goldDrop[1]) / 2;
+      for (const row of d.lootTable ?? []) {
+        if (row.itemId === 'rations') expRations += row.count * row.chance;
+        if (row.itemId === 'potion-health') expHp += row.count * row.chance;
+        if (row.itemId === 'potion-mana') expMana += row.count * row.chance;
+      }
+    }
+  }
+  // Chest expected (rough): sample tiers only as counts — skip EV for chests here.
+  let chestCount = 0;
+  for (const sites of chests.values()) chestCount += sites.length;
+  return { xp, byZone, expRations, expHp, expMana, expGold, chestCount };
+}
+
+const theo = theoreticalEconomy(encounters, chestSites);
+console.log(`Золотой путь: ${GOLD_PATH.map((z) => z.zone).join(' → ')} (${encounters.length} энкаунтеров)`);
+console.log(`Теория full-clear XP: ${theo.xp} total → ${(theo.xp / 4).toFixed(0)}/герой`);
+console.log(`  по зонам: ${Object.entries(theo.byZone).map(([z, v]) => `${z}=${v}`).join(', ')}`);
+console.log(`  EV враги: пайки ${theo.expRations.toFixed(1)}, HP ${theo.expHp.toFixed(1)}, мана ${theo.expMana.toFixed(1)}, золото ~${theo.expGold.toFixed(0)} + ${theo.chestCount} сундуков`);
+console.log(`Кривая XP: L2@10 L3@30 L4@80 L5@200 L6@500 — полный клир ≈ L${
+  (() => {
+    const per = theo.xp / 4;
+    let lvl = 1;
+    const curve = [0, 0, 10, 30, 80, 200, 500, 1100, 2400];
+    while (lvl < curve.length - 1 && per >= curve[lvl + 1]) lvl++;
+    return lvl;
+  })()
+}+`);
+console.log(`Сайд scales: ${scalesCamp.encounters.length} энкаунтеров\n`);
+
+const SKILLS: { label: string; mistake: number }[] = [
+  { label: 'ИДЕАЛ (пол)', mistake: 0.0 },
+  { label: 'ОБЫЧНЫЙ (~25% ошибок)', mistake: 0.25 },
+];
+
+const jsonOut: {
+  date: string;
+  goldPath: string[];
+  theory: unknown;
+  skills: unknown[];
+  scalesSide: unknown;
+  rosterL1: unknown;
+} = {
+  date: new Date().toISOString().slice(0, 10),
+  goldPath: GOLD_PATH.map((z) => z.zone),
+  theory: {
+    ...theo,
+    xpPerHero: theo.xp / 4,
+    fullClearLevel: (() => {
+      const per = theo.xp / 4;
+      let lvl = 1;
+      const curve = [0, 0, 10, 30, 80, 200, 500, 1100, 2400];
+      while (lvl < curve.length - 1 && per >= curve[lvl + 1]) lvl++;
+      return lvl;
+    })(),
+  },
+  skills: [],
+  scalesSide: null,
+  rosterL1: null,
+};
 
 for (const sk of SKILLS) {
   swings.heroAtk = swings.heroMiss = swings.enemyAtk = swings.enemyMiss = 0;
-  report(encounters, run(encounters, chestSites, { waitingAttack: false, mistake: sk.mistake }),
-    `${sk.label} · Модель B · лут ВКЛ`);
+  const agg = run(encounters, chestSites, { waitingAttack: false, mistake: sk.mistake });
+  report(encounters, agg, `${sk.label} · gold path · лут ВКЛ`);
+  jsonOut.skills.push(toJsonReport(encounters, agg, sk.label));
 }
 
-reportFirstSlice();
+{
+  swings.heroAtk = swings.heroMiss = swings.enemyAtk = swings.enemyMiss = 0;
+  // Side branch: start as L2-ish party approximation — fresh L1 is harsh; use mid-run feel via mistake-only.
+  const agg = run(scalesCamp.encounters, scalesCamp.chests, { waitingAttack: false, mistake: 0.25 });
+  report(scalesCamp.encounters, agg, `САЙД scales · ОБЫЧНЫЙ · с нуля (завышенная жёсткость)`);
+  jsonOut.scalesSide = toJsonReport(scalesCamp.encounters, agg, 'scales-side ordinary');
+}
+
+jsonOut.rosterL1 = reportFirstSlice();
+
+writeFileSync(join(process.cwd(), 'sim-balance-report.json'), JSON.stringify(jsonOut, null, 2));
+console.log('\nJSON → sim-balance-report.json');

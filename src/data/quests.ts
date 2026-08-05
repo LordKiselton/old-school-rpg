@@ -47,6 +47,20 @@ export interface QuestDef {
 }
 
 export const QUESTS: Record<string, QuestDef> = {
+  'echo-in-halls': {
+    id: 'echo-in-halls',
+    type: 'main',
+    title: 'Эхо в залах',
+    summary:
+      'Вы очнулись в рубле на дне башни. Те, кого сбросили вниз, молчат — а залы вокруг не пусты. ' +
+      'Узнайте, что здесь происходит, и найдите кого-нибудь живого.',
+    stages: [{
+      objective: 'Узнайте, что происходит — и найдите того, кто ещё дышит в этих залах.',
+    }],
+    reward: { items: [{ itemId: 'elixir-revive', count: 1 }] },
+    completionLore:
+      'Живой найден — и не из тех, кто рад гостям. Но он дышит, говорит и знает больше, чем камни.',
+  },
   'cat-bargain': {
     id: 'cat-bargain',
     type: 'main',
