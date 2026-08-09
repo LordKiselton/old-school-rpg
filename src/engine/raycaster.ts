@@ -257,6 +257,44 @@ export function pickSpriteAt(fracX: number, fracY: number): PickResult | null {
   return best ? { kind: best.kind, id: best.id } : null;
 }
 
+/** On-screen billboard geometry + alpha for VFX (e.g. silhouette spells).
+ *  Coordinates are in the raycaster canvas pixel space from the last frame. */
+export interface PickSpriteGeom {
+  canvasW: number;
+  canvasH: number;
+  drawStartX: number;
+  spriteWidth: number;
+  drawStartY: number;
+  drawEndY: number;
+  alpha: Uint8Array;
+  aw: number;
+  ah: number;
+}
+
+/** Nearest on-screen enemy/prop pick entry for `id`, or null if off-screen /
+ *  not rendered in the last frame. */
+export function getPickSpriteGeom(id: string, kind: PickKind = 'enemy'): PickSpriteGeom | null {
+  const m = lastPick;
+  if (!m) return null;
+  let best: PickEntry | null = null;
+  for (const e of m.entries) {
+    if (e.id !== id || e.kind !== kind) continue;
+    if (!best || e.transformY < best.transformY) best = e;
+  }
+  if (!best) return null;
+  return {
+    canvasW: m.w,
+    canvasH: m.h,
+    drawStartX: best.drawStartX,
+    spriteWidth: best.spriteWidth,
+    drawStartY: best.drawStartY,
+    drawEndY: best.drawEndY,
+    alpha: best.alpha,
+    aw: best.aw,
+    ah: best.ah,
+  };
+}
+
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
   const { map, px, py, angle, width, height, sprites, tileset, lights, now = 0 } = input;
 

@@ -23,10 +23,7 @@
       "/audio/sfx/sfx_enemy_hit_f_02.ogg",
       "/audio/sfx/sfx_enemy_hit_f_03.ogg"
     ],
-    "spell_heal": [
-      "/audio/sfx/sfx_spell_heal.ogg",
-      "/audio/sfx/sfx_spell_heal_01.ogg"
-    ],
+    "spell_heal": "/audio/sfx/sfx_spell_heal.ogg",
     "stinger_victory": "/audio/music/mus_stinger_victory.ogg",
     "stinger_wipe": "/audio/music/mus_stinger_wipe.ogg",
     "spell_impact": "/audio/sfx/sfx_spell_impact.ogg",
@@ -55,39 +52,12 @@
     "spell_cast_dark": "/audio/sfx/sfx_spell_cast_dark.ogg",
     "spell_cast_poison": "/audio/sfx/sfx_spell_cast_poison.ogg",
     "spell_cast_light": "/audio/sfx/sfx_spell_cast_light.ogg",
-    "spell_cast_holy": [
-      "/audio/sfx/sfx_spell_cast_holy.ogg",
-      "/audio/sfx/sfx_spell_cast_holy_01.ogg",
-      "/audio/sfx/sfx_spell_cast_holy_02.ogg"
-    ],
-    "spell_impact_fire": [
-      "/audio/sfx/sfx_spell_impact_fire.ogg",
-      "/audio/sfx/sfx_spell_impact_fire_01.ogg"
-    ],
-    "spell_impact_lightning": [
-      "/audio/sfx/sfx_spell_impact_lightning.ogg",
-      "/audio/sfx/sfx_spell_impact_lightning_01.ogg"
-    ],
-    "spell_impact_poison": [
-      "/audio/sfx/sfx_spell_impact_poison.ogg",
-      "/audio/sfx/sfx_spell_impact_poison_01.ogg",
-      "/audio/sfx/sfx_spell_impact_poison_02.ogg"
-    ],
-    "spell_impact_dark": [
-      "/audio/sfx/sfx_spell_impact_dark.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_01.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_02.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_03.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_04.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_05.ogg",
-      "/audio/sfx/sfx_spell_impact_dark_06.ogg"
-    ],
-    "spell_impact_light": [
-      "/audio/sfx/sfx_spell_impact_light.ogg",
-      "/audio/sfx/sfx_spell_impact_light_01.ogg",
-      "/audio/sfx/sfx_spell_impact_light_02.ogg",
-      "/audio/sfx/sfx_spell_impact_light_03.ogg"
-    ]
+    "spell_cast_holy": "/audio/sfx/sfx_spell_cast_holy.ogg",
+    "spell_impact_fire": "/audio/sfx/sfx_spell_impact_fire.ogg",
+    "spell_impact_lightning": "/audio/sfx/sfx_spell_impact_lightning.ogg",
+    "spell_impact_poison": "/audio/sfx/sfx_spell_impact_poison.ogg",
+    "spell_impact_dark": "/audio/sfx/sfx_spell_impact_dark.ogg",
+    "spell_impact_light": "/audio/sfx/sfx_spell_impact_light.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",

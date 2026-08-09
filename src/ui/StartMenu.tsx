@@ -24,7 +24,7 @@ function formatSavedAt(ts: number): string {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-type Panel = 'main' | 'start' | 'settings';
+type Panel = 'main' | 'start' | 'settings' | 'tools';
 
 /** Main-menu chrome only — key-art / frame live in the App menu shell. */
 export function StartMenu() {
@@ -73,6 +73,12 @@ export function StartMenu() {
       useGame.getState().initTestRoom(buildMap('test-room'));
     });
   };
+  const onSpellLab = () => {
+    playSfx('ui_click');
+    enterGame(() => {
+      useGame.getState().startSpellLab();
+    });
+  };
   const onMapEditor = () => {
     playSfx('ui_click');
     useGame.getState().setScene('map-editor');
@@ -115,28 +121,12 @@ export function StartMenu() {
                         {save && <span className="settings-sub">{t('menu.savedAt')} {formatSavedAt(save.savedAt)}</span>}
                       </span>
                     </button>
-                    <button type="button" className="settings-item settings-item--test" onClick={onTestRoom}>
+                    <button type="button" className="settings-item settings-item--test" onClick={() => switchPanel('tools')}>
                       <span className="settings-item-stack">
-                        <span>{t('menu.testRoom')}</span>
-                        <span className="settings-sub">{t('menu.testRoom.sub')}</span>
+                        <span>{t('menu.tools')}</span>
+                        <span className="settings-sub">{t('menu.tools.sub')}</span>
                       </span>
                     </button>
-                    {import.meta.env.DEV && (
-                      <button type="button" className="settings-item settings-item--test" onClick={onMapEditor}>
-                        <span className="settings-item-stack">
-                          <span>Редактор карт</span>
-                          <span className="settings-sub">лабиринты · двери · playtest</span>
-                        </span>
-                      </button>
-                    )}
-                    {import.meta.env.DEV && (
-                      <button type="button" className="settings-item settings-item--test" onClick={onSoundTool}>
-                        <span className="settings-item-stack">
-                          <span>Звук</span>
-                          <span className="settings-sub">слоты · inbox · интеграция</span>
-                        </span>
-                      </button>
-                    )}
                     <button type="button" className="settings-item" onClick={() => switchPanel('settings')}>
                       {t('menu.settings')}
                     </button>
@@ -160,6 +150,42 @@ export function StartMenu() {
                         <span className="settings-sub">{t('menu.createParty.sub')}</span>
                       </span>
                     </button>
+                    <button type="button" className="settings-item settings-item--back" onClick={() => switchPanel('main')}>
+                      ← {t('menu.back')}
+                    </button>
+                  </>
+                )}
+
+                {panel === 'tools' && (
+                  <>
+                    <button type="button" className="settings-item settings-item--test" onClick={onTestRoom}>
+                      <span className="settings-item-stack">
+                        <span>{t('menu.testRoom')}</span>
+                        <span className="settings-sub">{t('menu.testRoom.sub')}</span>
+                      </span>
+                    </button>
+                    <button type="button" className="settings-item settings-item--test" onClick={onSpellLab}>
+                      <span className="settings-item-stack">
+                        <span>{t('menu.spellLab')}</span>
+                        <span className="settings-sub">{t('menu.spellLab.sub')}</span>
+                      </span>
+                    </button>
+                    {import.meta.env.DEV && (
+                      <button type="button" className="settings-item settings-item--test" onClick={onMapEditor}>
+                        <span className="settings-item-stack">
+                          <span>{t('menu.mapEditor')}</span>
+                          <span className="settings-sub">{t('menu.mapEditor.sub')}</span>
+                        </span>
+                      </button>
+                    )}
+                    {import.meta.env.DEV && (
+                      <button type="button" className="settings-item settings-item--test" onClick={onSoundTool}>
+                        <span className="settings-item-stack">
+                          <span>{t('menu.soundTool')}</span>
+                          <span className="settings-sub">{t('menu.soundTool.sub')}</span>
+                        </span>
+                      </button>
+                    )}
                     <button type="button" className="settings-item settings-item--back" onClick={() => switchPanel('main')}>
                       ← {t('menu.back')}
                     </button>

@@ -355,7 +355,9 @@ export interface GameState extends UiSlice {
   tickAnim: (now: number) => void;
   restParty: () => boolean;
 
-  startCombat: (enemyIds: string[], faceX: number, faceY: number) => void;
+  startCombat: (enemyIds: string[], faceX: number, faceY: number, opts?: { labMode?: boolean }) => void;
+  /** DEV/prod sandbox: frozen combat to preview all spell VFX + SFX. */
+  startSpellLab: () => void;
   endCombat: () => void;
   returnToMenu: () => void;
   setHoveredEnemy: (id: string | null) => void;
@@ -366,6 +368,8 @@ export interface GameState extends UiSlice {
   /** guardianId → protected allyId. The guardian intercepts hits on the ally. */
   guarding: Record<string, string>;
   performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
+  /** Spell Lab: make this hero the active caster (heroes-only turn order). */
+  setLabCaster: (heroId: string) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
   /** Use a consumable outside combat (heal HP/mana). Returns false if wasted. */
   useConsumable: (itemId: ItemId, heroId: string) => boolean;
@@ -1325,10 +1329,16 @@ export const useGame = create<GameState>((set, get) => {
 
   function applyDamageToEnemy(enemyId: string, dmg: number) {
     let killedEnemy: Enemy | null = null;
+    const lab = !!get().combat?.labMode;
     set((s) => ({
       enemies: s.enemies.map((e) => {
         if (e.id !== enemyId) return e;
-        const hp = Math.max(0, e.hp - dmg);
+        const raw = Math.max(0, e.hp - dmg);
+        // Spell Lab mannequins never die — refill so AoE always has targets.
+        if (lab && raw <= 0) {
+          return { ...e, hp: e.hpMax, state: 'hit' as EnemyState, diedAt: null };
+        }
+        const hp = raw;
         const dying = hp <= 0 && e.diedAt == null;
         const state: EnemyState = 'hit';
         if (dying) killedEnemy = e;
@@ -1340,6 +1350,7 @@ export const useGame = create<GameState>((set, get) => {
         };
       }),
     }));
+    if (lab) return;
     if (killedEnemy && (killedEnemy as Enemy).summoned) {
       // Conjured minion — no gold/XP/loot (can't farm the necromancer).
       appendLog({ kind: 'info', text: `${ENEMIES[(killedEnemy as Enemy).type].name} (призванный) рассыпается прахом.` });
@@ -1453,6 +1464,7 @@ export const useGame = create<GameState>((set, get) => {
   function checkEndConditions(): 'victory' | 'wipe' | null {
     const s = get();
     if (!s.combat || !s.party) return null;
+    if (s.combat.labMode) return null;
     const aliveEnemies = s.enemies.filter(
       (e) => s.combat!.enemyIds.includes(e.id) && e.hp > 0,
     );
@@ -1473,7 +1485,7 @@ export const useGame = create<GameState>((set, get) => {
    */
   function reinforceStep(now: number) {
     const s = get();
-    if (!s.combat || s.combat.ended || !s.map || !s.party) return;
+    if (!s.combat || s.combat.ended || s.combat.labMode || !s.map || !s.party) return;
     const map = s.map;
     const px = s.logical.x, py = s.logical.y;
     const ENEMY_CAP = 6;
@@ -2123,9 +2135,9 @@ export const useGame = create<GameState>((set, get) => {
     targets: { kind: 'hero' | 'enemy'; id: string }[],
     casterId?: string,
   ) {
-    const enemyPositions = targets
-      .filter((t) => t.kind === 'enemy')
-      .map((t) => enemyVfxScreenPos(t.id));
+    const enemyTargets = targets.filter((t) => t.kind === 'enemy');
+    const enemyPositions = enemyTargets.map((t) => enemyVfxScreenPos(t.id));
+    const enemyIds = enemyTargets.map((t) => t.id);
     const heroPositions = targets
       .filter((t) => t.kind === 'hero')
       .map((t) => heroPortraitPos(t.id));
@@ -2136,7 +2148,7 @@ export const useGame = create<GameState>((set, get) => {
       ? { x: heroPortraitPos(casterId).x, y: window.innerHeight - 18 }
       : undefined;
 
-    playSpellVfx(spellId, { enemyPositions, heroPositions, origin });
+    playSpellVfx(spellId, { enemyPositions, enemyIds, heroPositions, origin });
   }
 
   /** Apply a spell cast — damage (+ stun/poison riders), heal, AoE heal,
@@ -4260,7 +4272,8 @@ export const useGame = create<GameState>((set, get) => {
       });
     },
 
-    startCombat: (enemyIds, faceX, faceY) => {
+    startCombat: (enemyIds, faceX, faceY, opts) => {
+      const labMode = !!opts?.labMode;
       const { party, enemies, logical, visual, map } = get();
       if (!party || !map) return;
       const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
@@ -4342,7 +4355,13 @@ export const useGame = create<GameState>((set, get) => {
 
       // Ambush → enemies are ordered ahead of the whole party (they reliably
       // strike first); otherwise it's a straight d20 + DEX roll for everyone.
-      const turnOrder = buildTurnOrder(party, inFight, surprise ? { enemiesFirst: true } : {});
+      // Spell Lab: casters only — mannequins never take turns; knight/rogue stay out of the queue.
+      const turnOrder = labMode
+        ? party
+            .filter((c) => c.status === 'ok' && (c.classId === 'mage' || c.classId === 'cleric'))
+            .map((c) => ({ kind: 'hero' as const, id: c.id }))
+        : buildTurnOrder(party, inFight, surprise ? { enemiesFirst: true } : {});
+      if (labMode && turnOrder.length === 0) return;
 
       // Visual must finish travelling to the (new) logical tile centre even
       // if a step animation was mid-flight when combat triggered. Without
@@ -4411,18 +4430,55 @@ export const useGame = create<GameState>((set, get) => {
           startedAt: performance.now(),
           loot: { gold: 0, xp: 0, items: [], promotions: [], levelUps: [] },
           hunterMark: null,
+          labMode: labMode || undefined,
         },
         defending: new Set(),
         guarding: {},
       });
 
       activateCurrentTurn();
-      logPlaytestCombatStart(
-        get().currentMapId,
-        inFight.map((e) => e.type),
-        party,
-        surprise,
+      if (!labMode) {
+        logPlaytestCombatStart(
+          get().currentMapId,
+          inFight.map((e) => e.type),
+          party,
+          surprise,
+        );
+      }
+    },
+
+    startSpellLab: () => {
+      get().initTestRoom(buildMap('test-room'));
+      const s = get();
+      if (!s.party || !s.map) return;
+
+      // Prefer a few living showroom foes; pad with durable mannequins if needed.
+      let picks = s.enemies.filter((e) => e.hp > 0).slice(0, 3);
+      const need = 3 - picks.length;
+      if (need > 0) {
+        const types: EnemyType[] = ['skeleton', 'goblin', 'rat'];
+        const px = s.logical.x;
+        const py = s.logical.y;
+        const extras: Enemy[] = [];
+        for (let i = 0; i < need; i++) {
+          const type = types[i % types.length]!;
+          extras.push(makeEnemy(type, px + 1 + (i % 2), py - 1 - Math.floor(i / 2)));
+        }
+        set({ enemies: [...get().enemies, ...extras] });
+        picks = [...picks, ...extras];
+      }
+      if (picks.length === 0) return;
+
+      // Point at the cluster and freeze combat for free spell casting.
+      const focus = picks[0]!;
+      get().startCombat(
+        picks.map((e) => e.id),
+        focus.x,
+        focus.y,
+        { labMode: true },
       );
+      appendLog({ kind: 'round', text: '— Лаборатория заклинаний —' });
+      appendLog({ kind: 'info', text: 'Свободный каст. Враги-манекены не ходят и не умирают.' });
     },
 
     endCombat: () => {
@@ -4686,6 +4742,14 @@ export const useGame = create<GameState>((set, get) => {
       set({ combat: { ...get().combat!, pending, awaitingHero: false } });
     },
 
+    setLabCaster: (heroId) => {
+      const s = get();
+      if (!s.combat?.labMode || s.combat.pending || !s.combat.awaitingHero) return;
+      const idx = s.combat.turnOrder.findIndex((r) => r.kind === 'hero' && r.id === heroId);
+      if (idx < 0) return;
+      set({ combat: { ...s.combat, activeIdx: idx } });
+    },
+
     performHeroSpell: (spellId, targetHeroId, targetEnemyId) => {
       const s = get();
       if (!s.combat || s.combat.pending || !s.combat.awaitingHero || !s.party) return;
@@ -4700,7 +4764,8 @@ export const useGame = create<GameState>((set, get) => {
       const castSkill = def.school === 'mage' ? 'arcana' : 'divine';
       if (!hero.skills.includes(castSkill)) return;
       const manaCost = def.manaCost + activeManaTax(s.enemies);
-      if (hero.mana < manaCost) return;
+      const lab = !!s.combat.labMode;
+      if (!lab && hero.mana < manaCost) return;
 
       // Build target list based on spell.target
       let target: PendingAction['target'] = null;
@@ -4746,11 +4811,13 @@ export const useGame = create<GameState>((set, get) => {
 
       const now = performance.now();
       // Deduct mana immediately so the bar updates the moment the cast is committed.
-      set((cur) => ({
-        party: cur.party!.map((c) =>
-          c.id === hero.id ? { ...c, mana: Math.max(0, c.mana - manaCost) } : c,
-        ),
-      }));
+      if (!lab) {
+        set((cur) => ({
+          party: cur.party!.map((c) =>
+            c.id === hero.id ? { ...c, mana: Math.max(0, c.mana - manaCost) } : c,
+          ),
+        }));
+      }
 
       // Fire VFX (projectile + on-impact burst) RIGHT NOW so the trail starts
       // flying immediately. Damage application is deferred via applyAt to

@@ -1384,7 +1384,8 @@ body {
 .sheet-portrait-col,
 .sheet-attrs-col,
 .sheet-derived-col,
-.levelup-heroes {
+.levelup-heroes,
+.spell-lab-list {
   scrollbar-width: thin;
   scrollbar-color: var(--ui-border) var(--ui-bg);
 }
@@ -1401,7 +1402,8 @@ body {
 .sheet-portrait-col::-webkit-scrollbar,
 .sheet-attrs-col::-webkit-scrollbar,
 .sheet-derived-col::-webkit-scrollbar,
-.levelup-heroes::-webkit-scrollbar {
+.levelup-heroes::-webkit-scrollbar,
+.spell-lab-list::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
@@ -1418,7 +1420,8 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-track,
 .sheet-attrs-col::-webkit-scrollbar-track,
 .sheet-derived-col::-webkit-scrollbar-track,
-.levelup-heroes::-webkit-scrollbar-track {
+.levelup-heroes::-webkit-scrollbar-track,
+.spell-lab-list::-webkit-scrollbar-track {
   background: var(--ui-bg);
   border-left: 1px solid var(--ui-border-soft);
 }
@@ -1435,7 +1438,8 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-thumb,
 .sheet-attrs-col::-webkit-scrollbar-thumb,
 .sheet-derived-col::-webkit-scrollbar-thumb,
-.levelup-heroes::-webkit-scrollbar-thumb {
+.levelup-heroes::-webkit-scrollbar-thumb,
+.spell-lab-list::-webkit-scrollbar-thumb {
   background: var(--ui-border);
   border-left: 1px solid var(--ui-bevel-hi);
   border-right: 1px solid var(--ui-border-soft);
@@ -1453,7 +1457,8 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-thumb:hover,
 .sheet-attrs-col::-webkit-scrollbar-thumb:hover,
 .sheet-derived-col::-webkit-scrollbar-thumb:hover,
-.levelup-heroes::-webkit-scrollbar-thumb:hover {
+.levelup-heroes::-webkit-scrollbar-thumb:hover,
+.spell-lab-list::-webkit-scrollbar-thumb:hover {
   background: var(--ui-bevel-hi);
 }
 
@@ -6962,4 +6967,124 @@ html.demo-record .record-cursor {
     border-bottom: 1px solid #2a3144;
     max-height: 36vh;
   }
+}
+
+/* === Spell Lab (prod sandbox for VFX/SFX) === */
+.spell-lab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  font: 15px/1.35 Alegreya, Georgia, serif;
+  color: #e4e8f2;
+}
+.spell-lab-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.spell-lab-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.spell-lab-brand strong {
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+.spell-lab-brand span {
+  color: #8b93a8;
+  font-size: 12px;
+}
+.spell-lab-exit {
+  flex-shrink: 0;
+  border: 1px solid #5a3140;
+  background: #2a1520;
+  color: #f0c4ce;
+  padding: 6px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.spell-lab-exit:hover { background: #3a1c2a; }
+.spell-lab-top,
+.spell-lab-casters {
+  flex-shrink: 0;
+}
+.spell-lab-casters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.spell-lab-casters button {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
+}
+.spell-lab-casters button.is-on {
+  border-color: var(--ui-bevel-hi);
+  background: #24304a;
+  color: #f2f5ff;
+}
+.spell-lab-casters button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.spell-lab-busy {
+  color: var(--mana, #7eb6ff);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.spell-lab-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  flex: 1 1 auto;
+  max-height: min(42vh, 360px);
+  border: 1px solid var(--ui-border);
+  background: rgba(8, 8, 8, 0.9);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
+  overscroll-behavior: contain;
+}
+.spell-lab-list li + li {
+  border-top: 1px solid #222836;
+}
+.spell-lab-list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.spell-lab-list button:hover:not(:disabled) {
+  background: #1a2233;
+}
+.spell-lab-list button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.spell-lab-name {
+  font-size: 15px;
+}
+.spell-lab-meta {
+  color: #8b93a8;
+  font-size: 12px;
 }
