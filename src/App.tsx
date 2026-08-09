@@ -23,6 +23,7 @@ import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
 import { MusicDirector } from './ui/MusicDirector';
 import { MapEditor } from './ui/MapEditor';
+import { SoundTool } from './ui/SoundTool';
 import {
   CURTAIN_IN_MS,
   CURTAIN_OUT_MS,
@@ -113,8 +114,9 @@ export function App() {
 
   const onMenu =
     scene === 'map-editor'
+    || scene === 'sound-tool'
     || ((scene === 'start' || scene === 'creation') && curtain !== 'out' && curtain !== 'hold');
-  const menuScene = scene === 'creation' ? 'creation' : scene === 'map-editor' ? 'map-editor' : 'start';
+  const menuScene = scene === 'creation' ? 'creation' : scene === 'map-editor' || scene === 'sound-tool' ? 'map-editor' : 'start';
 
   if (onMenu) {
     return (
@@ -122,6 +124,8 @@ export function App() {
         <MusicDirector />
         {scene === 'map-editor' ? (
           <MapEditor />
+        ) : scene === 'sound-tool' ? (
+          <SoundTool />
         ) : (
           <div className="start-menu">
             <MenuKeyArt />

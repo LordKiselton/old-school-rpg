@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { mapEditorApi } from './tools/vite-map-editor-plugin';
+import { soundToolApi } from './tools/vite-sound-tool-plugin';
 
 /** Drop art scratch folders that must never ship in dist/ (local public/ junk). */
 function stripPublicScratch(): Plugin {
@@ -26,7 +27,7 @@ function stripPublicScratch(): Plugin {
             continue;
           }
           if (!st.isDirectory()) continue;
-          if (name === '_candidates' || name === 'recordings') {
+          if (name === '_candidates' || name === 'recordings' || name === '_inbox') {
             rmSync(p, { recursive: true, force: true });
             continue;
           }
@@ -39,7 +40,13 @@ function stripPublicScratch(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), mapEditorApi(), stripPublicScratch()],
+  plugins: [react(), mapEditorApi(), soundToolApi(), stripPublicScratch()],
   base: './',
   build: { target: 'es2022' },
+  // Inbox WAVs are often locked by Explorer/OneDrive; watching them crashes Vite (EBUSY).
+  server: {
+    watch: {
+      ignored: ['**/public/audio/_inbox/**'],
+    },
+  },
 });

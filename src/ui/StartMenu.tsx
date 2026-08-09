@@ -77,6 +77,10 @@ export function StartMenu() {
     playSfx('ui_click');
     useGame.getState().setScene('map-editor');
   };
+  const onSoundTool = () => {
+    playSfx('ui_click');
+    useGame.getState().setScene('sound-tool');
+  };
   const onExit = () => {
     playSfx('ui_click');
     window.close();
@@ -122,6 +126,14 @@ export function StartMenu() {
                         <span className="settings-item-stack">
                           <span>Редактор карт</span>
                           <span className="settings-sub">лабиринты · двери · playtest</span>
+                        </span>
+                      </button>
+                    )}
+                    {import.meta.env.DEV && (
+                      <button type="button" className="settings-item settings-item--test" onClick={onSoundTool}>
+                        <span className="settings-item-stack">
+                          <span>Звук</span>
+                          <span className="settings-sub">слоты · inbox · интеграция</span>
                         </span>
                       </button>
                     )}

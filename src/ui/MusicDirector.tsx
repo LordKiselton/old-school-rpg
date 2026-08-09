@@ -7,6 +7,7 @@ import { musicTrackForScene, scheduleMusicAfterStinger, setMusic, setMusicEnable
 export function MusicDirector() {
   const scene = useGame((s) => s.scene);
   const combatEnded = useGame((s) => s.combat?.ended ?? null);
+  const campfireOpen = useGame((s) => s.campfirePromptId != null);
   const music = useSettings((s) => s.music);
 
   useEffect(() => {
@@ -14,6 +15,11 @@ export function MusicDirector() {
   }, [music]);
 
   useEffect(() => {
+    if (campfireOpen && scene === 'dungeon') {
+      setMusic('campfire');
+      return;
+    }
+
     let track: MusicId | null = musicTrackForScene(scene);
     if (scene === 'combat' && combatEnded === 'victory') {
       // Stinger plays in combat state — silence combat bed, resume dungeon near stinger end.
@@ -22,7 +28,7 @@ export function MusicDirector() {
       track = 'dungeon';
     }
     setMusic(track);
-  }, [scene, combatEnded]);
+  }, [scene, combatEnded, campfireOpen]);
 
   useEffect(() => {
     if (scene !== 'combat' || combatEnded !== 'victory') return;

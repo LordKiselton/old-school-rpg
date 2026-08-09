@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "sfx": {
+    "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg",
+    "ui_click": "/audio/sfx/sfx_ui_click.ogg",
+    "ui_open": "/audio/sfx/sfx_ui_open.ogg",
+    "door_open": "/audio/sfx/sfx_door_open.ogg",
+    "door_locked": "/audio/sfx/sfx_door_locked.ogg",
+    "chest_open": "/audio/sfx/sfx_chest_open.ogg",
+    "step_stone": [
+      "/audio/sfx/sfx_step_stone_01.ogg",
+      "/audio/sfx/sfx_step_stone_02.ogg",
+      "/audio/sfx/sfx_step_stone_03.ogg"
+    ],
+    "melee_swing": "/audio/sfx/sfx_melee_swing.wav",
+    "melee_hit": "/audio/sfx/sfx_melee_crit.ogg",
+    "enemy_hit_m": [
+      "/audio/sfx/sfx_enemy_hit_m_01.ogg",
+      "/audio/sfx/sfx_enemy_hit_m_02.ogg"
+    ],
+    "enemy_hit_f": [
+      "/audio/sfx/sfx_enemy_hit_f_01.ogg",
+      "/audio/sfx/sfx_enemy_hit_f_02.ogg",
+      "/audio/sfx/sfx_enemy_hit_f_03.ogg"
+    ],
+    "spell_heal": [
+      "/audio/sfx/sfx_spell_heal.ogg",
+      "/audio/sfx/sfx_spell_heal_01.ogg"
+    ],
+    "stinger_victory": "/audio/music/mus_stinger_victory.ogg",
+    "stinger_wipe": "/audio/music/mus_stinger_wipe.ogg",
+    "spell_impact": "/audio/sfx/sfx_spell_impact.ogg",
+    "spell_cast": "/audio/sfx/sfx_spell_cast.wav",
+    "monster_kobold-scavenger_crit": "/audio/sfx/sfx_monster_kobold_scavenger_crit.wav",
+    "monster_gargoyle_crit": "/audio/sfx/sfx_monster_gargoyle_crit.wav",
+    "monster_black-slime_crit": "/audio/sfx/sfx_monster_black_slime_crit.wav",
+    "monster_black-slime-small_crit": "/audio/sfx/sfx_monster_black_slime_small_crit.wav",
+    "monster_flying-eye_crit": "/audio/sfx/sfx_monster_flying_eye_crit.wav",
+    "monster_cave-troll_crit": "/audio/sfx/sfx_monster_cave_troll_crit.wav",
+    "monster_black-knight_crit": "/audio/sfx/sfx_monster_black_knight_crit.wav",
+    "monster_night-lady_crit": "/audio/sfx/sfx_monster_night_lady_crit.wav",
+    "monster_labyrinth-minotaur_crit": "/audio/sfx/sfx_monster_labyrinth_minotaur_crit.wav",
+    "monster_crimson-sorcerer_crit": "/audio/sfx/sfx_monster_crimson_sorcerer_crit.wav",
+    "monster_snake-man_crit": "/audio/sfx/sfx_monster_snake_man_crit.wav",
+    "monster_flying-eye_attack": "/audio/sfx/sfx_monster_flying_eye_attack.wav",
+    "monster_kobold-scavenger_ability": "/audio/sfx/sfx_monster_kobold_scavenger_ability.ogg",
+    "level_up": "/audio/sfx/sfx_level_up.ogg",
+    "hero_ko": "/audio/sfx/sfx_hero_ko.ogg",
+    "item_potion_drink": [
+      "/audio/sfx/sfx_item_potion_drink.ogg",
+      "/audio/sfx/sfx_item_potion_drink_01.ogg"
+    ],
+    "spell_cast_fire": "/audio/sfx/sfx_spell_cast_fire.ogg",
+    "spell_cast_lightning": "/audio/sfx/sfx_spell_cast_lightning.ogg",
+    "spell_cast_dark": "/audio/sfx/sfx_spell_cast_dark.ogg",
+    "spell_cast_poison": "/audio/sfx/sfx_spell_cast_poison.ogg",
+    "spell_cast_light": "/audio/sfx/sfx_spell_cast_light.ogg",
+    "spell_cast_holy": [
+      "/audio/sfx/sfx_spell_cast_holy.ogg",
+      "/audio/sfx/sfx_spell_cast_holy_01.ogg",
+      "/audio/sfx/sfx_spell_cast_holy_02.ogg"
+    ],
+    "spell_impact_fire": [
+      "/audio/sfx/sfx_spell_impact_fire.ogg",
+      "/audio/sfx/sfx_spell_impact_fire_01.ogg"
+    ],
+    "spell_impact_lightning": [
+      "/audio/sfx/sfx_spell_impact_lightning.ogg",
+      "/audio/sfx/sfx_spell_impact_lightning_01.ogg"
+    ],
+    "spell_impact_poison": [
+      "/audio/sfx/sfx_spell_impact_poison.ogg",
+      "/audio/sfx/sfx_spell_impact_poison_01.ogg",
+      "/audio/sfx/sfx_spell_impact_poison_02.ogg"
+    ],
+    "spell_impact_dark": [
+      "/audio/sfx/sfx_spell_impact_dark.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_01.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_02.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_03.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_04.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_05.ogg",
+      "/audio/sfx/sfx_spell_impact_dark_06.ogg"
+    ],
+    "spell_impact_light": [
+      "/audio/sfx/sfx_spell_impact_light.ogg",
+      "/audio/sfx/sfx_spell_impact_light_01.ogg",
+      "/audio/sfx/sfx_spell_impact_light_02.ogg",
+      "/audio/sfx/sfx_spell_impact_light_03.ogg"
+    ]
+  },
+  "music": {
+    "menu": "/audio/music/mus_menu.wav",
+    "dungeon": "/audio/music/mus_dungeon_explore.ogg",
+    "combat": "/audio/music/mus_combat_loop.ogg",
+    "campfire": "/audio/music/mus_campfire.ogg"
+  },
+  "volume": {
+    "monster_labyrinth-minotaur_crit": 1
+  },
+  "sources": {
+    "ui_click": {
+      "inbox": "sfx_ui_click.ogg",
+      "hash": "a38188bb60e72bc67da7"
+    },
+    "campfire": {
+      "inbox": "Багровая Башня - Ночной Пастух ver 1. (отдых у костра).wav",
+      "hash": "ace199f912854ded7b90"
+    },
+    "chest_open": {
+      "inbox": "from-sfx_Багровая башня - Дверь 3 (сундук).wav",
+      "hash": "83325481015bc277c730"
+    },
+    "step_stone": {
+      "inbox": "sfx_step_stone_03.ogg",
+      "hash": "750e33e0ea9170f4e62f"
+    },
+    "combat": {
+      "inbox": "Багровая Башня - Бой в подземелье.wav",
+      "hash": "c2d9f0ee3cb83c38c699"
+    },
+    "monster_kobold-scavenger_ability": {
+      "inbox": "ББ Звуки - Внезапная кража (мелодия с ехидным смехом) .wav",
+      "hash": "f6a00c94208ce455608e"
+    },
+    "level_up": {
+      "inbox": "ББ Звуки - Повышение уровеня .wav",
+      "hash": "3632fe420eafa8dd5919"
+    },
+    "hero_ko": {
+      "inbox": "ББ Звуки - Смерть персонажа.wav",
+      "hash": "2dd8a518af506723da68"
+    },
+    "item_potion_drink": {
+      "inbox": "ББ Звуки - клик-скрол (бутылка).wav",
+      "hash": "0b89b37f4318ef37e0e9"
+    }
+  }
+}

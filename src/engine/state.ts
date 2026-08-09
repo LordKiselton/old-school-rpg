@@ -18,7 +18,8 @@ import { ITEMS, ASPECT_LABEL, goldCount, mergeLegacyGold, rollGoldTheft } from '
 import { rollChestLoot } from '../data/props';
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
-import { playSfx, playHeroHurtSfx } from './audio';
+import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
+import { playSfx, playHeroHurtSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playMonsterCritSfx, playEnemyHurtSfx, playSpellCastSfx, playSpellImpactSfx, warmSfxId } from './audio';
 import { startHitKick } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
@@ -138,7 +139,7 @@ function serializeBestiary(knowledge: BestiaryKnowledge): Record<string, string[
   return out;
 }
 
-export type Scene = 'start' | 'creation' | 'dungeon' | 'combat' | 'map-editor';
+export type Scene = 'start' | 'creation' | 'dungeon' | 'combat' | 'map-editor' | 'sound-tool';
 export type Overlay = null | 'inventory' | 'character' | 'spells' | 'quests' | 'settings' | 'map';
 export type Facing = 0 | 1 | 2 | 3;
 
@@ -192,9 +193,6 @@ interface Anim {
   t0: number;
   duration: number;
 }
-
-const ACTION_APPLY_MS = 350;
-const ACTION_END_MS = 750;
 
 export interface GameState extends UiSlice {
   party: Character[] | null;
@@ -899,7 +897,10 @@ export const useGame = create<GameState>((set, get) => {
     if (toHp > 0 && dtype !== 'poison' && useSettings.getState().shake) {
       startHitKick(crit ? 1.2 : 0.45 + fx.severity * 0.7);
     }
-    if (ko) appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
+    if (ko) {
+      playSfx('hero_ko');
+      appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
+    }
     if (sourceEnemy) applyCorrosionFrom(sourceEnemy, heroId);
     return resistPct;
   }
@@ -1318,6 +1319,7 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
       };
     });
+    if (promotions.length > 0) playSfx('level_up');
     return { totalXp, promotions, levelUps };
   }
 
@@ -1990,6 +1992,14 @@ export const useGame = create<GameState>((set, get) => {
       }
     }
     setEnemyState(enemy.id, 'attack');
+    // Preload this foe's SFX during windup.
+    warmSfxId(`monster_${enemy.type}_attack`);
+    warmSfxId(`monster_${enemy.type}_crit`);
+    warmSfxId(`monster_${enemy.type}_ability`);
+    warmSfxId('melee_swing');
+    warmSfxId('melee_hit');
+    warmSfxId('enemy_hit_m');
+    warmSfxId('enemy_hit_f');
     // Attack lunge — surge toward the party on a melee strike (not on ranged
     // specials like summon/steal), peaking at impact then pulling back.
     if (
@@ -2001,7 +2011,7 @@ export const useGame = create<GameState>((set, get) => {
       || attackKind === 'charge'
       || attackKind === 'blood-bite'
     ) {
-      playSfx('melee_swing');
+      playMonsterAttackSfx(enemy.type);
       const ddx = s.logical.x - originX, ddy = s.logical.y - originY;
       const dist = Math.hypot(ddx, ddy) || 1;
       const LUNGE = 0.5;
@@ -2160,6 +2170,7 @@ export const useGame = create<GameState>((set, get) => {
 
     switch (def.effect) {
       case 'damage': {
+        playSpellImpactSfx(def.element);
         const element = def.element ?? 'dark';
         for (const e of enemyTargets()) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
@@ -2168,6 +2179,7 @@ export const useGame = create<GameState>((set, get) => {
               ? MARK_DAMAGE_BONUS
               : 0;
           const { final, resistPct } = damageEnemyTyped(e.id, result.amount + markBonus, element);
+          if (result.crit) playMonsterCritSfx(e.type);
           const critTag = result.crit ? ' КРИТ!' : '';
           appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${final}.${critTag}${resistSuffix(element, resistPct)}` });
           pushFloater({ kind: 'damage', dtype: element, crit: result.crit, text: result.crit ? `−${final} КРИТ!` : `−${final}`, target: { kind: 'enemy', enemyId: e.id }, t0: now });
@@ -2242,6 +2254,7 @@ export const useGame = create<GameState>((set, get) => {
     if (!s.party) return;
     const now = performance.now();
     const nm = ENEMIES[enemy.type].name.toUpperCase();
+    playMonsterAbilitySfx(enemy.type);
     // Big, noticeable announcement of what the enemy is pulling off.
     const announce = (text: string) =>
       set({ specialBanners: [...get().specialBanners, { id: ++specialBannerSeq, text }] });
@@ -2761,7 +2774,11 @@ export const useGame = create<GameState>((set, get) => {
       const critTag = outcome.crit ? ' КРИТ!' : '';
       const shakeMag = outcome.crit ? 1.0 : 0.5;
       pushVfx({ kind: 'shake', id: vfxId(), magnitude: targetIsHero ? shakeMag : shakeMag * 0.6, t0: now });
-      if (targetIsEnemy) playSfx('melee_hit');
+      if (targetIsEnemy) {
+        const foe = get().enemies.find((e) => e.id === p.target!.id);
+        if (foe) playEnemyHurtSfx(foe.type, outcome.crit);
+        else playSfx('melee_hit');
+      }
 
       // Enemy hits show a number over the enemy; hero hits go through
       // damageHero (unified feedback). Resistance is applied at the sink.
@@ -2862,7 +2879,7 @@ export const useGame = create<GameState>((set, get) => {
         } else {
           const critTag = off.crit ? ' КРИТ!' : '';
           const { final, resistPct } = damageEnemyTyped(p.target!.id, off.damage, off.dtype);
-          playSfx('melee_hit');
+          playEnemyHurtSfx(stillThere.type, off.crit);
           appendLog({
             kind: off.crit ? 'crit' : 'damage',
             text: `${actorName} (вторая рука) → ${targetName}: ${final}.${critTag}${resistSuffix(off.dtype, resistPct)}`,
@@ -3206,6 +3223,7 @@ export const useGame = create<GameState>((set, get) => {
         trackedQuestId: s.trackedQuestId ?? id,
         questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Новый квест: ${def.title}`, kind: 'started' as const }].slice(-8),
       }));
+      playSfx('quest_start');
       logPlaytestQuest(id, 'active', 0);
     },
     advanceQuest: (id, toStageIdx) => {
@@ -3225,6 +3243,7 @@ export const useGame = create<GameState>((set, get) => {
         quests: { ...s.quests, [id]: { ...cur, status: 'completed' } },
         questToasts: [...s.questToasts, { id: ++questToastSeq, text: `Квест выполнен: ${def.title}`, kind: 'completed' as const }].slice(-8),
       }));
+      playSfx('quest_complete');
       logPlaytestQuest(id, 'completed', cur.stageIdx);
       // Grant reward.
       const r = def.reward;
@@ -3363,6 +3382,7 @@ export const useGame = create<GameState>((set, get) => {
           : [...returnedInv, { itemId: old, count: 1 }];
       }
       set({ party: nextParty, inventory: returnedInv });
+      playSfx('item_equip');
       return true;
     },
 
@@ -3387,6 +3407,7 @@ export const useGame = create<GameState>((set, get) => {
       const seen = new Set(get().seenItems);
       seen.add(itemId);
       set({ party: nextParty, inventory: nextInv, seenItems: seen });
+      playSfx('item_equip');
       return true;
     },
 
@@ -4651,6 +4672,8 @@ export const useGame = create<GameState>((set, get) => {
       }
       if (!enemy) return;
       playSfx('melee_swing');
+      warmSfxId(`monster_${enemy.type}_crit`);
+      warmSfxId('melee_hit');
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
         target: { kind: 'enemy', id: enemy.id },
@@ -4740,7 +4763,7 @@ export const useGame = create<GameState>((set, get) => {
           ? [target]
           : [];
       fireSpellParticles(spellId, refsForVfx, hero.id);
-      if (def.effect === 'heal' || def.effect === 'heal-all') playSfx('spell_heal');
+      playSpellCastSfx({ effect: def.effect, element: def.element });
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
@@ -4771,6 +4794,7 @@ export const useGame = create<GameState>((set, get) => {
       // Don't let the player waste a charge on a full bar.
       if (kind === 'heal-hp' && target.hp >= target.hpMax) return false;
       if (kind === 'heal-mana' && (target.manaMax === 0 || target.mana >= target.manaMax)) return false;
+      playSfx('item_potion_drink');
       if (kind === 'heal-hp') playSfx('spell_heal');
       set((cur) => ({
         inventory: cur.inventory
@@ -4836,6 +4860,7 @@ export const useGame = create<GameState>((set, get) => {
       // Apply effect
       const { kind, amount } = itemDef.consumeEffect;
       const now = performance.now();
+      playSfx('item_potion_drink');
       if (kind === 'heal-hp') {
         playSfx('spell_heal');
         applyHealToHero(targetHeroId, amount);

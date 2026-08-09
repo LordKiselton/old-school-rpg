@@ -24,6 +24,7 @@ src/world/maps/editor-stash.json
 public/audio/sfx/Багровая*
 public/audio/sfx/Первичка/
 public/audio/sfx/_candidates/
+public/audio/_inbox/
 
 # Art scratch — never deploy (Vite copies all of public/)
 **/_candidates/

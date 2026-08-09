@@ -1,4 +1,5 @@
 import type { Enemy } from '../world/enemy';
+import { LUNGE_HOLD_FRAC, LUNGE_STRIKE_FRAC } from '../combat/timing';
 
 const FOV = (75 * Math.PI) / 180;
 /** Reference aspect (320:200). At this aspect the FOV is exactly 75°; on wider
@@ -43,12 +44,10 @@ export function enemyVisualPos(e: Enemy, now: number): { x: number; y: number } 
     const t = (now - e.lunge.t0) / e.lunge.dur;
     if (t >= 0 && t <= 1) {
       // Aggressive strike: SNAP forward fast, hold a beat at full extension
-      // (the impact lands), then recoil back more slowly. Same endpoints
-      // (0 → peak → 0) and amplitude as the old sin pulse — only the timing is
-      // front-loaded, so the lunge out looks sharp and the pull-back relaxed
-      // (instead of the symmetric, mushy in-and-out).
-      const STRIKE = 0.22; // quick burst to full extension
-      const HOLD = 0.12;   // beat at the peak — the hit connects
+      // (the impact lands), then recoil back more slowly. Timing constants
+      // are shared with ACTION_APPLY_MS so damage/SFX fire on contact.
+      const STRIKE = LUNGE_STRIKE_FRAC;
+      const HOLD = LUNGE_HOLD_FRAC;
       let pulse: number;
       if (t < STRIKE) {
         const p = t / STRIKE;
