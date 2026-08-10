@@ -38,6 +38,10 @@ export function monsterHitSfxId(type: EnemyType | string): string {
   return `monster_${type}_hit`;
 }
 
+export function monsterPresenceSfxId(type: EnemyType | string): string {
+  return `monster_${type}_presence`;
+}
+
 /** One SFX slot per spell (no separate cast/impact). */
 export function spellSfxId(spellId: SpellId | string): string {
   return `spell_${spellId}`;
@@ -90,6 +94,13 @@ function monsterAudioSlots(): AudioSlotDef[] {
         fileStem: `sfx_monster_${stem}_ability`,
         group: 'Монстры',
       },
+      {
+        id: monsterPresenceSfxId(type),
+        kind: 'sfx',
+        label: `${name} · рядом (данж)`,
+        fileStem: `sfx_monster_${stem}_presence`,
+        group: 'Монстры',
+      },
     ];
   });
 }
@@ -115,6 +126,7 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'door_locked', kind: 'sfx', label: 'Дверь заперта', fileStem: 'sfx_door_locked', group: 'Мир' },
   { id: 'chest_open', kind: 'sfx', label: 'Сундук', fileStem: 'sfx_chest_open', group: 'Мир' },
   { id: 'step_stone', kind: 'sfx', label: 'Шаг', fileStem: 'sfx_step_stone', group: 'Мир', variants: true },
+  { id: 'dungeon_ambient', kind: 'sfx', label: 'Эмбиент подземелья (далёкий)', fileStem: 'sfx_dungeon_ambient', group: 'Мир', variants: true },
   { id: 'bump_wall', kind: 'sfx', label: 'Упор в стену', fileStem: 'sfx_bump_wall', group: 'Мир', planned: true },
   { id: 'campfire_rest', kind: 'sfx', label: 'Отдых у костра', fileStem: 'sfx_campfire_rest', group: 'Мир' },
   { id: 'loot_gain', kind: 'sfx', label: 'Лут / золото', fileStem: 'sfx_loot_gain', group: 'Мир' },

@@ -22,6 +22,8 @@ import { ParticleOverlay } from './ui/ParticleOverlay';
 import { MenuSceneTransition } from './ui/MenuSceneTransition';
 import { MenuKeyArt } from './ui/MenuKeyArt';
 import { MusicDirector } from './ui/MusicDirector';
+import { PresenceDirector } from './ui/PresenceDirector';
+import { AmbientDirector } from './ui/AmbientDirector';
 import { MapEditor } from './ui/MapEditor';
 import { SoundTool } from './ui/SoundTool';
 import {
@@ -144,6 +146,8 @@ export function App() {
   return (
     <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
       <MusicDirector />
+      <PresenceDirector />
+      <AmbientDirector />
       <div className="app">
         <Viewport />
         <Hud />

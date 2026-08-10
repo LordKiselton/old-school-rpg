@@ -19,7 +19,7 @@ import { rollChestLoot } from '../data/props';
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
-import { playSfx, playHeroHurtSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
+import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
 import { startHitKick } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
@@ -873,7 +873,6 @@ export const useGame = create<GameState>((set, get) => {
     const idx = s.party.findIndex((c) => c.id === heroId);
     const hero = s.party[idx];
     if (!hero || hero.status === 'dead') return 0;
-    playHeroHurtSfx(hero.gender);
     // Resistance first (elemental / physical sub-type), then the faith ward,
     // then real HP.
     const resistPct = getResist(hero, dtype);
@@ -889,6 +888,13 @@ export const useGame = create<GameState>((set, get) => {
     }
     const hp = Math.max(0, hero.hp - toHp);
     const ko = hp <= 0 && hero.hp > 0;
+    // KO: cry + hero_ko together. Non-KO hit: impact + cry.
+    if (ko) {
+      playSfx('melee_hit');
+      playHeroKoSfx(hero.gender);
+    } else {
+      playHeroHurtSfx(hero.gender);
+    }
     const party = s.party.map((c, i) =>
       i === idx ? { ...c, hp, shield, status: hp <= 0 ? ('unconscious' as const) : c.status } : c,
     );
@@ -919,7 +925,6 @@ export const useGame = create<GameState>((set, get) => {
       startHitKick(crit ? 1.2 : 0.45 + fx.severity * 0.7);
     }
     if (ko) {
-      playSfx('hero_ko');
       appendLog({ kind: 'death', text: `${hero.name} без сознания.` });
     }
     if (sourceEnemy) applyCorrosionFrom(sourceEnemy, heroId);

@@ -154,10 +154,12 @@ function getAudioCtx(): AudioContext {
 /**
  * Play an HTMLAudioElement at linearGain.
  * gain ≤ 1 → element.volume; gain > 1 → Web Audio GainNode (can clip loud files).
+ * Optional stereo pan (−1..1) always routes through Web Audio.
  */
-function playElementAtGain(el: HTMLAudioElement, linearGain: number): void {
+function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: number): void {
   const g = Math.max(0, linearGain);
-  if (g <= 1) {
+  const usePan = pan != null && Number.isFinite(pan);
+  if (!usePan && g <= 1) {
     el.volume = g;
     void el.play().catch(() => {});
     return;
@@ -168,11 +170,19 @@ function playElementAtGain(el: HTMLAudioElement, linearGain: number): void {
     const src = ctx.createMediaElementSource(el);
     const gainNode = ctx.createGain();
     gainNode.gain.value = g;
-    src.connect(gainNode);
-    gainNode.connect(ctx.destination);
+    if (usePan) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan!));
+      src.connect(gainNode);
+      gainNode.connect(panner);
+      panner.connect(ctx.destination);
+    } else {
+      src.connect(gainNode);
+      gainNode.connect(ctx.destination);
+    }
   } catch {
     // Element already routed, or AudioContext unavailable — fall back to max HTML volume.
-    el.volume = 1;
+    el.volume = Math.min(1, g);
   }
   void el.play().catch(() => {});
 }
@@ -204,12 +214,12 @@ function warmAllSfx() {
   for (const entry of Object.values(sfxTable)) warmEntry(entry);
 }
 
-function playWarmedPath(path: string, vol: number): boolean {
+function playWarmedPath(path: string, vol: number, pan?: number): boolean {
   // Always construct a fresh element. cloneNode(HTMLAudioElement) is unreliable
   // in Chromium (play() rejects / silent), which made "warmed" SFX vanish.
   warmPath(path);
   const el = new Audio(path);
-  playElementAtGain(el, vol);
+  playElementAtGain(el, vol, pan);
   return true;
 }
 
@@ -514,6 +524,8 @@ function categorySfxVolume(id: string): number {
     || id === 'ui_typewriter'
   ) return UI_VOLUME;
   if (id === 'step_stone') return STEP_VOLUME;
+  if (id === 'dungeon_ambient') return SFX_VOLUME * 0.55;
+  if (id.includes('_presence')) return SFX_VOLUME * 0.72;
   return SFX_VOLUME;
 }
 
@@ -666,6 +678,26 @@ export function playSfx(id: SfxId | string) {
   return playWarmedPath(path, sfxVolumeFor(id));
 }
 
+/** One-shot with distance volume scale (0..1+) and stereo pan (−1..1). */
+export function playSfxSpatial(
+  id: string,
+  opts: { volumeScale: number; pan?: number },
+): boolean {
+  ensureUnlockListeners();
+  ensureAudioManifest();
+  const path = pickPath(sfxTable[id]);
+  if (!path) return false;
+  const scale = Math.max(0, opts.volumeScale);
+  if (scale <= 0.001) return false;
+  return playWarmedPath(path, sfxVolumeFor(id) * scale, opts.pan);
+}
+
+/** True when the slot has a non-empty binding in the live table / manifest. */
+export function isSfxBound(id: string): boolean {
+  ensureAudioManifest();
+  return pickPath(sfxTable[id]) != null;
+}
+
 /** Preview a catalog slot (wired or planned) by live binding. */
 export function playSfxSlot(id: string) {
   ensureUnlockListeners();
@@ -719,6 +751,14 @@ export function playMonsterAbilitySfx(enemyType: string) {
   return playSfx(`monster_${enemyType}_ability`);
 }
 
+/** Nearby-in-dungeon presence cue (optional per type). */
+export function playMonsterPresenceSfx(
+  enemyType: string,
+  opts: { volumeScale: number; pan: number },
+) {
+  return playSfxSpatial(`monster_${enemyType}_presence`, opts);
+}
+
 /** One-shot for a spell id (`spell_magic-arrow`, …). Silent until bound. */
 export function playSpellSfx(spellId: string) {
   return playSfx(`spell_${spellId}`);
@@ -763,4 +803,10 @@ export function playEnemyHurtSfx(enemyType: string, crit: boolean) {
 export function playHeroHurtSfx(gender: 'm' | 'f') {
   playSfx('melee_hit');
   playSfx(gender === 'f' ? 'enemy_hit_f' : 'enemy_hit_m');
+}
+
+/** Hero knocked unconscious: gender cry + KO sting together. */
+export function playHeroKoSfx(gender: 'm' | 'f') {
+  playSfx(gender === 'f' ? 'enemy_hit_f' : 'enemy_hit_m');
+  playSfx('hero_ko');
 }

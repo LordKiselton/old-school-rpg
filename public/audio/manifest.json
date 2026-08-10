@@ -29,7 +29,7 @@
     "monster_flying-eye_crit": "/audio/sfx/sfx_monster_flying_eye_crit.wav",
     "monster_cave-troll_crit": "/audio/sfx/sfx_monster_cave_troll_crit.wav",
     "monster_black-knight_crit": "/audio/sfx/sfx_monster_black_knight_crit.wav",
-    "monster_night-lady_crit": "/audio/sfx/sfx_monster_night_lady_crit.wav",
+    "monster_night-lady_crit": "/audio/sfx/sfx_monster_night_lady_crit.ogg",
     "monster_labyrinth-minotaur_crit": "/audio/sfx/sfx_monster_labyrinth_minotaur_crit.ogg",
     "monster_crimson-sorcerer_crit": "/audio/sfx/sfx_monster_crimson_sorcerer_crit.wav",
     "monster_snake-man_crit": "/audio/sfx/sfx_monster_snake_man_crit.wav",
@@ -87,7 +87,22 @@
     "monster_labyrinth-minotaur_attack": "/audio/sfx/sfx_monster_labyrinth_minotaur_attack.ogg",
     "monster_flying-eye_ability": "/audio/sfx/sfx_monster_flying_eye_ability.ogg",
     "monster_flying-eye_attack": "/audio/sfx/sfx_monster_flying_eye_attack.ogg",
-    "monster_crimson-sorcerer_attack": "/audio/sfx/sfx_monster_crimson_sorcerer_attack.ogg"
+    "monster_crimson-sorcerer_attack": "/audio/sfx/sfx_monster_crimson_sorcerer_attack.ogg",
+    "monster_kobold-scavenger_presence": "/audio/sfx/sfx_monster_kobold_scavenger_presence.ogg",
+    "monster_cave-troll_presence": "/audio/sfx/sfx_monster_cave_troll_presence.ogg",
+    "monster_night-lady_presence": "/audio/sfx/sfx_monster_night_lady_presence.ogg",
+    "monster_labyrinth-minotaur_presence": "/audio/sfx/sfx_monster_labyrinth_minotaur_presence.ogg",
+    "monster_crimson-sorcerer_presence": "/audio/sfx/sfx_monster_crimson_sorcerer_presence.ogg",
+    "monster_flying-eye_presence": "/audio/sfx/sfx_monster_flying_eye_presence.ogg",
+    "monster_black-slime-small_presence": "/audio/sfx/sfx_monster_black_slime_small_presence.ogg",
+    "monster_black-slime_presence": "/audio/sfx/sfx_monster_black_slime_presence.ogg",
+    "monster_black-knight_presence": "/audio/sfx/sfx_monster_black_knight_presence.ogg",
+    "monster_cave-troll_attack": "/audio/sfx/sfx_monster_cave_troll_attack.ogg",
+    "dungeon_ambient": [
+      "/audio/sfx/sfx_dungeon_ambient_01.ogg",
+      "/audio/sfx/sfx_dungeon_ambient_02.ogg",
+      "/audio/sfx/sfx_dungeon_ambient_03.ogg"
+    ]
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -349,6 +364,50 @@
     "monster_crimson-sorcerer_attack": {
       "inbox": "Шоты/Архивные звуки и исходники/магия исходники/ББ Звуки - Магия тьмы 1.wav",
       "hash": "010348a5616dcdc6a773"
+    },
+    "monster_cave-troll_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (Крупный).wav",
+      "hash": "7a92f77eebbe5a06cfca"
+    },
+    "monster_night-lady_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (на каблуках).wav",
+      "hash": "a5c899b95c99465a1564"
+    },
+    "monster_labyrinth-minotaur_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (На копытах или в тяжелых ботинках).wav",
+      "hash": "43e1ee47e8fb8485a7e6"
+    },
+    "monster_crimson-sorcerer_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Шепот из Тьмы.wav",
+      "hash": "79ef918da7d306edd6db"
+    },
+    "monster_flying-eye_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (на крыльях).wav",
+      "hash": "c00cfd9e0bd294834e5e"
+    },
+    "monster_black-slime-small_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (склизкий).wav",
+      "hash": "43730140403a083281a5"
+    },
+    "monster_black-slime_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (склизкий).wav",
+      "hash": "43730140403a083281a5"
+    },
+    "monster_black-knight_presence": {
+      "inbox": "Пространственный Пак/ББ Звуки - Рядом монстр (в ботинках).wav",
+      "hash": "854334ada40540c8190a"
+    },
+    "monster_night-lady_crit": {
+      "inbox": "Шоты/криты монстров (1)/ББ Звуки - Вампиресса крит 2.wav",
+      "hash": "f16cc9251836a717a393"
+    },
+    "monster_cave-troll_attack": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах двуручным оружием.wav",
+      "hash": "a61edf654f95c79791d7"
+    },
+    "dungeon_ambient": {
+      "inbox": "Пространственный Пак/ББ Звуки - Упало нечто в подземелье.wav",
+      "hash": "520f8aeb34672bf9b8be"
     }
   }
 }
