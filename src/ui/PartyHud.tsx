@@ -6,6 +6,7 @@ import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { CLASSES } from '../data/classes';
 import { ENEMIES } from '../data/enemies';
 import { DTYPE_COLOR } from '../combat/damage';
+import { usePresence, UI_POP_EXIT_MS } from './usePresence';
 
 const PORTRAIT_SIZE = PORTRAIT_SIZE_PARTY;
 const REST_FLASH_MS = 900;
@@ -86,6 +87,13 @@ export function PartyHud() {
   const [popupHeroId, setPopupHeroId] = useState<string | null>(null);
   const [hoverHeroId, setHoverHeroId] = useState<string | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const { shown: popupShownId, phase: popupPhase } = usePresence(popupHeroId, UI_POP_EXIT_MS);
+
+  const closeHeroPopup = (opts?: { silent?: boolean }) => {
+    if (!popupHeroId) return;
+    if (!opts?.silent) playSfx('ui_click');
+    setPopupHeroId(null);
+  };
 
   useEffect(() => {
     if (lastRestAt == null) return;
@@ -108,10 +116,10 @@ export function PartyHud() {
       if (popupRef.current?.contains(t)) return;
       const card = document.querySelector(`.member-card[data-hero-id="${CSS.escape(popupHeroId)}"]`);
       if (card?.contains(t)) return;
-      setPopupHeroId(null);
+      closeHeroPopup();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPopupHeroId(null);
+      if (e.key === 'Escape') closeHeroPopup();
     };
     const t = setTimeout(() => {
       window.addEventListener('mousedown', onDown);
@@ -162,6 +170,7 @@ export function PartyHud() {
           castTargetable ? ' cast-targetable' : ''
         }`;
         const isPopupOpen = popupHeroId === c.id;
+        const showPopup = popupShownId === c.id;
 
         const onPortraitClick = () => {
           if (allyTarget) {
@@ -178,7 +187,12 @@ export function PartyHud() {
             return;
           }
           if (c.status === 'dead') return; // can't open menus for dead heroes
-          setPopupHeroId(isPopupOpen ? null : c.id);
+          if (isPopupOpen) {
+            closeHeroPopup();
+            return;
+          }
+          playSfx('ui_open');
+          setPopupHeroId(c.id);
         };
 
         return (
@@ -189,7 +203,7 @@ export function PartyHud() {
             onMouseEnter={() => setHoverHeroId(c.id)}
             onMouseLeave={() => setHoverHeroId((h) => (h === c.id ? null : h))}
           >
-            {hoverHeroId === c.id && !isPopupOpen && !allyTarget && (
+            {hoverHeroId === c.id && !showPopup && !allyTarget && (
               <div className="status-tip">
                 {statusEffects(c, markedBy).map((e, i) => (
                   <span key={i} className={e.bad ? 'bad' : 'ok'}>{e.text}</span>
@@ -274,15 +288,19 @@ export function PartyHud() {
                 <div className="bar mana empty" aria-hidden="true" />
               )}
             </div>
-            {isPopupOpen && (
-              <div className="hero-popup" ref={popupRef} onClick={(e) => e.stopPropagation()}>
+            {showPopup && (
+              <div
+                className={`hero-popup ${popupPhase}`}
+                ref={popupRef}
+                onClick={(e) => e.stopPropagation()}
+              >
                 <div className="hero-popup-title">{c.name}</div>
                 <button
                   type="button"
                   className="settings-item"
                   onClick={() => {
                     openOverlayForHero('inventory', idx);
-                    setPopupHeroId(null);
+                    closeHeroPopup({ silent: true });
                   }}
                 >
                   Инвентарь
@@ -292,7 +310,7 @@ export function PartyHud() {
                   className="settings-item"
                   onClick={() => {
                     openOverlayForHero('character', idx);
-                    setPopupHeroId(null);
+                    closeHeroPopup({ silent: true });
                   }}
                 >
                   Характеристики

@@ -1,6 +1,7 @@
 /**
  * Interaction modal for locked / trapped chests. Skill-check world effects
- * apply only after the strip reveal; action buttons swap via ui-pop.
+ * apply only after the strip reveal. All actions stay visible; unavailable
+ * ones are disabled in place so the layout never jumps.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
@@ -101,6 +102,9 @@ export function ChestPrompt() {
   const v = frozen ?? live;
   const canOpen = !v.locked && !v.broken && !v.trapActive;
   const sealed = v.locked || v.broken;
+  const canRisk = !canOpen && !sealed && v.trapActive;
+  const canDisarm = !v.broken && v.trapActive;
+  const canPick = !v.broken && v.locked;
 
   const previewDc = v.trapActive && !v.broken && !v.locked ? TRAP_DC
     : v.locked && !v.broken ? LOCK_DC
@@ -131,6 +135,22 @@ export function ChestPrompt() {
     setBusy(false);
   };
 
+  const disarmTitle = !canDisarm
+    ? (v.broken ? 'Замок заклинило' : 'Ловушки нет')
+    : !rogue
+      ? 'Нужен плут'
+      : `Шанс ${successChance(rogue.attributes.dex, TRAP_DC)}%`;
+  const pickTitle = !canPick
+    ? (v.broken ? 'Замок заклинило' : 'Уже открыт')
+    : !rogue
+      ? 'Нужен плут'
+      : `Один шанс: ${successChance(rogue.attributes.dex, LOCK_DC)}%`;
+  const forceTitle = !sealed
+    ? 'Замок не мешает'
+    : !bruiser
+      ? 'Некому ломать'
+      : `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%${v.trapActive ? ' — ловушка сработает' : ''}`;
+
   return (
     <div className={`overlay-root ${phase}`} onClick={click(close)}>
       <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
@@ -151,77 +171,84 @@ export function ChestPrompt() {
           </div>
 
           <div className="door-prompt-buttons">
-            <PromptActionSlot id="chest-disarm" active={!v.broken && v.trapActive}>
+            <PromptActionSlot>
               <button
                 className="door-btn"
-                disabled={!rogue || busy}
-                title={rogue ? `Шанс ${successChance(rogue.attributes.dex, TRAP_DC)}%` : 'Нужен плут'}
+                disabled={!canDisarm || !rogue || busy}
+                title={disarmTitle}
                 onClick={click(() => runCheck(disarmTrap(prop.id)))}
               >
                 <span className="door-btn-main">
                   Обезвредить ловушку
-                  {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, TRAP_DC)}%</span>}
+                  {canDisarm && rogue && (
+                    <span className="chest-chance"> {successChance(rogue.attributes.dex, TRAP_DC)}%</span>
+                  )}
                 </span>
-                {rogue && <span className="door-btn-hero">{rogue.name}</span>}
+                {canDisarm && rogue && <span className="door-btn-hero">{rogue.name}</span>}
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="chest-pick" active={!v.broken && v.locked}>
+            <PromptActionSlot>
               <button
                 className="door-btn"
-                disabled={!rogue || busy}
-                title={rogue ? `Один шанс: ${successChance(rogue.attributes.dex, LOCK_DC)}%` : 'Нужен плут'}
+                disabled={!canPick || !rogue || busy}
+                title={pickTitle}
                 onClick={click(() => runCheck(pickLock(prop.id)))}
               >
                 <span className="door-btn-main">
                   Взломать замок
-                  {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, LOCK_DC)}%</span>}
+                  {canPick && rogue && (
+                    <span className="chest-chance"> {successChance(rogue.attributes.dex, LOCK_DC)}%</span>
+                  )}
                 </span>
-                {rogue && <span className="door-btn-hero">{rogue.name}</span>}
+                {canPick && rogue && <span className="door-btn-hero">{rogue.name}</span>}
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="chest-open" active={canOpen}>
+            <PromptActionSlot>
               <button
                 className="door-btn primary"
-                disabled={busy}
+                disabled={!canOpen || busy}
+                title={canOpen ? '' : 'Сначала снимите замок и ловушку'}
                 onClick={click(() => { openChest(prop.id); close(); })}
               >
                 <span className="door-btn-main">Открыть</span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="chest-risk" active={!canOpen && !sealed && v.trapActive}>
+            <PromptActionSlot>
               <button
                 className="door-btn risky"
-                disabled={busy}
+                disabled={!canRisk || busy}
+                title={
+                  canRisk
+                    ? 'Открыть, не обезвредив — ловушка сработает'
+                    : 'Нет активной ловушки на открытой крышке'
+                }
                 onClick={click(() => { openChest(prop.id); close(); })}
-                title="Открыть, не обезвредив — ловушка сработает"
               >
                 <span className="door-btn-main">Рискнуть · открыть с ловушкой</span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="chest-force" active={sealed}>
+            <PromptActionSlot>
               <button
                 className="door-btn risky"
-                disabled={!bruiser || busy}
-                title={
-                  bruiser
-                    ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%${v.trapActive ? ' — ловушка сработает' : ''}`
-                    : 'Некому ломать'
-                }
+                disabled={!sealed || !bruiser || busy}
+                title={forceTitle}
                 onClick={click(() => runCheck(forceChest(prop.id)))}
               >
                 <span className="door-btn-main">
                   Выломать силой
-                  {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
+                  {sealed && bruiser && (
+                    <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>
+                  )}
                 </span>
-                {bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
+                {sealed && bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="chest-leave" active>
+            <PromptActionSlot>
               <button className="door-btn" disabled={busy} onClick={click(close)}>
                 <span className="door-btn-main">Отойти</span>
               </button>

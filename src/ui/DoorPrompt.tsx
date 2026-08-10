@@ -1,6 +1,7 @@
 /**
  * Door interaction modal. After a successful skill check the door unlocks and
- * the final action is «Открыть» (no auto-traverse). Buttons swap via ui-pop.
+ * the final action is «Открыть» (no auto-traverse). All actions stay visible;
+ * unavailable ones are disabled in place so the layout never jumps.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
@@ -114,6 +115,12 @@ export function DoorPrompt() {
   const hasQuestKey = !!questKeyId && (inventory.find((s) => s.itemId === questKeyId)?.count ?? 0) > 0;
   const questKeyName = questKeyId ? ITEMS[questKeyId]?.name ?? 'особый ключ' : 'особый ключ';
 
+  const canOpen = !v.isQuest && !v.locked;
+  const canQuest = v.isQuest;
+  const canKey = !v.isQuest && v.locked;
+  const canPick = !v.isQuest && v.locked && !v.jammed;
+  const canBash = !v.isQuest && v.locked;
+
   const artSrc = v.isQuest ? '/sprites/props/door-monster-closed.png' : def.spritePath;
   const showCheck = !v.isQuest && (v.locked || v.jammed);
   const idleDc = v.jammed ? FORCE_DC : DOOR_LOCK_DC;
@@ -179,75 +186,110 @@ export function DoorPrompt() {
           </div>
 
           <div className="door-prompt-buttons">
-            <PromptActionSlot id="door-open" active={!v.isQuest && !v.locked}>
-              <button className="door-btn primary" disabled={busy} onClick={click(() => openDoor(doorPropId))}>
+            <PromptActionSlot>
+              <button
+                className="door-btn primary"
+                disabled={!canOpen || busy}
+                title={canOpen ? '' : v.isQuest ? 'Нужен особый ключ' : 'Сначала отоприте дверь'}
+                onClick={click(() => openDoor(doorPropId))}
+              >
                 <span className="door-btn-main">Открыть</span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="door-quest" active={v.isQuest}>
+            <PromptActionSlot>
               <button
                 className="door-btn primary"
-                disabled={!hasQuestKey || busy}
-                title={hasQuestKey ? '' : `Нужен предмет: ${questKeyName}`}
+                disabled={!canQuest || !hasQuestKey || busy}
+                title={
+                  !canQuest
+                    ? 'Не эта дверь'
+                    : hasQuestKey
+                      ? ''
+                      : `Нужен предмет: ${questKeyName}`
+                }
                 onClick={click(() => {
                   const r = unlockDoor(doorPropId);
                   setKeyNote(r.text);
                 })}
               >
                 <span className="door-btn-main">
-                  {hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`}
+                  {canQuest
+                    ? (hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`)
+                    : 'Особый ключ'}
                 </span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="door-key" active={!v.isQuest && v.locked}>
+            <PromptActionSlot>
               <button
                 className="door-btn primary"
-                disabled={silverKeys < 1 || busy}
-                title={silverKeys < 1 ? 'Нет серебряного ключа' : ''}
+                disabled={!canKey || silverKeys < 1 || busy}
+                title={
+                  !canKey
+                    ? (v.isQuest ? 'Не подходит к этой двери' : 'Дверь уже открыта')
+                    : silverKeys < 1
+                      ? 'Нет серебряного ключа'
+                      : ''
+                }
                 onClick={click(() => {
                   const r = unlockDoor(doorPropId);
                   setKeyNote(r.text);
                 })}
               >
                 <span className="door-btn-main">
-                  Серебряный ключ{silverKeys > 0 ? ` (${silverKeys})` : ''}
+                  Серебряный ключ{canKey && silverKeys > 0 ? ` (${silverKeys})` : ''}
                 </span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="door-pick" active={!v.isQuest && v.locked && !v.jammed}>
+            <PromptActionSlot>
               <button
                 className="door-btn"
-                disabled={!rogue || busy}
-                title={rogue ? `Шанс ${successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%` : 'Нужен плут'}
+                disabled={!canPick || !rogue || busy}
+                title={
+                  !canPick
+                    ? (v.isQuest ? 'Отмычка тут бессильна' : v.jammed ? 'Замок заклинило' : 'Дверь уже открыта')
+                    : !rogue
+                      ? 'Нужен плут'
+                      : `Шанс ${successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%`
+                }
                 onClick={click(() => runCheck(pickDoorLock(doorPropId)))}
               >
                 <span className="door-btn-main">
                   Взломать
-                  {rogue && <span className="chest-chance"> {successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%</span>}
+                  {canPick && rogue && (
+                    <span className="chest-chance"> {successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%</span>
+                  )}
                 </span>
-                {rogue && <span className="door-btn-hero">{rogue.name}</span>}
+                {canPick && rogue && <span className="door-btn-hero">{rogue.name}</span>}
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="door-bash" active={!v.isQuest && v.locked}>
+            <PromptActionSlot>
               <button
                 className="door-btn risky"
-                disabled={!bruiser || busy}
-                title={bruiser ? `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%` : 'Некому ломать'}
+                disabled={!canBash || !bruiser || busy}
+                title={
+                  !canBash
+                    ? (v.isQuest ? 'Силой не взять' : 'Дверь уже открыта')
+                    : !bruiser
+                      ? 'Некому ломать'
+                      : `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%`
+                }
                 onClick={click(() => runCheck(bashDoor(doorPropId)))}
               >
                 <span className="door-btn-main">
                   Выломать
-                  {bruiser && <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>}
+                  {canBash && bruiser && (
+                    <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>
+                  )}
                 </span>
-                {bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
+                {canBash && bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot id="door-leave" active>
+            <PromptActionSlot>
               <button className="door-btn" disabled={busy} onClick={click(closeDoorPrompt)}>
                 <span className="door-btn-main">Отойти</span>
               </button>

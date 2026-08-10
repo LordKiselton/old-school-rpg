@@ -1,19 +1,9 @@
 /**
- * Wraps a prompt action button so it enters/leaves with hud-slot ui-pop.
+ * Fixed-height prompt action row. Buttons stay mounted; parents disable
+ * unavailable actions so the stack never reflows or leaves empty gaps.
  */
 import type { ReactNode } from 'react';
-import { usePresence, UI_POP_EXIT_MS } from './usePresence';
 
-export function PromptActionSlot({
-  id,
-  active,
-  children,
-}: {
-  id: string;
-  active: boolean;
-  children: ReactNode;
-}) {
-  const { shown, phase } = usePresence(active ? id : null, UI_POP_EXIT_MS);
-  if (!shown) return null;
-  return <div className={`door-btn-slot hud-slot-${phase}`}>{children}</div>;
+export function PromptActionSlot({ children }: { children: ReactNode }) {
+  return <div className="door-btn-slot">{children}</div>;
 }
