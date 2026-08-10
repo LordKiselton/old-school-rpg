@@ -32,29 +32,32 @@ function casterOrigin(): Vec2 {
 /** Global motion/spread multiplier — trajectories, arcs, blast radii. */
 const S = 2;
 
+/** Pixel passport — Quake-scale (≈2× base). Ordinary particles: spark/mote/chunk;
+ *  flash is a rare 1–2 frame core pop only. */
 const PX = {
-  spark: [4, 8] as const,    // bolts, rings, shards
-  mote:  [6, 12] as const,   // smoke, heal, ash, auras
-  chunk: [10, 16] as const,  // impact cores, fire, rock
-  flash: [14, 24] as const,  // 1–2 frame bursts only
+  spark: [4, 8] as const,    // bolts, rings, shards  (base 2–4 ×2)
+  mote:  [6, 12] as const,   // smoke, heal, ash, auras (base 3–6 ×2)
+  chunk: [10, 16] as const,  // impact cores, fire, rock (base 5–8 ×2)
+  flash: [16, 24] as const,  // 1–2 frame bursts only (base 8–12 ×2)
 };
 
-function pxSize(kind: keyof typeof PX): number {
+function px(kind: keyof typeof PX): number {
   const [lo, hi] = PX[kind];
   return rand(lo, hi + 0.999);
 }
 
-/** Short caster spark so instant spells share the "cast happened" beat. */
+/** Short caster spark so instant spells share the "cast happened" beat (~80 ms). */
 function casterSpark(origin: Vec2 | undefined, colors: readonly string[]): void {
   const o = origin ?? casterOrigin();
   const b: ParticleSpawn[] = [];
-  for (let i = 0; i < 28; i++) {
+  const n = 10 + Math.floor(Math.random() * 11); // 10–20
+  for (let i = 0; i < n; i++) {
     const a = rand(0, Math.PI * 2), speed = rand(0.12, 0.42) * S;
     b.push({
-      x: o.x + rand(-10, 10) * S, y: o.y + rand(-10, 10) * S,
+      x: o.x + rand(-8, 8) * S, y: o.y + rand(-8, 8) * S,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 0.06,
-      size: pxSize('spark'), color: pickColor(colors as string[]),
-      lifetime: rand(140, 260), fadeOut: 100,
+      size: px('spark'), color: pickColor(colors as string[]),
+      lifetime: rand(70, 110), fadeOut: 60,
     });
   }
   particles.emit(b);
@@ -110,22 +113,22 @@ function projectilePerspective(
     const y = lobbed
       ? lerp(origin.y, target.y, eased) - Math.sin(eased * Math.PI) * (70 * S)
       : lerp(origin.y, target.y, eased);
-    // Near-camera chunky, far still readable — Quake trail weight.
-    const sizeScale = lerp(2.2, 1.15, eased);
-    const density = Math.max(8, Math.floor(baseDensity * 1.35 * sizeScale));
+    // Mild depth falloff — stay inside the passport (plan: ~1.35 → 0.7).
+    const sizeScale = lerp(1.35, 0.7, eased);
+    const density = Math.max(6, Math.floor(baseDensity * sizeScale));
     const trail: ParticleSpawn[] = [];
     for (let i = 0; i < density; i++) {
       const kind = lobbed
         ? (Math.random() < 0.55 ? 'chunk' : 'mote')
         : (Math.random() < 0.65 ? 'mote' : 'spark');
       trail.push({
-        x: x + rand(-10, 10) * sizeScale,
-        y: y + rand(-10, 10) * sizeScale,
+        x: x + rand(-8, 8) * sizeScale,
+        y: y + rand(-8, 8) * sizeScale,
         vx: rand(-0.05, 0.05), vy: rand(-0.05, 0.05),
-        size: pxSize(kind) * sizeScale,
+        size: px(kind) * sizeScale,
         color: pickColor(colors as string[]),
-        lifetime: rand(180, 380) * Math.max(0.5, sizeScale * 0.55),
-        fadeOut: 120,
+        lifetime: rand(160, 320) * Math.max(0.55, sizeScale * 0.7),
+        fadeOut: 110,
       });
     }
     particles.emit(trail);
@@ -171,16 +174,17 @@ function impactArcane(pos: Vec2): void {
       x: pos.x + rand(-12, 12) * S * 0.5, y: pos.y + rand(-12, 12) * S * 0.5,
       vx: (fx * ca - fy * sa) * speed + rand(-0.04, 0.04),
       vy: (fy * ca + fx * sa) * speed + rand(-0.04, 0.04),
-      size: pxSize('mote'), color: pickColor(PAL.arcane),
+      size: px('mote'), color: pickColor(PAL.arcane),
       lifetime: rand(480, 900), drag: 0.002,
     });
   }
-  for (let i = 0; i < 36; i++) {
+  // Rare core flash — not a soap-bubble of fat pixels.
+  for (let i = 0; i < 8; i++) {
     burst.push({
-      x: pos.x + rand(-12, 12), y: pos.y + rand(-12, 12),
-      vx: rand(-0.14, 0.14), vy: rand(-0.14, 0.14),
-      size: pxSize('flash'), color: pickColor(PAL.arcaneCore),
-      lifetime: rand(140, 280), fadeOut: 110,
+      x: pos.x + rand(-8, 8), y: pos.y + rand(-8, 8),
+      vx: rand(-0.1, 0.1), vy: rand(-0.1, 0.1),
+      size: px('flash'), color: pickColor(PAL.arcaneCore),
+      lifetime: rand(80, 140), fadeOut: 80,
     });
   }
   for (let i = 0; i < 85; i++) {
@@ -190,7 +194,7 @@ function impactArcane(pos: Vec2): void {
       x: pos.x, y: pos.y,
       vx: sx * side * speed + fx * rand(0.03, 0.14),
       vy: sy * side * speed + fy * rand(0.03, 0.14),
-      size: pxSize('spark'), color: pickColor(PAL.arcane),
+      size: px('spark'), color: pickColor(PAL.arcane),
       lifetime: rand(380, 720), drag: 0.001,
     });
   }
@@ -200,12 +204,12 @@ function impactArcane(pos: Vec2): void {
 /** Fire bloom (fireball) — radial flame + smoke, no rock debris. */
 function burstFire(t: Vec2, scale = 1): void {
   const burst: ParticleSpawn[] = [];
-  for (let i = 0; i < 32 * scale; i++) {
+  for (let i = 0; i < 10 * scale; i++) {
     burst.push({
-      x: t.x + rand(-16, 16), y: t.y + rand(-16, 16),
-      vx: rand(-0.18, 0.18), vy: rand(-0.18, 0.18),
-      size: pxSize('flash'), color: pickColor(PAL.fireCore),
-      lifetime: rand(160, 300), fadeOut: 110,
+      x: t.x + rand(-12, 12), y: t.y + rand(-12, 12),
+      vx: rand(-0.14, 0.14), vy: rand(-0.14, 0.14),
+      size: px('flash'), color: pickColor(PAL.fireCore),
+      lifetime: rand(80, 140), fadeOut: 70,
     });
   }
   for (let i = 0; i < 180 * scale; i++) {
@@ -214,7 +218,7 @@ function burstFire(t: Vec2, scale = 1): void {
       x: t.x + rand(-40, 40), y: t.y + rand(-32, 32),
       vx: Math.cos(a) * speed + rand(-0.08, 0.08),
       vy: Math.sin(a) * speed - 0.08 + rand(-0.05, 0.05),
-      ay: -0.0002, size: pxSize('chunk'), color: pickColor(PAL.fireFlame),
+      ay: -0.0002, size: px('chunk'), color: pickColor(PAL.fireFlame),
       lifetime: rand(750, 1300), drag: 0.003,
     });
   }
@@ -222,7 +226,7 @@ function burstFire(t: Vec2, scale = 1): void {
     burst.push({
       x: t.x + rand(-90, 90), y: t.y + rand(-48, 48),
       vx: rand(-0.08, 0.08), vy: rand(-0.22, -0.04),
-      size: pxSize('mote'), color: pickColor(PAL.fireSmoke),
+      size: px('mote'), color: pickColor(PAL.fireSmoke),
       lifetime: rand(1200, 2100), fadeOut: 900,
     });
   }
@@ -239,7 +243,7 @@ function fireExplosion(targets: Vec2[]): void {
     wave.push({
       x: c.x + rand(-16, 16), y: c.y + rand(-16, 16),
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize('spark'), color: pickColor([...PAL.fireCore, ...PAL.fireFlame]),
+      size: px('spark'), color: pickColor([...PAL.fireCore, ...PAL.fireFlame]),
       lifetime: rand(520, 900), drag: 0.001,
     });
   }
@@ -252,7 +256,7 @@ function fireExplosion(targets: Vec2[]): void {
       embers.push({
         x: c.x + rand(-100, 100), y: c.y + rand(-55, 55),
         vx: rand(-0.05, 0.05), vy: rand(-0.14, -0.03), ay: -0.00008,
-        size: pxSize('spark'), color: pickColor(PAL.fireFlame),
+        size: px('spark'), color: pickColor(PAL.fireFlame),
         lifetime: rand(650, 1300), fadeOut: 550,
       });
     }
@@ -269,7 +273,7 @@ function impactFrost(pos: Vec2, soft = false): void {
     b.push({
       x: pos.x + rand(-8, 8), y: pos.y + rand(-8, 8),
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, ay: 0.0006,
-      size: pxSize('spark'), color: pickColor(PAL.frost),
+      size: px('spark'), color: pickColor(PAL.frost),
       lifetime: rand(400, 820), drag: 0.003,
     });
   }
@@ -278,7 +282,7 @@ function impactFrost(pos: Vec2, soft = false): void {
       b.push({
         x: pos.x + rand(-40, 40), y: pos.y + rand(-30, 30),
         vx: rand(-0.04, 0.04), vy: rand(-0.1, -0.02),
-        size: pxSize('mote'), color: pickColor(PAL.frost),
+        size: px('mote'), color: pickColor(PAL.frost),
         lifetime: rand(650, 1200), fadeOut: 550,
       });
     }
@@ -288,7 +292,7 @@ function impactFrost(pos: Vec2, soft = false): void {
         const r = s * (4.2 * S * 0.55);
         b.push({
           x: pos.x + Math.cos(ang) * r, y: pos.y + Math.sin(ang) * r,
-          size: pxSize('spark'), color: pickColor(PAL.frostCore),
+          size: px('spark'), color: pickColor(PAL.frostCore),
           lifetime: rand(260, 500), fadeOut: 200,
         });
       }
@@ -305,7 +309,7 @@ function impactPoison(pos: Vec2): void {
     b.push({
       x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r,
       vx: rand(-0.07, 0.07), vy: rand(-0.08, 0.03),
-      size: pxSize('mote'), color: pickColor(PAL.poison),
+      size: px('mote'), color: pickColor(PAL.poison),
       lifetime: rand(850, 1600), fadeOut: 650, drag: 0.002,
     });
   }
@@ -313,7 +317,7 @@ function impactPoison(pos: Vec2): void {
     b.push({
       x: pos.x + rand(-44, 44), y: pos.y + rand(-10, 10),
       vx: rand(-0.05, 0.05), vy: rand(0.1, 0.3), ay: 0.0007,
-      size: pxSize('spark'), color: pickColor(PAL.poisonDark),
+      size: px('spark'), color: pickColor(PAL.poisonDark),
       lifetime: rand(650, 1200),
     });
   }
@@ -321,7 +325,7 @@ function impactPoison(pos: Vec2): void {
     b.push({
       x: pos.x + rand(-52, 52), y: pos.y + rand(-40, 8),
       vx: rand(-0.03, 0.03), vy: rand(-0.03, 0.04), ay: 0.0005,
-      size: pxSize('spark'), color: pickColor(PAL.poison),
+      size: px('spark'), color: pickColor(PAL.poison),
       lifetime: rand(750, 1400), fadeOut: 500,
     });
   }
@@ -334,7 +338,7 @@ function impactPoison(pos: Vec2): void {
       fumes.push({
         x: pos.x + rand(-48, 48), y: pos.y + rand(-16, 32),
         vx: rand(-0.04, 0.04), vy: rand(-0.14, -0.03),
-        size: pxSize('mote'), color: pickColor(PAL.poison),
+        size: px('mote'), color: pickColor(PAL.poison),
         lifetime: rand(650, 1300), fadeOut: 550,
       });
     }
@@ -351,7 +355,7 @@ function impactLightning(pos: Vec2, primary = true): void {
       topFlash.push({
         x: vp.x + rand(0, vp.w), y: vp.y + rand(0, vp.h * 0.14),
         vx: rand(-0.03, 0.03), vy: rand(0.01, 0.04),
-        size: pxSize('flash'), color: pickColor(['#fff', '#fffbe0']),
+        size: px('flash'), color: pickColor(['#fff', '#fffbe0']),
         lifetime: rand(55, 120), fadeOut: 80,
       });
     }
@@ -373,11 +377,11 @@ function impactLightning(pos: Vec2, primary = true): void {
       const x = prev.x + dx * u, y = prev.y + dy * u;
       stamp.push({
         x: x + rand(-3, 3), y: y + rand(-3, 3),
-        size: pxSize('spark'), color: pickColor(PAL.stormCore), lifetime: rand(220, 400),
+        size: px('spark'), color: pickColor(PAL.stormCore), lifetime: rand(220, 400),
       });
       stamp.push({
-        x: x + rand(-12, 12), y: y + rand(-12, 12),
-        size: pxSize('mote'), color: pickColor(PAL.stormGlow), lifetime: rand(320, 540),
+        x: x + rand(-10, 10), y: y + rand(-10, 10),
+        size: px('spark'), color: pickColor(PAL.stormGlow), lifetime: rand(320, 540),
       });
     }
     if (primary && i > 1 && i < segments && Math.random() < 0.5) {
@@ -388,7 +392,7 @@ function impactLightning(pos: Vec2, primary = true): void {
         const u = s / 12;
         stamp.push({
           x: lerp(bx, fx, u), y: lerp(by, fy, u),
-          size: pxSize('spark'), color: pickColor(PAL.stormGlow), lifetime: rand(180, 300),
+          size: px('spark'), color: pickColor(PAL.stormGlow), lifetime: rand(180, 300),
         });
       }
     }
@@ -399,20 +403,23 @@ function impactLightning(pos: Vec2, primary = true): void {
   const nPop = primary ? 90 : 45;
   for (let i = 0; i < nPop; i++) {
     const a = rand(-Math.PI, 0), speed = rand(0.3, 0.85) * S * 0.55;
+    const useChunk = Math.random() < 0.35;
     burst.push({
       x: pos.x, y: pos.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, ay: 0.001,
-      size: pxSize('spark'), color: pickColor([...PAL.stormCore, ...PAL.stormGlow]),
+      size: px(useChunk ? 'chunk' : 'spark'),
+      color: pickColor([...PAL.stormCore, ...PAL.stormGlow]),
       lifetime: rand(400, 780), drag: 0.002,
     });
   }
   if (primary) {
-    for (let i = 0; i < 16; i++) {
+    // Rare core flash (1–2 frames), not a full burst of fat pixels.
+    for (let i = 0; i < 6; i++) {
       burst.push({
-        x: pos.x + rand(-10, 10), y: pos.y + rand(-10, 10),
-        vx: rand(-0.12, 0.12), vy: rand(-0.12, 0.12),
-        size: pxSize('flash'), color: pickColor(PAL.stormCore),
-        lifetime: rand(100, 180), fadeOut: 90,
+        x: pos.x + rand(-8, 8), y: pos.y + rand(-8, 8),
+        vx: rand(-0.1, 0.1), vy: rand(-0.1, 0.1),
+        size: px('flash'), color: pickColor(PAL.stormCore),
+        lifetime: rand(70, 120), fadeOut: 70,
       });
     }
   }
@@ -436,11 +443,11 @@ function lightningArc(a: Vec2, b: Vec2): void {
       const x = prev.x + dx * u, y = prev.y + dy * u;
       stamp.push({
         x: x + rand(-3, 3), y: y + rand(-3, 3),
-        size: pxSize('spark'), color: pickColor(PAL.stormCore), lifetime: rand(200, 360),
+        size: px('spark'), color: pickColor(PAL.stormCore), lifetime: rand(200, 360),
       });
       stamp.push({
         x: x + rand(-10, 10), y: y + rand(-10, 10),
-        size: pxSize('spark'), color: pickColor(PAL.stormGlow), lifetime: rand(280, 460),
+        size: px('spark'), color: pickColor(PAL.stormGlow), lifetime: rand(280, 460),
       });
     }
     prev = { x: cx, y: cy };
@@ -454,55 +461,57 @@ function impactHoly(pos: Vec2, kind: 'column' | 'bolt' | 'flash'): void {
   const b: ParticleSpawn[] = [];
   if (kind === 'column' || kind === 'flash') {
     const colH = Math.max(40, pos.y - vp.y);
-    const cols = kind === 'column' ? 200 : 60;
-    const widen = kind === 'column' ? 44 : 22;
+    const cols = kind === 'column' ? 220 : 48;
+    const widen = kind === 'column' ? 52 : 18;
     for (let i = 0; i < cols; i++) {
       const u = Math.random();
       const y = vp.y + u * colH;
-      const spread = lerp(6, widen, u);
+      const spread = lerp(5, widen, u);
       b.push({
         x: pos.x + rand(-spread, spread), y,
         vx: rand(-0.03, 0.03), vy: rand(0.03, 0.16),
-        size: pxSize(kind === 'column' ? 'mote' : 'spark'),
+        size: px(kind === 'column' ? 'mote' : 'spark'),
         color: pickColor(PAL.holy), lifetime: rand(300, 680), fadeOut: 240,
       });
     }
   }
-  const rays = kind === 'column' ? 110 : kind === 'bolt' ? 70 : 48;
+  const rays = kind === 'column' ? 100 : kind === 'bolt' ? 55 : 36;
   for (let i = 0; i < rays; i++) {
-    const a = rand(0, Math.PI * 2), speed = rand(0.28, kind === 'column' ? 1.2 : 0.8) * S * 0.55;
+    const a = rand(0, Math.PI * 2), speed = rand(0.28, kind === 'column' ? 1.25 : 0.7) * S * 0.55;
     b.push({
       x: pos.x, y: pos.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize('spark'), color: pickColor(PAL.holy),
+      size: px('spark'), color: pickColor(PAL.holy),
       lifetime: rand(380, 820), drag: 0.002,
     });
   }
   if (kind === 'column') {
-    for (let i = 0; i < 90; i++) {
-      const a = rand(0, Math.PI * 2), r = rand(70, 140);
+    // Wide floor ring — smite reads as column + ring, not "fat holy bolt".
+    for (let i = 0; i < 110; i++) {
+      const a = rand(0, Math.PI * 2), r = rand(85, 160);
       b.push({
         x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r * 0.55,
         vx: Math.cos(a) * 0.05, vy: rand(-0.12, -0.03),
-        size: pxSize('spark'), color: pickColor(PAL.holyRay),
+        size: px('spark'), color: pickColor(PAL.holyRay),
         lifetime: rand(600, 1200), fadeOut: 500,
       });
     }
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 8; i++) {
       b.push({
-        x: pos.x + rand(-12, 12), y: pos.y + rand(-12, 12),
-        size: pxSize('flash'), color: pickColor(PAL.holyRay),
-        lifetime: rand(110, 200), fadeOut: 90,
+        x: pos.x + rand(-10, 10), y: pos.y + rand(-10, 10),
+        size: px('flash'), color: pickColor(PAL.holyRay),
+        lifetime: rand(80, 130), fadeOut: 70,
       });
     }
   } else if (kind === 'bolt') {
-    for (let i = 0; i < 40; i++) {
-      const a = rand(0, Math.PI * 2), r = rand(40, 72);
+    // Compact bolt — small ground kiss, scale ~0.9 vs smite.
+    for (let i = 0; i < 28; i++) {
+      const a = rand(0, Math.PI * 2), r = rand(28, 55);
       b.push({
         x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r * 0.55,
-        vx: Math.cos(a) * 0.04, vy: rand(-0.08, -0.02),
-        size: pxSize('spark'), color: pickColor(PAL.holyRay),
-        lifetime: rand(450, 820), fadeOut: 380,
+        vx: Math.cos(a) * 0.03, vy: rand(-0.06, -0.015),
+        size: px('spark'), color: pickColor(PAL.holyRay),
+        lifetime: rand(400, 720), fadeOut: 340,
       });
     }
   }
@@ -512,31 +521,31 @@ function impactHoly(pos: Vec2, kind: 'column' | 'bolt' | 'flash'): void {
 /** Void rift (arcane-blast): dark core + fracture rings — not an arrow cone. */
 function impactArcaneVoid(pos: Vec2): void {
   const b: ParticleSpawn[] = [];
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 12; i++) {
     b.push({
-      x: pos.x + rand(-20, 20), y: pos.y + rand(-20, 20),
-      vx: rand(-0.1, 0.1), vy: rand(-0.1, 0.1),
-      size: pxSize('flash'), color: pickColor(PAL.voidDark),
-      lifetime: rand(200, 360), fadeOut: 150,
+      x: pos.x + rand(-14, 14), y: pos.y + rand(-14, 14),
+      vx: rand(-0.08, 0.08), vy: rand(-0.08, 0.08),
+      size: px('flash'), color: pickColor(PAL.voidDark),
+      lifetime: rand(90, 150), fadeOut: 80,
     });
   }
-  for (let i = 0; i < 120; i++) {
-    const a = rand(0, Math.PI * 2), speed = rand(0.45, 1.35) * S * 0.55;
+  for (let i = 0; i < 95; i++) {
+    const a = rand(0, Math.PI * 2), speed = rand(0.4, 1.15) * S * 0.55;
     b.push({
       x: pos.x, y: pos.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize('mote'), color: pickColor([...PAL.arcane, ...PAL.arcaneCore]),
-      lifetime: rand(420, 880), drag: 0.0025,
+      size: px('mote'), color: pickColor([...PAL.arcane, ...PAL.arcaneCore]),
+      lifetime: rand(380, 760), drag: 0.0025,
     });
   }
-  for (const ring of [40, 70, 105]) {
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2 + rand(-0.06, 0.06);
+  for (const ring of [36, 62, 92]) {
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2 + rand(-0.06, 0.06);
       b.push({
         x: pos.x + Math.cos(a) * ring, y: pos.y + Math.sin(a) * ring * 0.7,
-        vx: Math.cos(a) * 0.1, vy: Math.sin(a) * 0.07,
-        size: pxSize('spark'), color: pickColor(PAL.arcaneCore),
-        lifetime: rand(280, 540), fadeOut: 220,
+        vx: Math.cos(a) * 0.09, vy: Math.sin(a) * 0.06,
+        size: px('spark'), color: pickColor(PAL.arcaneCore),
+        lifetime: rand(260, 500), fadeOut: 200,
       });
     }
   }
@@ -594,16 +603,16 @@ function disintegrateSilhouette(target: Vec2, enemyId?: string): void {
     charge.push({
       x: p.x, y: p.y,
       vx: rand(-0.012, 0.012), vy: rand(-0.018, 0.008),
-      size: pxSize('mote'),
+      size: px('mote'),
       color: pickColor([...PAL.voidAcid, ...PAL.voidCore]),
       lifetime: rand(220, 340), fadeOut: 110,
     });
   }
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 8; i++) {
     charge.push({
-      x: cx + rand(-16, 16), y: cy + rand(-22, 22),
-      size: pxSize('flash'), color: pickColor(PAL.voidDark),
-      lifetime: rand(180, 280), fadeOut: 140,
+      x: cx + rand(-12, 12), y: cy + rand(-16, 16),
+      size: px('flash'), color: pickColor(PAL.voidDark),
+      lifetime: rand(90, 140), fadeOut: 80,
     });
   }
   particles.emit(charge);
@@ -619,7 +628,7 @@ function disintegrateSilhouette(target: Vec2, enemyId?: string): void {
         x: p.x, y: p.y,
         vx: nx * speed + rand(-0.08, 0.08),
         vy: ny * speed + rand(-0.08, 0.08),
-        size: pxSize('mote'),
+        size: px('mote'),
         color: pickColor([...PAL.voidAcid, ...PAL.voidCore]),
         lifetime: rand(500, 1000), drag: 0.002,
       });
@@ -627,18 +636,18 @@ function disintegrateSilhouette(target: Vec2, enemyId?: string): void {
         boom.push({
           x: p.x, y: p.y,
           vx: nx * speed * 0.55, vy: ny * speed * 0.55,
-          size: pxSize('chunk'), color: pickColor(PAL.voidDark),
+          size: px('chunk'), color: pickColor(PAL.voidDark),
           lifetime: rand(400, 780), fadeOut: 380,
         });
       }
     }
-    for (let i = 0; i < 32; i++) {
-      const a = rand(0, Math.PI * 2), speed = rand(0.18, 0.65);
+    for (let i = 0; i < 10; i++) {
+      const a = rand(0, Math.PI * 2), speed = rand(0.18, 0.55);
       boom.push({
         x: cx, y: cy,
         vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-        size: pxSize('flash'), color: pickColor(PAL.voidCore),
-        lifetime: rand(160, 300), fadeOut: 120,
+        size: px('flash'), color: pickColor(PAL.voidCore),
+        lifetime: rand(80, 140), fadeOut: 70,
       });
     }
     particles.emit(boom);
@@ -651,7 +660,7 @@ function disintegrateSilhouette(target: Vec2, enemyId?: string): void {
       ash.push({
         x: p.x + rand(-3, 3), y: p.y + rand(-3, 3),
         vx: rand(-0.03, 0.03), vy: rand(-0.16, -0.03), ay: -0.00005,
-        size: pxSize('spark'),
+        size: px('spark'),
         color: pickColor([...PAL.voidAcid, ...PAL.voidDark, '#fff']),
         lifetime: rand(800, 1500), fadeOut: 700,
       });
@@ -670,7 +679,7 @@ function novaIce(targets: Vec2[]): void {
     ring.push({
       x: c.x, y: c.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize(Math.random() < 0.7 ? 'spark' : 'mote'),
+      size: px(Math.random() < 0.7 ? 'spark' : 'mote'),
       color: pickColor(PAL.frost), lifetime: rand(520, 950), drag: 0.001,
     });
   }
@@ -679,7 +688,7 @@ function novaIce(targets: Vec2[]): void {
     ring.push({
       x: c.x + Math.cos(a) * 18, y: c.y + Math.sin(a) * 18,
       vx: Math.cos(a) * 1.8, vy: Math.sin(a) * 1.8,
-      size: pxSize('spark'), color: pickColor(PAL.frostCore),
+      size: px('spark'), color: pickColor(PAL.frostCore),
       lifetime: rand(450, 780), drag: 0.0008,
     });
   }
@@ -700,16 +709,16 @@ function meteorRain(targets: Vec2[]): void {
         debris.push({
           x: t.x, y: t.y,
           vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, ay: 0.0018,
-          size: pxSize('chunk'), color: pickColor(PAL.rock),
+          size: px('chunk'), color: pickColor(PAL.rock),
           lifetime: rand(600, 1150), drag: 0.001,
         });
       }
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 8; i++) {
         debris.push({
-          x: t.x + rand(-14, 14), y: t.y + rand(-14, 14),
-          vx: rand(-0.15, 0.15), vy: rand(-0.28, -0.06),
-          size: pxSize('flash'), color: pickColor(PAL.fireCore),
-          lifetime: rand(140, 260), fadeOut: 100,
+          x: t.x + rand(-10, 10), y: t.y + rand(-10, 10),
+          vx: rand(-0.12, 0.12), vy: rand(-0.22, -0.05),
+          size: px('flash'), color: pickColor(PAL.fireCore),
+          lifetime: rand(80, 140), fadeOut: 70,
         });
       }
       particles.emit(debris);
@@ -730,7 +739,7 @@ function auraHeal(target: Vec2, scale = 1): void {
       x: sx, y: sy,
       vx: (target.x - sx) * 0.0015 + rand(-0.06, 0.06),
       vy: rand(0.06, 0.2),
-      size: pxSize('mote'), color: pickColor(PAL.heal),
+      size: px('mote'), color: pickColor(PAL.heal),
       lifetime: rand(850, 1500), fadeOut: 650,
     });
   }
@@ -739,7 +748,7 @@ function auraHeal(target: Vec2, scale = 1): void {
     burst.push({
       x: target.x + Math.cos(ang) * r, y: target.y + Math.sin(ang) * r,
       vx: Math.cos(ang) * rand(-0.06, 0.03), vy: Math.sin(ang) * rand(-0.09, -0.02),
-      size: pxSize('spark'), color: pickColor(PAL.heal), lifetime: rand(650, 1200),
+      size: px('spark'), color: pickColor(PAL.heal), lifetime: rand(650, 1200),
     });
   }
   particles.emit(burst);
@@ -750,7 +759,7 @@ function auraHeal(target: Vec2, scale = 1): void {
       wave.push({
         x: target.x + Math.cos(ang) * r, y: target.y + Math.sin(ang) * r,
         vx: rand(-0.06, 0.06), vy: rand(-0.1, 0.05),
-        size: pxSize('spark'), color: pickColor(PAL.heal), lifetime: rand(450, 900),
+        size: px('spark'), color: pickColor(PAL.heal), lifetime: rand(450, 900),
       });
     }
     particles.emit(wave);
@@ -763,7 +772,7 @@ function auraBless(target: Vec2): void {
     b.push({
       x: target.x + rand(-60, 60), y: target.y + rand(-12, 75),
       vx: rand(-0.04, 0.04), vy: rand(-0.16, -0.04),
-      size: pxSize('mote'), color: pickColor(PAL.bless),
+      size: px('mote'), color: pickColor(PAL.bless),
       lifetime: rand(750, 1400), fadeOut: 650,
     });
   }
@@ -772,7 +781,7 @@ function auraBless(target: Vec2): void {
     b.push({
       x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r * 0.7,
       vx: 0, vy: rand(-0.06, -0.015),
-      size: pxSize('spark'), color: pickColor(PAL.bless),
+      size: px('spark'), color: pickColor(PAL.bless),
       lifetime: rand(600, 1100), fadeOut: 480,
     });
   }
@@ -787,7 +796,7 @@ function auraShield(target: Vec2): void {
     b.push({
       x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r * 0.85,
       vx: Math.cos(a) * 0.025, vy: Math.sin(a) * 0.025,
-      size: pxSize('mote'), color: pickColor(PAL.ward),
+      size: px('mote'), color: pickColor(PAL.ward),
       lifetime: rand(700, 1200), fadeOut: 580,
     });
   }
@@ -796,7 +805,7 @@ function auraShield(target: Vec2): void {
     b.push({
       x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r * 0.85,
       vx: rand(-0.04, 0.04), vy: rand(-0.05, 0.02),
-      size: pxSize('spark'), color: pickColor(PAL.ward), lifetime: rand(480, 950),
+      size: px('spark'), color: pickColor(PAL.ward), lifetime: rand(480, 950),
     });
   }
   particles.emit(b);
@@ -812,7 +821,7 @@ function auraSanctuary(target: Vec2): void {
       b.push({
         x: bx + rand(-3, 3), y: by - s * 7 + rand(-2, 2),
         vx: rand(-0.015, 0.015), vy: rand(-0.05, -0.015),
-        size: pxSize('mote'), color: pickColor(PAL.bless),
+        size: px('mote'), color: pickColor(PAL.bless),
         lifetime: rand(700, 1300), fadeOut: 580,
       });
     }
@@ -822,7 +831,7 @@ function auraSanctuary(target: Vec2): void {
     b.push({
       x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r * 0.55,
       vx: Math.cos(a) * 0.025, vy: rand(-0.07, -0.015),
-      size: pxSize('spark'), color: pickColor([...PAL.holy, ...PAL.bless]),
+      size: px('spark'), color: pickColor([...PAL.holy, ...PAL.bless]),
       lifetime: rand(750, 1300), fadeOut: 650,
     });
   }
@@ -831,7 +840,7 @@ function auraSanctuary(target: Vec2): void {
     b.push({
       x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r * 0.7,
       vx: rand(-0.025, 0.025), vy: rand(-0.05, 0.025),
-      size: pxSize('mote'), color: pickColor(PAL.holy), lifetime: rand(480, 950),
+      size: px('mote'), color: pickColor(PAL.holy), lifetime: rand(480, 950),
     });
   }
   particles.emit(b);
@@ -846,7 +855,7 @@ function prayerOfHealing(heroes: Vec2[]): void {
     pulse.push({
       x: c.x, y: c.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed * 0.7,
-      size: pxSize('mote'), color: pickColor(PAL.heal),
+      size: px('mote'), color: pickColor(PAL.heal),
       lifetime: rand(450, 900), drag: 0.002,
     });
   }
@@ -859,7 +868,7 @@ function prayerOfHealing(heroes: Vec2[]): void {
       ray.push({
         x: lerp(c.x, h.x, u) + rand(-2, 2),
         y: lerp(c.y, h.y, u) + rand(-2, 2),
-        size: pxSize('spark'), color: pickColor(PAL.heal),
+        size: px('spark'), color: pickColor(PAL.heal),
         lifetime: rand(240, 440), fadeOut: 180,
       });
     }
@@ -876,7 +885,7 @@ function auraRevive(target: Vec2): void {
     b.push({
       x: target.x + rand(-14, 14), y: target.y - Math.random() * colH,
       vx: rand(-0.03, 0.03), vy: rand(-0.05, 0.02),
-      size: pxSize('mote'), color: pickColor(PAL.holy),
+      size: px('mote'), color: pickColor(PAL.holy),
       lifetime: rand(550, 1200), fadeOut: 550,
     });
   }
@@ -885,15 +894,15 @@ function auraRevive(target: Vec2): void {
     b.push({
       x: target.x, y: target.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize('spark'), color: pickColor(PAL.holy),
+      size: px('spark'), color: pickColor(PAL.holy),
       lifetime: rand(450, 900), drag: 0.002,
     });
   }
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 8; i++) {
     b.push({
-      x: target.x + rand(-8, 8), y: target.y + rand(-8, 8),
-      size: pxSize('flash'), color: pickColor(PAL.holyRay),
-      lifetime: rand(120, 200), fadeOut: 90,
+      x: target.x + rand(-6, 6), y: target.y + rand(-6, 6),
+      size: px('flash'), color: pickColor(PAL.holyRay),
+      lifetime: rand(80, 130), fadeOut: 70,
     });
   }
   particles.emit(b);
@@ -904,7 +913,7 @@ function auraRevive(target: Vec2): void {
       ring.push({
         x: target.x + Math.cos(a) * r, y: target.y + Math.sin(a) * r,
         vx: rand(-0.04, 0.04), vy: rand(-0.08, 0.03),
-        size: pxSize('spark'), color: pickColor(PAL.bless), lifetime: rand(450, 900),
+        size: px('spark'), color: pickColor(PAL.bless), lifetime: rand(450, 900),
       });
     }
     particles.emit(ring);
@@ -1042,7 +1051,8 @@ export function playSpellVfx(spellId: SpellId, opts: PlayOpts): void {
       break;
     case 'holy-bolt':
       for (const p of enemies) {
-        projectile(PAL.holy, origin, p, 340, () => impactHoly(p, 'bolt'), { density: 14 });
+        // Compact projectile (~0.9 scale vs smite) + small ground kiss.
+        projectile(PAL.holy, origin, p, 340, () => impactHoly(p, 'bolt'), { density: 12 });
       }
       break;
     case 'cure-light-wounds':
@@ -1103,7 +1113,7 @@ export function fireUseItemVfx(pos: Vec2, kind: 'heal-hp' | 'heal-mana'): void {
     burst.push({
       x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r,
       vx: Math.cos(a) * rand(0.04, 0.14), vy: -rand(0.06, 0.22) + Math.sin(a) * 0.04,
-      size: pxSize('mote'), color: pickColor(colors),
+      size: px('mote'), color: pickColor(colors),
       lifetime: rand(500, 900), fadeOut: 380,
     });
   }
@@ -1119,7 +1129,7 @@ export function fireSummonVfx(pos: Vec2): void {
     b.push({
       x: pos.x + Math.cos(a) * r, y: pos.y + rand(0, 28),
       vx: rand(-0.03, 0.03), vy: rand(-0.2, -0.05), ay: 0.0002,
-      size: pxSize('mote'), color: pickColor(green),
+      size: px('mote'), color: pickColor(green),
       lifetime: rand(550, 1200), fadeOut: 550,
     });
   }
@@ -1127,7 +1137,7 @@ export function fireSummonVfx(pos: Vec2): void {
     b.push({
       x: pos.x + rand(-20, 20), y: pos.y + rand(-8, 22),
       vx: rand(-0.03, 0.03), vy: rand(-0.07, 0.02),
-      size: pxSize('spark'), color: pickColor(murk),
+      size: px('spark'), color: pickColor(murk),
       lifetime: rand(650, 1200), fadeOut: 600,
     });
   }
@@ -1139,7 +1149,7 @@ export function fireSummonVfx(pos: Vec2): void {
       ring.push({
         x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r * 0.5,
         vx: Math.cos(a) * 0.05, vy: -rand(0.02, 0.09),
-        size: pxSize('spark'), color: pickColor(green), lifetime: rand(360, 700),
+        size: px('spark'), color: pickColor(green), lifetime: rand(360, 700),
       });
     }
     particles.emit(ring);
@@ -1155,7 +1165,7 @@ export function fireEquipVfx(pos: Vec2): void {
     burst.push({
       x: pos.x, y: pos.y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      size: pxSize('spark'), color: pickColor(colors),
+      size: px('spark'), color: pickColor(colors),
       lifetime: rand(380, 700), drag: 0.004,
     });
   }
