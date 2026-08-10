@@ -1,6 +1,7 @@
 /** Shared hover state for floating item tooltips. */
 import { useState } from 'react';
 import type { ItemId } from '../data/items';
+import { playUiHoverSfx } from '../engine/audio';
 
 export function useItemHoverTip() {
   const [hoverId, setHoverId] = useState<ItemId | null>(null);
@@ -16,6 +17,7 @@ export function useItemHoverTip() {
       // Seed cursor pos before first mousemove (avoids tip flash at 0,0).
       setMouse({ x: e.clientX, y: e.clientY });
       setHoverId(itemId);
+      playUiHoverSfx(`item:${itemId}`);
     },
     onMouseLeave: () => setHoverId(null),
   });

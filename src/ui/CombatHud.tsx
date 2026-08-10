@@ -18,6 +18,7 @@ import { ViewportPicker } from './ViewportPicker';
 import { HaulList } from './HaulList';
 import { EnemyInfoPanel } from './EnemyInfoPanel';
 import { SpellLabPanel } from './SpellLabPanel';
+import { EnemyLabPanel } from './EnemyLabPanel';
 import { usePresence, UI_POP_EXIT_MS } from './usePresence';
 import {
   canInspectAny,
@@ -404,7 +405,7 @@ export function CombatHud() {
               disable (panel stays put). Active hero's portrait sits on the left;
               spell/item lists fly out to the RIGHT (see .cast-flyout). */}
           {labMode ? (
-            <SpellLabPanel />
+            combat.labKind === 'enemy' ? <EnemyLabPanel /> : <SpellLabPanel />
           ) : (
           <div className={`action-menu${activeIsEnemy ? ' enemy-turn' : ''}`}>
             <div className="action-head">

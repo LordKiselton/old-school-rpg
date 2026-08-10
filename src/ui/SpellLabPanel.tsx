@@ -28,7 +28,7 @@ export function SpellLabPanel() {
     );
   }, []);
 
-  if (!combat?.labMode || !party) return null;
+  if (!combat?.labMode || (combat.labKind && combat.labKind !== 'spell') || !party) return null;
 
   const activeRef = combat.turnOrder[combat.activeIdx];
   const activeHero = activeRef?.kind === 'hero'

@@ -11,23 +11,28 @@ export type SfxId =
   | 'ui_menu_select'
   | 'ui_click'
   | 'ui_open'
+  | 'ui_hover'
+  | 'ui_typewriter'
   | 'door_open'
   | 'door_locked'
   | 'chest_open'
   | 'step_stone'
   | 'melee_swing'
+  | 'melee_swing_twohand'
+  | 'melee_swing_dual'
   | 'melee_hit'
   | 'enemy_hit_m'
   | 'enemy_hit_f'
-  | 'spell_cast'
-  | 'spell_impact'
   | 'spell_heal'
   | 'stinger_victory'
   | 'stinger_wipe'
   | 'quest_start'
   | 'quest_complete'
   | 'item_equip'
+  | 'item_unequip'
   | 'level_up'
+  | 'campfire_rest'
+  | 'loot_gain'
   | 'hero_ko'
   | 'item_potion_drink';
 
@@ -44,6 +49,8 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   ui_menu_select: '/audio/sfx/sfx_ui_menu_select.ogg',
   ui_click: '/audio/sfx/sfx_ui_click.ogg',
   ui_open: '/audio/sfx/sfx_ui_open.ogg',
+  ui_hover: '',
+  ui_typewriter: '',
   door_open: '/audio/sfx/sfx_door_open.ogg',
   door_locked: '/audio/sfx/sfx_door_locked.ogg',
   chest_open: '/audio/sfx/sfx_chest_open.ogg',
@@ -53,6 +60,8 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
     '/audio/sfx/sfx_step_stone_03.ogg',
   ],
   melee_swing: '/audio/sfx/sfx_melee_swing.ogg',
+  melee_swing_twohand: '',
+  melee_swing_dual: '',
   /** Universal melee impact (was sfx_melee_crit) — hits on enemies and on heroes. */
   melee_hit: '/audio/sfx/sfx_melee_crit.ogg',
   enemy_hit_m: [
@@ -65,8 +74,7 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
     '/audio/sfx/sfx_enemy_hit_f_03.ogg',
     '/audio/sfx/sfx_enemy_hit_f_04.ogg',
   ],
-  spell_cast: '/audio/sfx/sfx_spell_cast.wav',
-  spell_impact: '/audio/sfx/sfx_spell_impact.ogg',
+  /** HP potion heal chime (spell SFX are dynamic `spell_{spellId}`). */
   spell_heal: '/audio/sfx/sfx_spell_heal.ogg',
   stinger_victory: '/audio/music/mus_stinger_victory.ogg',
   stinger_wipe: '/audio/music/mus_stinger_wipe.ogg',
@@ -74,7 +82,10 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   quest_start: '',
   quest_complete: '',
   item_equip: '',
+  item_unequip: '',
   level_up: '/audio/sfx/sfx_level_up.ogg',
+  campfire_rest: '',
+  loot_gain: '',
   hero_ko: '/audio/sfx/sfx_hero_ko.ogg',
   item_potion_drink: [
     '/audio/sfx/sfx_item_potion_drink.ogg',
@@ -85,7 +96,7 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
 /** Live tables — mutated by `reloadAudioManifest()`. */
 let tracks: Record<MusicId, string> = { ...TRACK_DEFAULTS };
 let sfxTable: Record<string, AudioEntry> = { ...SFX_DEFAULTS };
-/** Per-slot volume overrides 0..1 (from manifest). */
+/** Per-slot gain 0..SLOT_VOLUME_MAX (SFX = playback gain; music = × master). */
 let volumeTable: Record<string, number> = {};
 
 const FADE_MS = 700;
@@ -94,6 +105,8 @@ const SFX_VOLUME = 0.55;
 const UI_VOLUME = 0.4;
 const STEP_VOLUME = 0.32;
 const STINGER_VOLUME = 0.62;
+/** Soft boost ceiling for quiet assets (Web Audio Gain when > 1). */
+export const SLOT_VOLUME_MAX = 2;
 /** Dungeon bed fades in this many ms before the victory stinger ends. */
 const VICTORY_STINGER_LEAD_MS = 1000;
 const TICK_MS = 50;
@@ -121,6 +134,47 @@ type ManifestFile = {
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
+}
+
+function clampSlotVolume(n: number): number {
+  return Math.max(0, Math.min(SLOT_VOLUME_MAX, n));
+}
+
+let audioCtx: AudioContext | null = null;
+
+function getAudioCtx(): AudioContext {
+  if (!audioCtx) {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === 'suspended') void audioCtx.resume();
+  return audioCtx;
+}
+
+/**
+ * Play an HTMLAudioElement at linearGain.
+ * gain ≤ 1 → element.volume; gain > 1 → Web Audio GainNode (can clip loud files).
+ */
+function playElementAtGain(el: HTMLAudioElement, linearGain: number): void {
+  const g = Math.max(0, linearGain);
+  if (g <= 1) {
+    el.volume = g;
+    void el.play().catch(() => {});
+    return;
+  }
+  el.volume = 1;
+  try {
+    const ctx = getAudioCtx();
+    const src = ctx.createMediaElementSource(el);
+    const gainNode = ctx.createGain();
+    gainNode.gain.value = g;
+    src.connect(gainNode);
+    gainNode.connect(ctx.destination);
+  } catch {
+    // Element already routed, or AudioContext unavailable — fall back to max HTML volume.
+    el.volume = 1;
+  }
+  void el.play().catch(() => {});
 }
 
 function warmPath(path: string | null | undefined) {
@@ -155,8 +209,7 @@ function playWarmedPath(path: string, vol: number): boolean {
   // in Chromium (play() rejects / silent), which made "warmed" SFX vanish.
   warmPath(path);
   const el = new Audio(path);
-  el.volume = vol;
-  void el.play().catch(() => {});
+  playElementAtGain(el, vol);
   return true;
 }
 
@@ -178,7 +231,7 @@ function applyManifest(data: ManifestFile) {
   }
   if (data.volume) {
     for (const [id, v] of Object.entries(data.volume)) {
-      if (typeof v === 'number' && Number.isFinite(v)) volumeTable[id] = clamp01(v);
+      if (typeof v === 'number' && Number.isFinite(v)) volumeTable[id] = clampSlotVolume(v);
     }
   }
   // Drop cached music elements so new paths are picked up.
@@ -198,7 +251,7 @@ function applyManifest(data: ManifestFile) {
       current = null;
       void applyDesired();
     } else if (enabled && !fading) {
-      currentEl.volume = musicTargetVolume(current);
+      currentEl.volume = Math.min(1, musicTargetVolume(current));
     }
   }
   // Drop stale warm templates whose path is no longer referenced, then warm.
@@ -251,13 +304,13 @@ export function getMusicBinding(id: MusicId): string {
   return tracks[id];
 }
 
-/** Category default before per-slot override (0..1). */
+/** Category default before per-slot override (0..SLOT_VOLUME_MAX). */
 export function defaultSlotVolume(id: string, kind: 'sfx' | 'music'): number {
   if (kind === 'music') return 1;
   return categorySfxVolume(id);
 }
 
-/** Effective playback volume for a slot (0..1). Music = gain vs master. */
+/** Effective playback volume for a slot (0..SLOT_VOLUME_MAX). Music = gain vs master. */
 export function getSlotVolume(id: string, kind: 'sfx' | 'music' = 'sfx'): number {
   if (id in volumeTable) return volumeTable[id]!;
   return defaultSlotVolume(id, kind);
@@ -270,9 +323,9 @@ export function hasSlotVolumeOverride(id: string): boolean {
 /** Live override (sound tool). Does not persist — call API to save. */
 export function setSlotVolumeLive(id: string, value: number | null) {
   if (value === null) delete volumeTable[id];
-  else volumeTable[id] = clamp01(value);
+  else volumeTable[id] = clampSlotVolume(value);
   if (current && currentEl && current === id && enabled && !fading) {
-    currentEl.volume = musicTargetVolume(current);
+    currentEl.volume = Math.min(1, musicTargetVolume(current));
   }
 }
 
@@ -349,7 +402,7 @@ async function playId(id: MusicId): Promise<boolean> {
   unlocked = true;
   currentEl = el;
   current = id;
-  await fadeTo(el, musicTargetVolume(id), FADE_MS);
+  await fadeTo(el, Math.min(1, musicTargetVolume(id)), FADE_MS);
   return true;
 }
 
@@ -363,7 +416,7 @@ async function applyDesired() {
       return;
     }
     if (current === desired && currentEl && !currentEl.paused) {
-      currentEl.volume = musicTargetVolume(desired);
+      currentEl.volume = Math.min(1, musicTargetVolume(desired));
       played = true;
       return;
     }
@@ -423,7 +476,7 @@ export function setMusicEnabled(on: boolean) {
 export function setMusicVolume(v: number) {
   volume = clamp01(v);
   if (currentEl && current && enabled && !fading) {
-    currentEl.volume = musicTargetVolume(current);
+    currentEl.volume = Math.min(1, musicTargetVolume(current));
   }
 }
 
@@ -453,7 +506,13 @@ function pickPath(entry: AudioEntry | undefined): string | null {
 
 function categorySfxVolume(id: string): number {
   if (id === 'stinger_victory' || id === 'stinger_wipe') return STINGER_VOLUME;
-  if (id === 'ui_click' || id === 'ui_open' || id === 'ui_menu_select') return UI_VOLUME;
+  if (
+    id === 'ui_click'
+    || id === 'ui_open'
+    || id === 'ui_menu_select'
+    || id === 'ui_hover'
+    || id === 'ui_typewriter'
+  ) return UI_VOLUME;
   if (id === 'step_stone') return STEP_VOLUME;
   return SFX_VOLUME;
 }
@@ -514,6 +573,57 @@ export function scheduleMusicAfterStinger(
 
 const previewOneShots = new Set<HTMLAudioElement>();
 
+/** Single looping one-shot bus (cutscene typewriter, etc.). */
+let loopEl: HTMLAudioElement | null = null;
+let loopId: string | null = null;
+
+export function stopLoopSfx(id?: string) {
+  if (id && loopId !== id) return;
+  if (loopEl) {
+    try {
+      loopEl.pause();
+      loopEl.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+  }
+  loopEl = null;
+  loopId = null;
+}
+
+/** Start (or restart) a looping SFX slot. No-op if unbound. */
+export function startLoopSfx(id: string): boolean {
+  ensureUnlockListeners();
+  ensureAudioManifest();
+  const path = pickPath(sfxTable[id]);
+  if (!path) {
+    stopLoopSfx();
+    return false;
+  }
+  if (loopId === id && loopEl && !loopEl.paused) {
+    return true;
+  }
+  stopLoopSfx();
+  const el = new Audio(path);
+  el.loop = true;
+  warmPath(path);
+  loopEl = el;
+  loopId = id;
+  const vol = sfxVolumeFor(id);
+  if (vol <= 1) {
+    el.volume = vol;
+    void el.play().catch(() => {
+      if (loopEl === el) {
+        loopEl = null;
+        loopId = null;
+      }
+    });
+  } else {
+    playElementAtGain(el, vol);
+  }
+  return true;
+}
+
 function trackPreview(el: HTMLAudioElement) {
   previewOneShots.add(el);
   const drop = () => {
@@ -527,6 +637,7 @@ function trackPreview(el: HTMLAudioElement) {
 
 /** Stop music bed + all sound-tool / path previews. */
 export function stopAllSounds() {
+  stopLoopSfx();
   for (const el of previewOneShots) {
     try {
       el.pause();
@@ -563,15 +674,39 @@ export function playSfxSlot(id: string) {
   if (!path) return false;
   warmPath(path);
   const el = new Audio(path);
-  el.volume = sfxVolumeFor(id);
-  trackPreview(el);
-  void el.play().catch(() => {});
+  const vol = sfxVolumeFor(id);
+  if (vol <= 1) {
+    el.volume = vol;
+    trackPreview(el);
+    void el.play().catch(() => {});
+  } else {
+    trackPreview(el);
+    playElementAtGain(el, vol);
+  }
   return true;
+}
+
+/** Hero weapon swing by grip style. Falls back to melee_swing if slot unbound. */
+export function playHeroSwingSfx(style: 'onehand' | 'twohand' | 'dual' = 'onehand') {
+  if (style === 'dual') {
+    if (!playSfx('melee_swing_dual')) playSfx('melee_swing');
+    return;
+  }
+  if (style === 'twohand') {
+    if (!playSfx('melee_swing_twohand')) playSfx('melee_swing');
+    return;
+  }
+  playSfx('melee_swing');
 }
 
 /** Monster windup / strike cue when attacking heroes. Falls back to melee_swing. */
 export function playMonsterAttackSfx(enemyType: string) {
   if (!playSfx(`monster_${enemyType}_attack`)) playSfx('melee_swing');
+}
+
+/** Unique impact when THIS monster is hit — falls back to melee_hit. */
+export function playMonsterHitSfx(enemyType: string) {
+  if (!playSfx(`monster_${enemyType}_hit`)) playSfx('melee_hit');
 }
 
 /** Monster critical hit cue — when THIS monster receives a crit (no-op until bound). */
@@ -584,43 +719,43 @@ export function playMonsterAbilitySfx(enemyType: string) {
   return playSfx(`monster_${enemyType}_ability`);
 }
 
-const SPELL_ELEMENTS = ['fire', 'ice', 'lightning', 'poison', 'dark', 'light'] as const;
-export type SpellSfxElement = (typeof SPELL_ELEMENTS)[number];
-
-function isSpellSfxElement(v: string | undefined): v is SpellSfxElement {
-  return !!v && (SPELL_ELEMENTS as readonly string[]).includes(v);
+/** One-shot for a spell id (`spell_magic-arrow`, …). Silent until bound. */
+export function playSpellSfx(spellId: string) {
+  return playSfx(`spell_${spellId}`);
 }
 
-/**
- * Windup / cast cue by spell effect + element.
- * Heals use spell_heal; cleric buffs/shields/revive use spell_cast_holy → spell_cast.
- * Damage uses spell_cast_{element} → spell_cast.
- */
-export function playSpellCastSfx(opts: { effect: string; element?: string }) {
-  if (opts.effect === 'heal' || opts.effect === 'heal-all') {
-    playSfx('spell_heal');
-    return;
+/** Soft UI tick when hovering an item or characteristic tooltip. */
+let lastHoverAt = 0;
+let lastHoverKey = '';
+
+export function playUiHoverSfx(key?: string) {
+  const now = performance.now();
+  if (key) {
+    if (key === lastHoverKey && now - lastHoverAt < 120) return;
+    lastHoverKey = key;
   }
-  if (opts.effect === 'shield' || opts.effect === 'buff-attack' || opts.effect === 'revive') {
-    if (!playSfx('spell_cast_holy')) playSfx('spell_cast');
-    return;
-  }
-  const el = isSpellSfxElement(opts.element) ? opts.element : 'dark';
-  if (!playSfx(`spell_cast_${el}`)) playSfx('spell_cast');
+  lastHoverAt = now;
+  playSfx('ui_hover');
 }
 
-/** Damage spell impact by element → spell_impact_{element} → spell_impact. */
-export function playSpellImpactSfx(element?: string) {
-  const el = isSpellSfxElement(element) ? element : 'dark';
-  if (!playSfx(`spell_impact_${el}`)) playSfx('spell_impact');
+/** Cutscene caption typewriter — loops until stopTypewriterSfx(). */
+export function startTypewriterSfx() {
+  return startLoopSfx('ui_typewriter');
 }
 
-/** Impact SFX when a hero (or effect) hits an enemy. Crits use that monster's slot. */
+export function stopTypewriterSfx() {
+  stopLoopSfx('ui_typewriter');
+}
+
+/** Impact SFX when a hero (or effect) hits an enemy. Crit: hit now, monster scream ~300ms later. */
+const CRIT_SCREAM_DELAY_MS = 300;
+
 export function playEnemyHurtSfx(enemyType: string, crit: boolean) {
+  playMonsterHitSfx(enemyType);
   if (crit) {
-    if (!playMonsterCritSfx(enemyType)) playSfx('melee_hit');
-  } else {
-    playSfx('melee_hit');
+    window.setTimeout(() => {
+      playMonsterCritSfx(enemyType);
+    }, CRIT_SCREAM_DELAY_MS);
   }
 }
 

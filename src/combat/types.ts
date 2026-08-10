@@ -80,6 +80,8 @@ export interface CombatState {
   loot: CombatLoot;
   /** Rogue hunter's mark — one foe; party gets hit/damage bonus while active. */
   hunterMark: { enemyId: string; turns: number } | null;
-  /** Spell Lab sandbox: no enemy turns, no wipe/victory, free casts. */
+  /** Lab sandbox: no enemy turns / wipe / victory. */
   labMode?: boolean;
+  /** Which lab UI — spell free-cast vs enemy showcase. */
+  labKind?: 'spell' | 'enemy';
 }

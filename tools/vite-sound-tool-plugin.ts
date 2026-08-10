@@ -40,18 +40,23 @@ type Manifest = {
   version: 1;
   sfx: Record<string, string | string[]>;
   music: Record<string, string>;
-  /** Per-slot gain 0..1 (SFX = absolute element volume; music = × master). */
+  /** Per-slot gain 0..2 (SFX = playback gain; music = × master). Above 1 = soft boost. */
   volume: Record<string, number>;
   /** Provenance: which inbox file (name + content hash) fed each slot. */
   sources: Record<string, SourceMeta>;
 };
 
 type InboxRow = {
+  /** Path relative to `_inbox/` (may include subfolders). */
   name: string;
   size: number;
   mtimeMs: number;
   hash: string;
   boundSlots: string[];
+};
+
+type InboxFolderRow = {
+  name: string;
 };
 
 const hashCache = new Map<string, { mtimeMs: number; size: number; hash: string }>();
@@ -64,8 +69,45 @@ function isInboxAudioName(name: string): boolean {
   return AUDIO_EXT.test(name);
 }
 
+/** Normalized relative path within inbox (empty = root). Rejects `.`, `..`, hidden segments. */
+function normalizeInboxRelPath(raw: string): string | null {
+  const normalized = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!normalized) return '';
+  if (normalized.length > 480) return null;
+  for (const seg of normalized.split('/')) {
+    if (!seg || seg === '.' || seg === '..' || seg.startsWith('.')) return null;
+  }
+  return normalized;
+}
+
+/** Inbox file path relative to `_inbox/` root, e.g. `pack/foo.wav`. */
+function isInboxRelativeAudioPath(relPath: string): boolean {
+  const normalized = normalizeInboxRelPath(relPath);
+  if (normalized === null || normalized === '') return false;
+  const base = normalized.split('/').pop() ?? '';
+  if (!base || base.startsWith('._')) return false;
+  return AUDIO_EXT.test(base);
+}
+
+function resolveInboxDir(relPath: string): { abs: string; rel: string } | null {
+  const normalized = normalizeInboxRelPath(relPath);
+  if (normalized === null) return null;
+  if (relPath.trim() && normalized === '') return null;
+  const abs = normalized ? join(INBOX_DIR, ...normalized.split('/')) : INBOX_DIR;
+  const relBack = relative(INBOX_DIR, abs);
+  if (relBack.startsWith('..') || relBack.includes('..')) return null;
+  if (!existsSync(abs) || !statSync(abs).isDirectory()) return null;
+  return { abs, rel: normalized };
+}
+
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
+}
+
+/** Slot gain: 0..2 (100% = unity; >1 soft-boosts quiet SFX via Web Audio). */
+const SLOT_VOLUME_MAX = 2;
+function clampSlotVolume(n: number): number {
+  return Math.max(0, Math.min(SLOT_VOLUME_MAX, n));
 }
 
 function ensureDirs() {
@@ -78,7 +120,7 @@ function normalizeVolumeMap(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, number> = {};
   for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === 'number' && Number.isFinite(v)) out[id] = clamp01(v);
+    if (typeof v === 'number' && Number.isFinite(v)) out[id] = clampSlotVolume(v);
   }
   return out;
 }
@@ -153,9 +195,10 @@ function collectBoundPaths(manifest: Manifest): { slotId: string; abs: string }[
   return out;
 }
 
-function listInboxWithBindings(): InboxRow[] {
-  if (!existsSync(INBOX_DIR)) return [];
-  const manifest = readManifest();
+function inboxBindingMaps(manifest: Manifest): {
+  byHash: Map<string, Set<string>>;
+  byName: Map<string, Set<string>>;
+} {
   const byHash = new Map<string, Set<string>>();
   const byName = new Map<string, Set<string>>();
 
@@ -171,6 +214,8 @@ function listInboxWithBindings(): InboxRow[] {
   for (const [slotId, meta] of Object.entries(manifest.sources)) {
     add(byHash, meta.hash, slotId);
     add(byName, meta.inbox, slotId);
+    const base = meta.inbox.split(/[/\\]/).pop();
+    if (base && base !== meta.inbox) add(byName, base, slotId);
   }
   for (const { slotId, abs } of collectBoundPaths(manifest)) {
     try {
@@ -179,37 +224,85 @@ function listInboxWithBindings(): InboxRow[] {
       /* ignore unreadable */
     }
   }
+  return { byHash, byName };
+}
 
-  return readdirSync(INBOX_DIR)
-    .filter((n) => {
-      if (!isInboxAudioName(n)) return false;
-      try {
-        return statSync(join(INBOX_DIR, n)).isFile();
-      } catch {
-        return false;
-      }
-    })
-    .map((name) => {
-      const abs = join(INBOX_DIR, name);
+function inboxRowForFile(
+  abs: string,
+  relName: string,
+  byHash: Map<string, Set<string>>,
+  byName: Map<string, Set<string>>,
+): InboxRow {
+  const st = statSync(abs);
+  let hash = '';
+  try {
+    hash = fileHash(abs);
+  } catch {
+    hash = '';
+  }
+  const base = relName.split('/').pop() ?? relName;
+  const slots = new Set<string>();
+  for (const id of byName.get(relName) ?? []) slots.add(id);
+  for (const id of byName.get(base) ?? []) slots.add(id);
+  if (hash) for (const id of byHash.get(hash) ?? []) slots.add(id);
+  return {
+    name: relName,
+    size: st.size,
+    mtimeMs: st.mtimeMs,
+    hash,
+    boundSlots: [...slots].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+function listInboxAt(relPath: string): {
+  path: string;
+  folders: InboxFolderRow[];
+  files: InboxRow[];
+} {
+  const dir = resolveInboxDir(relPath);
+  if (!dir) return { path: relPath, folders: [], files: [] };
+  const manifest = readManifest();
+  const { byHash, byName } = inboxBindingMaps(manifest);
+  const folders: InboxFolderRow[] = [];
+  const files: InboxRow[] = [];
+
+  for (const name of readdirSync(dir.abs)) {
+    if (name.startsWith('.')) continue;
+    const abs = join(dir.abs, name);
+    try {
       const st = statSync(abs);
-      let hash = '';
-      try {
-        hash = fileHash(abs);
-      } catch {
-        hash = '';
+      if (st.isDirectory()) {
+        folders.push({ name });
+      } else if (st.isFile() && isInboxAudioName(name) && !name.startsWith('._')) {
+        const relName = dir.rel ? `${dir.rel}/${name}` : name;
+        files.push(inboxRowForFile(abs, relName, byHash, byName));
       }
-      const slots = new Set<string>();
-      for (const id of byName.get(name) ?? []) slots.add(id);
-      if (hash) for (const id of byHash.get(hash) ?? []) slots.add(id);
-      return {
-        name,
-        size: st.size,
-        mtimeMs: st.mtimeMs,
-        hash,
-        boundSlots: [...slots].sort((a, b) => a.localeCompare(b)),
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    } catch {
+      /* ignore unreadable */
+    }
+  }
+
+  folders.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  files.sort((a, b) => {
+    const aBase = a.name.split('/').pop() ?? a.name;
+    const bBase = b.name.split('/').pop() ?? b.name;
+    return aBase.localeCompare(bBase, 'ru');
+  });
+  return { path: dir.rel, folders, files };
+}
+
+async function openInboxFolder(relPath: string): Promise<void> {
+  const dir = resolveInboxDir(relPath);
+  if (!dir) throw new Error('bad_path');
+  ensureDirs();
+  const { platform } = process;
+  if (platform === 'win32') {
+    await execFileAsync('explorer.exe', [dir.abs], { windowsHide: true });
+  } else if (platform === 'darwin') {
+    await execFileAsync('open', [dir.abs], { windowsHide: true });
+  } else {
+    await execFileAsync('xdg-open', [dir.abs], { windowsHide: true });
+  }
 }
 
 type LibraryRow = {
@@ -397,7 +490,27 @@ function handle(req: IncomingMessage, res: ServerResponse): boolean {
   ensureDirs();
 
   if (url === '/__sound-tool/inbox' && req.method === 'GET') {
-    sendJson(res, 200, { files: listInboxWithBindings() });
+    const qs = raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : '';
+    const pathParam = new URLSearchParams(qs).get('path') ?? '';
+    const listing = listInboxAt(pathParam);
+    sendJson(res, 200, listing);
+    return true;
+  }
+
+  if (url === '/__sound-tool/open-inbox' && req.method === 'POST') {
+    void (async () => {
+      try {
+        const body = JSON.parse(await readBody(req)) as { path?: string };
+        const relPath = typeof body.path === 'string' ? body.path : '';
+        await openInboxFolder(relPath);
+        sendJson(res, 200, { ok: true, path: normalizeInboxRelPath(relPath) ?? '' });
+      } catch (err) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'open_failed',
+        });
+      }
+    })();
     return true;
   }
 
@@ -492,7 +605,7 @@ function handle(req: IncomingMessage, res: ServerResponse): boolean {
         }
 
         const inboxFile = body.inboxFile ?? '';
-        if (!SAFE_STEM.test(fileStem) || !isInboxAudioName(inboxFile)) {
+        if (!SAFE_STEM.test(fileStem) || !isInboxRelativeAudioPath(inboxFile)) {
           sendJson(res, 400, { ok: false, error: 'bad_request' });
           return;
         }
@@ -603,7 +716,7 @@ function handle(req: IncomingMessage, res: ServerResponse): boolean {
       try {
         const body = JSON.parse(await readBody(req)) as {
           slotId?: string;
-          /** 0..1, or null to clear override. */
+          /** 0..2, or null to clear override. */
           volume?: number | null;
         };
         const slotId = body.slotId?.trim() ?? '';
@@ -615,7 +728,7 @@ function handle(req: IncomingMessage, res: ServerResponse): boolean {
         if (body.volume === null || body.volume === undefined) {
           delete manifest.volume[slotId];
         } else if (typeof body.volume === 'number' && Number.isFinite(body.volume)) {
-          manifest.volume[slotId] = clamp01(body.volume);
+          manifest.volume[slotId] = clampSlotVolume(body.volume);
         } else {
           sendJson(res, 400, { ok: false, error: 'bad_request' });
           return;

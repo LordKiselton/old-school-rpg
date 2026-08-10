@@ -51,7 +51,7 @@ export function StartMenu() {
       const game = useGame.getState();
       game.init(buildMap('m1-entry'));
       game.setParty(buildReferenceParty());
-      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
+      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })), { silent: true });
       game.setScene('dungeon');
       game.playCutscene('intro');
     });
@@ -77,6 +77,12 @@ export function StartMenu() {
     playSfx('ui_click');
     enterGame(() => {
       useGame.getState().startSpellLab();
+    });
+  };
+  const onEnemyLab = () => {
+    playSfx('ui_click');
+    enterGame(() => {
+      useGame.getState().startEnemyLab();
     });
   };
   const onMapEditor = () => {
@@ -168,6 +174,12 @@ export function StartMenu() {
                       <span className="settings-item-stack">
                         <span>{t('menu.spellLab')}</span>
                         <span className="settings-sub">{t('menu.spellLab.sub')}</span>
+                      </span>
+                    </button>
+                    <button type="button" className="settings-item settings-item--test" onClick={onEnemyLab}>
+                      <span className="settings-item-stack">
+                        <span>{t('menu.enemyLab')}</span>
+                        <span className="settings-sub">{t('menu.enemyLab.sub')}</span>
                       </span>
                     </button>
                     {import.meta.env.DEV && (

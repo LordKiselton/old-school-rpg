@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
 import { CUTSCENES } from '../data/cutscenes';
+import { startTypewriterSfx, stopTypewriterSfx } from '../engine/audio';
 import { useMenuFlow } from './menu-flow';
 
 /** Slightly slower than before — long narrator lines need room to breathe. */
@@ -42,17 +43,27 @@ export function CutsceneOverlay() {
     setTyped(0);
     setImgFailed(false);
     if (!shot) return;
+    if (full.length > 0) startTypewriterSfx();
+    else stopTypewriterSfx();
     timer.current = setInterval(() => {
       setTyped((n) => {
         if (n >= full.length) {
           if (timer.current) clearInterval(timer.current);
+          stopTypewriterSfx();
           return n;
         }
         return n + 1;
       });
     }, TYPE_MS);
-    return () => { if (timer.current) clearInterval(timer.current); };
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+      stopTypewriterSfx();
+    };
   }, [shotIdx, full, shot]);
+
+  useEffect(() => {
+    if (done) stopTypewriterSfx();
+  }, [done]);
 
   useEffect(() => {
     if (!id) return;
@@ -71,6 +82,7 @@ export function CutsceneOverlay() {
   const closeToGame = () => {
     if (busy.current) return;
     busy.current = true;
+    stopTypewriterSfx();
     setPhase('closing');
     fadeTimer.current = window.setTimeout(() => {
       holdBlack();
@@ -84,7 +96,11 @@ export function CutsceneOverlay() {
 
   const advance = () => {
     if (busy.current || phase === 'closing' || phase === 'shot-out') return;
-    if (!done) { setTyped(full.length); return; }
+    if (!done) {
+      setTyped(full.length);
+      stopTypewriterSfx();
+      return;
+    }
     if (shotIdx >= cutscene.shots.length - 1) {
       closeToGame();
       return;

@@ -19,7 +19,7 @@ import { rollChestLoot } from '../data/props';
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
-import { playSfx, playHeroHurtSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playMonsterCritSfx, playEnemyHurtSfx, playSpellCastSfx, playSpellImpactSfx, warmSfxId } from './audio';
+import { playSfx, playHeroHurtSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
 import { startHitKick } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
@@ -50,7 +50,7 @@ const CHEST_OPEN_AFTER_PROMPT_MS = 200;
 let chestHaulTimer = 0;
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
-import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP, mainWeapon, offhandWeapon } from '../party/character';
+import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP, mainWeapon, offhandWeapon, withStarterGear, heroSwingStyle } from '../party/character';
 import type { Attribute } from '../data/classes';
 import type { SpellId } from '../data/spells';
 import { SPELLS, rollSpellEffect } from '../data/spells';
@@ -355,9 +355,14 @@ export interface GameState extends UiSlice {
   tickAnim: (now: number) => void;
   restParty: () => boolean;
 
-  startCombat: (enemyIds: string[], faceX: number, faceY: number, opts?: { labMode?: boolean }) => void;
-  /** DEV/prod sandbox: frozen combat to preview all spell VFX + SFX. */
+  startCombat: (enemyIds: string[], faceX: number, faceY: number, opts?: {
+    labMode?: boolean;
+    labKind?: 'spell' | 'enemy';
+  }) => void;
+  /** Frozen combat to preview all spell VFX + SFX. */
   startSpellLab: () => void;
+  /** Frozen combat to preview enemies (sprites, attacks, ability/hit/crit SFX). */
+  startEnemyLab: () => void;
   endCombat: () => void;
   returnToMenu: () => void;
   setHoveredEnemy: (id: string | null) => void;
@@ -368,8 +373,16 @@ export interface GameState extends UiSlice {
   /** guardianId → protected allyId. The guardian intercepts hits on the ally. */
   guarding: Record<string, string>;
   performHeroSpell: (spellId: SpellId, targetHeroId?: string, targetEnemyId?: string) => void;
-  /** Spell Lab: make this hero the active caster (heroes-only turn order). */
+  /** Lab: make this hero the active actor (heroes-only turn order). */
   setLabCaster: (heroId: string) => void;
+  /** Enemy Lab: swap the foe in a front slot for another type. */
+  labSetFrontEnemy: (slotIndex: number, type: EnemyType) => void;
+  /** Enemy Lab: queue that foe's basic attack (lunge + SFX + hit on a hero). */
+  labEnemyAttack: (enemyId: string) => void;
+  /** Enemy Lab: queue that foe's special (or ability SFX if none). */
+  labEnemyAbility: (enemyId: string) => void;
+  /** Enemy Lab: preview impact SFX/VFX on a foe (optional crit scream). */
+  labStrikeEnemy: (enemyId: string, crit?: boolean) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
   /** Use a consumable outside combat (heal HP/mana). Returns false if wasted. */
   useConsumable: (itemId: ItemId, heroId: string) => boolean;
@@ -383,6 +396,9 @@ let questToastSeq = 0;
 
 /** Monotonic id for the enemy-special banner so it remounts/replays. */
 let specialBannerSeq = 0;
+
+/** Enemy Lab only — clear stuck `hit` pose after labStrikeEnemy. */
+let labHitResetTimer = 0;
 
 /** Turn-in-place before NPC dialogue — matches combat entry (`startCombat`). */
 const TURN_TO_NPC_MS = 250;
@@ -588,6 +604,7 @@ export const useGame = create<GameState>((set, get) => {
           chestOpeningId: null,
           ...(haul ? { lootHaul: haul } : {}),
         });
+        if (haul) playSfx('loot_gain');
       }, CHEST_OPEN_REVEAL_MS);
       // Quest hook: the trapped chest is the side quest's hidden cache.
       if (live.trapped) get().completeQuest('hidden-cache');
@@ -1323,7 +1340,6 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
       };
     });
-    if (promotions.length > 0) playSfx('level_up');
     return { totalXp, promotions, levelUps };
   }
 
@@ -1683,6 +1699,8 @@ export const useGame = create<GameState>((set, get) => {
       if (ended === 'victory') {
         appendLog({ kind: 'death', text: 'Победа.' });
         playSfx('stinger_victory');
+        const haul = get().combat?.loot;
+        if (haul && (haul.gold > 0 || haul.items.length > 0)) playSfx('loot_gain');
       } else {
         appendLog({ kind: 'death', text: 'Партия пала.' });
         playSfx('stinger_wipe');
@@ -2182,7 +2200,6 @@ export const useGame = create<GameState>((set, get) => {
 
     switch (def.effect) {
       case 'damage': {
-        playSpellImpactSfx(def.element);
         const element = def.element ?? 'dark';
         for (const e of enemyTargets()) {
           const result = rollSpellEffect(def, castStatVal, spellPower);
@@ -2191,7 +2208,8 @@ export const useGame = create<GameState>((set, get) => {
               ? MARK_DAMAGE_BONUS
               : 0;
           const { final, resistPct } = damageEnemyTyped(e.id, result.amount + markBonus, element);
-          if (result.crit) playMonsterCritSfx(e.type);
+          // Same hit layer as weapons (melee_hit + delayed crit scream).
+          playEnemyHurtSfx(e.type, result.crit);
           const critTag = result.crit ? ' КРИТ!' : '';
           appendLog({ kind: result.crit ? 'crit' : 'damage', text: `  → ${ENEMIES[e.type].name}: ${final}.${critTag}${resistSuffix(element, resistPct)}` });
           pushFloater({ kind: 'damage', dtype: element, crit: result.crit, text: result.crit ? `−${final} КРИТ!` : `−${final}`, target: { kind: 'enemy', enemyId: e.id }, t0: now });
@@ -3348,6 +3366,10 @@ export const useGame = create<GameState>((set, get) => {
               lastLootSummary: summaryParts.join(', '),
             }),
       });
+      // Match ToastHost: no loot chime mid-combat or when the haul modal owns the feedback.
+      if (!opts?.silent && get().scene !== 'combat' && !get().lootHaul) {
+        playSfx('loot_gain');
+      }
     },
 
     clearLootHaul: () => set({ lootHaul: null }),
@@ -3419,7 +3441,7 @@ export const useGame = create<GameState>((set, get) => {
       const seen = new Set(get().seenItems);
       seen.add(itemId);
       set({ party: nextParty, inventory: nextInv, seenItems: seen });
-      playSfx('item_equip');
+      playSfx('item_unequip');
       return true;
     },
 
@@ -4222,6 +4244,7 @@ export const useGame = create<GameState>((set, get) => {
         enemies: nextEnemies,
         lastRestAt: performance.now(),
       });
+      playSfx('campfire_rest');
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
@@ -4274,6 +4297,7 @@ export const useGame = create<GameState>((set, get) => {
 
     startCombat: (enemyIds, faceX, faceY, opts) => {
       const labMode = !!opts?.labMode;
+      const labKind = labMode ? (opts?.labKind === 'enemy' ? 'enemy' as const : 'spell' as const) : undefined;
       const { party, enemies, logical, visual, map } = get();
       if (!party || !map) return;
       const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
@@ -4353,12 +4377,15 @@ export const useGame = create<GameState>((set, get) => {
         };
       });
 
-      // Ambush → enemies are ordered ahead of the whole party (they reliably
-      // strike first); otherwise it's a straight d20 + DEX roll for everyone.
-      // Spell Lab: casters only — mannequins never take turns; knight/rogue stay out of the queue.
+      // Lab: heroes-only turn order (mannequins never act on their own).
+      // Spell lab → casters; enemy lab → full party so melee/hit previews work.
       const turnOrder = labMode
         ? party
-            .filter((c) => c.status === 'ok' && (c.classId === 'mage' || c.classId === 'cleric'))
+            .filter((c) => {
+              if (c.status !== 'ok') return false;
+              if (labKind === 'enemy') return true;
+              return c.classId === 'mage' || c.classId === 'cleric';
+            })
             .map((c) => ({ kind: 'hero' as const, id: c.id }))
         : buildTurnOrder(party, inFight, surprise ? { enemiesFirst: true } : {});
       if (labMode && turnOrder.length === 0) return;
@@ -4431,6 +4458,7 @@ export const useGame = create<GameState>((set, get) => {
           loot: { gold: 0, xp: 0, items: [], promotions: [], levelUps: [] },
           hunterMark: null,
           labMode: labMode || undefined,
+          labKind,
         },
         defending: new Set(),
         guarding: {},
@@ -4475,10 +4503,43 @@ export const useGame = create<GameState>((set, get) => {
         picks.map((e) => e.id),
         focus.x,
         focus.y,
-        { labMode: true },
+        { labMode: true, labKind: 'spell' },
       );
       appendLog({ kind: 'round', text: '— Лаборатория заклинаний —' });
       appendLog({ kind: 'info', text: 'Свободный каст. Враги-манекены не ходят и не умирают.' });
+    },
+
+    startEnemyLab: () => {
+      get().initTestRoom(buildMap('test-room'));
+      const s0 = get();
+      if (!s0.party || !s0.map) return;
+
+      // Melee heroes need starter weapons for attack previews.
+      set({ party: s0.party.map((c) => withStarterGear(c)) });
+
+      const px = s0.logical.x;
+      const py = s0.logical.y;
+      const showcase: EnemyType[] = [
+        'kobold-scavenger',
+        'gargoyle',
+        'cave-troll',
+      ];
+      const spawned = showcase.map((type, i) =>
+        makeEnemy(type, px + 1 + (i % 2), py - 1 - Math.floor(i / 2)),
+      );
+      set({ enemies: spawned });
+      const focus = spawned[0]!;
+      get().startCombat(
+        spawned.map((e) => e.id),
+        focus.x,
+        focus.y,
+        { labMode: true, labKind: 'enemy' },
+      );
+      appendLog({ kind: 'round', text: '— Лаборатория противников —' });
+      appendLog({
+        kind: 'info',
+        text: 'Меняй типы в слотах. Атака / способность / хит / крит — превью. Герои ходят как в бою.',
+      });
     },
 
     endCombat: () => {
@@ -4727,8 +4788,15 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
       if (!enemy) return;
-      playSfx('melee_swing');
+      {
+        const swing = heroSwingStyle(hero);
+        playHeroSwingSfx(swing);
+        if (swing === 'dual') warmSfxId('melee_swing_dual');
+        else if (swing === 'twohand') warmSfxId('melee_swing_twohand');
+        else warmSfxId('melee_swing');
+      }
       warmSfxId(`monster_${enemy.type}_crit`);
+      warmSfxId(`monster_${enemy.type}_hit`);
       warmSfxId('melee_hit');
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
@@ -4748,6 +4816,194 @@ export const useGame = create<GameState>((set, get) => {
       const idx = s.combat.turnOrder.findIndex((r) => r.kind === 'hero' && r.id === heroId);
       if (idx < 0) return;
       set({ combat: { ...s.combat, activeIdx: idx } });
+    },
+
+    labSetFrontEnemy: (slotIndex, type) => {
+      const s = get();
+      if (!s.combat?.labMode || s.combat.labKind !== 'enemy' || s.combat.pending) return;
+      if (!ENEMIES[type]) return;
+      const slot = s.combat.frontSlots[slotIndex];
+      if (!slot) return;
+      const oldId = slot.enemyId;
+      const neu = makeEnemy(type, slot.x, slot.y);
+      neu.aggro = true;
+      const nextEnemies = [
+        ...s.enemies.filter((e) => e.id !== oldId),
+        neu,
+      ];
+      const enemyIds = [
+        ...s.combat.enemyIds.filter((id) => id !== oldId),
+        neu.id,
+      ];
+      const frontSlots = s.combat.frontSlots.map((sl, i) =>
+        i === slotIndex ? { ...sl, enemyId: neu.id } : sl,
+      );
+      set({
+        enemies: nextEnemies,
+        combat: { ...s.combat, enemyIds, frontSlots },
+        hoveredEnemyId: neu.id,
+      });
+      appendLog({ kind: 'info', text: `Слот ${slotIndex + 1}: ${ENEMIES[type].name}.` });
+    },
+
+    labEnemyAttack: (enemyId) => {
+      const s = get();
+      if (!s.combat?.labMode || s.combat.labKind !== 'enemy') return;
+      if (s.combat.pending || !s.combat.awaitingHero || !s.party) return;
+      const enemy = s.enemies.find((e) => e.id === enemyId && e.hp > 0);
+      if (!enemy) return;
+      const inFight = s.combat.enemyIds.includes(enemyId)
+        || s.combat.frontSlots.some((sl) => sl.enemyId === enemyId);
+      if (!inFight) return;
+      const target = s.party.find((c) => c.status === 'ok');
+      if (!target) return;
+
+      const now = performance.now();
+      setEnemyState(enemy.id, 'attack');
+      warmSfxId(`monster_${enemy.type}_attack`);
+      warmSfxId(`monster_${enemy.type}_hit`);
+      warmSfxId(`monster_${enemy.type}_crit`);
+      warmSfxId('melee_hit');
+      playMonsterAttackSfx(enemy.type);
+      const ddx = s.logical.x - enemy.x;
+      const ddy = s.logical.y - enemy.y;
+      const dist = Math.hypot(ddx, ddy) || 1;
+      const LUNGE = 0.5;
+      const lunge = {
+        t0: now,
+        dur: ACTION_END_MS,
+        dvx: (ddx / dist) * LUNGE,
+        dvy: (ddy / dist) * LUNGE,
+      };
+      set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? { ...e, lunge } : e)) });
+      const pending: PendingAction = {
+        actor: { kind: 'enemy', id: enemy.id },
+        target: { kind: 'hero', id: target.id },
+        action: 'attack',
+        attackKind: 'normal',
+        startedAt: now,
+        applyAt: now + ACTION_APPLY_MS,
+        endAt: now + ACTION_END_MS,
+        resolved: false,
+      };
+      set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+      appendLog({ kind: 'info', text: `[lab] ${ENEMIES[enemy.type].name} → атака.` });
+    },
+
+    labEnemyAbility: (enemyId) => {
+      const s = get();
+      if (!s.combat?.labMode || s.combat.labKind !== 'enemy') return;
+      if (s.combat.pending || !s.combat.awaitingHero || !s.party) return;
+      const enemy = s.enemies.find((e) => e.id === enemyId && e.hp > 0);
+      if (!enemy) return;
+      const inFight = s.combat.enemyIds.includes(enemyId)
+        || s.combat.frontSlots.some((sl) => sl.enemyId === enemyId);
+      if (!inFight) return;
+
+      const actions = ENEMIES[enemy.type].actions ?? [];
+      const special = actions.find((a) => !a.heavy) ?? actions[0];
+      if (!special) {
+        playMonsterAbilitySfx(enemy.type);
+        set({
+          specialBanners: [
+            ...get().specialBanners,
+            { id: ++specialBannerSeq, text: `${ENEMIES[enemy.type].name.toUpperCase()}: СПОСОБНОСТЬ` },
+          ],
+        });
+        appendLog({ kind: 'info', text: `[lab] ${ENEMIES[enemy.type].name} → ability SFX (нет data-action).` });
+        return;
+      }
+
+      const target = s.party.find((c) => c.status === 'ok');
+      const now = performance.now();
+      setEnemyState(enemy.id, 'attack');
+      warmSfxId(`monster_${enemy.type}_ability`);
+      warmSfxId(`monster_${enemy.type}_attack`);
+      const needsTarget = !(
+        special.kind === 'swing'
+        || special.kind === 'summon'
+        || special.kind === 'steal'
+        || special.kind === 'guard'
+        || special.kind === 'storm'
+      );
+      if (needsTarget && !target) return;
+
+      const meleeLunge =
+        special.kind === 'stun'
+        || special.kind === 'swing'
+        || special.kind === 'venom'
+        || special.kind === 'heavy-strike'
+        || special.kind === 'charge'
+        || special.kind === 'blood-bite';
+      if (meleeLunge) {
+        playMonsterAttackSfx(enemy.type);
+        const ddx = s.logical.x - enemy.x;
+        const ddy = s.logical.y - enemy.y;
+        const dist = Math.hypot(ddx, ddy) || 1;
+        const LUNGE = 0.5;
+        const lunge = {
+          t0: now,
+          dur: ACTION_END_MS,
+          dvx: (ddx / dist) * LUNGE,
+          dvy: (ddy / dist) * LUNGE,
+        };
+        set({ enemies: get().enemies.map((e) => (e.id === enemy.id ? { ...e, lunge } : e)) });
+      }
+
+      const pending: PendingAction = {
+        actor: { kind: 'enemy', id: enemy.id },
+        target: needsTarget && target ? { kind: 'hero', id: target.id } : null,
+        action: 'attack',
+        attackKind: special.kind,
+        startedAt: now,
+        applyAt: now + ACTION_APPLY_MS,
+        endAt: now + ACTION_END_MS,
+        resolved: false,
+      };
+      set({ combat: { ...get().combat!, pending, awaitingHero: false } });
+      appendLog({
+        kind: 'info',
+        text: `[lab] ${ENEMIES[enemy.type].name} → ${special.telegraph ?? special.kind}.`,
+      });
+    },
+
+    labStrikeEnemy: (enemyId, crit = false) => {
+      const s = get();
+      if (!s.combat?.labMode || s.combat.labKind !== 'enemy') return;
+      if (s.combat.pending) return;
+      const enemy = s.enemies.find((e) => e.id === enemyId && e.hp > 0);
+      if (!enemy) return;
+      const now = performance.now();
+      setEnemyState(enemy.id, 'hit');
+      warmSfxId(`monster_${enemy.type}_hit`);
+      warmSfxId(`monster_${enemy.type}_crit`);
+      playEnemyHurtSfx(enemy.type, !!crit);
+      pushVfx({ kind: 'shake', id: vfxId(), magnitude: crit ? 1.0 : 0.5, t0: now });
+      pushFloater({
+        kind: 'damage',
+        dtype: 'physical',
+        crit: !!crit,
+        text: crit ? 'КРИТ!' : 'хит',
+        target: { kind: 'enemy', enemyId: enemy.id },
+        t0: now,
+      });
+      startHitKick(crit ? 1.2 : 0.45);
+      appendLog({
+        kind: crit ? 'crit' : 'damage',
+        text: `[lab] попадание по ${ENEMIES[enemy.type].name}${crit ? ' КРИТ!' : ''}.`,
+      });
+      // Lab-only: no combat pending clears `hit` — snap back to idle shortly.
+      window.clearTimeout(labHitResetTimer);
+      const id = enemy.id;
+      labHitResetTimer = window.setTimeout(() => {
+        const cur = get();
+        if (!cur.combat?.labMode || cur.combat.labKind !== 'enemy') return;
+        set({
+          enemies: cur.enemies.map((e) =>
+            e.id === id && e.hp > 0 && e.state === 'hit' ? { ...e, state: 'idle' } : e,
+          ),
+        });
+      }, ACTION_END_MS);
     },
 
     performHeroSpell: (spellId, targetHeroId, targetEnemyId) => {
@@ -4830,7 +5086,7 @@ export const useGame = create<GameState>((set, get) => {
           ? [target]
           : [];
       fireSpellParticles(spellId, refsForVfx, hero.id);
-      playSpellCastSfx({ effect: def.effect, element: def.element });
+      playSpellSfx(spellId);
 
       const pending: PendingAction = {
         actor: { kind: 'hero', id: hero.id },
@@ -4985,8 +5241,17 @@ export const useGame = create<GameState>((set, get) => {
               : e,
           ),
         }));
-        set({ combat: { ...get().combat!, pending: null } });
-        advanceTurn();
+        // Enemy Lab previews (monster attack/ability) shouldn't burn the hero's turn.
+        const labEnemyPreview =
+          !!get().combat?.labMode
+          && get().combat?.labKind === 'enemy'
+          && p.actor.kind === 'enemy';
+        if (labEnemyPreview) {
+          set({ combat: { ...get().combat!, pending: null, awaitingHero: true } });
+        } else {
+          set({ combat: { ...get().combat!, pending: null } });
+          advanceTurn();
+        }
       }
     },
   };

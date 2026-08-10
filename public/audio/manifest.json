@@ -7,11 +7,7 @@
     "door_open": "/audio/sfx/sfx_door_open.ogg",
     "door_locked": "/audio/sfx/sfx_door_locked.ogg",
     "chest_open": "/audio/sfx/sfx_chest_open.ogg",
-    "step_stone": [
-      "/audio/sfx/sfx_step_stone_01.ogg",
-      "/audio/sfx/sfx_step_stone_02.ogg",
-      "/audio/sfx/sfx_step_stone_03.ogg"
-    ],
+    "step_stone": "/audio/sfx/sfx_step_stone.ogg",
     "melee_swing": "/audio/sfx/sfx_melee_swing.wav",
     "melee_hit": "/audio/sfx/sfx_melee_crit.ogg",
     "enemy_hit_m": [
@@ -26,8 +22,6 @@
     "spell_heal": "/audio/sfx/sfx_spell_heal.ogg",
     "stinger_victory": "/audio/music/mus_stinger_victory.ogg",
     "stinger_wipe": "/audio/music/mus_stinger_wipe.ogg",
-    "spell_impact": "/audio/sfx/sfx_spell_impact.ogg",
-    "spell_cast": "/audio/sfx/sfx_spell_cast.wav",
     "monster_kobold-scavenger_crit": "/audio/sfx/sfx_monster_kobold_scavenger_crit.wav",
     "monster_gargoyle_crit": "/audio/sfx/sfx_monster_gargoyle_crit.wav",
     "monster_black-slime_crit": "/audio/sfx/sfx_monster_black_slime_crit.wav",
@@ -36,28 +30,64 @@
     "monster_cave-troll_crit": "/audio/sfx/sfx_monster_cave_troll_crit.wav",
     "monster_black-knight_crit": "/audio/sfx/sfx_monster_black_knight_crit.wav",
     "monster_night-lady_crit": "/audio/sfx/sfx_monster_night_lady_crit.wav",
-    "monster_labyrinth-minotaur_crit": "/audio/sfx/sfx_monster_labyrinth_minotaur_crit.wav",
+    "monster_labyrinth-minotaur_crit": "/audio/sfx/sfx_monster_labyrinth_minotaur_crit.ogg",
     "monster_crimson-sorcerer_crit": "/audio/sfx/sfx_monster_crimson_sorcerer_crit.wav",
     "monster_snake-man_crit": "/audio/sfx/sfx_monster_snake_man_crit.wav",
-    "monster_flying-eye_attack": "/audio/sfx/sfx_monster_flying_eye_attack.wav",
     "monster_kobold-scavenger_ability": "/audio/sfx/sfx_monster_kobold_scavenger_ability.ogg",
     "level_up": "/audio/sfx/sfx_level_up.ogg",
     "hero_ko": "/audio/sfx/sfx_hero_ko.ogg",
-    "item_potion_drink": [
-      "/audio/sfx/sfx_item_potion_drink.ogg",
-      "/audio/sfx/sfx_item_potion_drink_01.ogg"
-    ],
-    "spell_cast_fire": "/audio/sfx/sfx_spell_cast_fire.ogg",
-    "spell_cast_lightning": "/audio/sfx/sfx_spell_cast_lightning.ogg",
-    "spell_cast_dark": "/audio/sfx/sfx_spell_cast_dark.ogg",
-    "spell_cast_poison": "/audio/sfx/sfx_spell_cast_poison.ogg",
-    "spell_cast_light": "/audio/sfx/sfx_spell_cast_light.ogg",
-    "spell_cast_holy": "/audio/sfx/sfx_spell_cast_holy.ogg",
-    "spell_impact_fire": "/audio/sfx/sfx_spell_impact_fire.ogg",
-    "spell_impact_lightning": "/audio/sfx/sfx_spell_impact_lightning.ogg",
-    "spell_impact_poison": "/audio/sfx/sfx_spell_impact_poison.ogg",
-    "spell_impact_dark": "/audio/sfx/sfx_spell_impact_dark.ogg",
-    "spell_impact_light": "/audio/sfx/sfx_spell_impact_light.ogg"
+    "item_potion_drink": "/audio/sfx/sfx_item_potion_drink.ogg",
+    "quest_start": "/audio/sfx/sfx_quest_start.ogg",
+    "quest_complete": "/audio/sfx/sfx_quest_complete.ogg",
+    "item_equip": "/audio/sfx/sfx_item_equip_01.ogg",
+    "loot_gain": "/audio/sfx/sfx_loot_gain_01.ogg",
+    "campfire_rest": "/audio/sfx/sfx_campfire_rest.ogg",
+    "monster_snake-man_ability": "/audio/sfx/sfx_monster_snake_man_ability_01.ogg",
+    "monster_gargoyle_ability": "/audio/sfx/sfx_monster_gargoyle_ability_01.ogg",
+    "monster_black-slime_ability": "/audio/sfx/sfx_monster_black_slime_ability_01.ogg",
+    "monster_cave-troll_ability": "/audio/sfx/sfx_monster_cave_troll_ability_01.ogg",
+    "monster_night-lady_ability": "/audio/sfx/sfx_monster_night_lady_ability_01.ogg",
+    "monster_labyrinth-minotaur_ability": "/audio/sfx/sfx_monster_labyrinth_minotaur_ability_01.ogg",
+    "monster_crimson-sorcerer_ability": "/audio/sfx/sfx_monster_crimson_sorcerer_ability.ogg",
+    "spell_fireball": "/audio/sfx/sfx_spell_fireball.ogg",
+    "spell_ice-nova": "/audio/sfx/sfx_spell_ice_nova.ogg",
+    "spell_lightning": "/audio/sfx/sfx_spell_lightning.ogg",
+    "spell_venom-bolt": "/audio/sfx/sfx_spell_venom_bolt.ogg",
+    "spell_magic-arrow": "/audio/sfx/sfx_spell_magic_arrow.ogg",
+    "spell_smite": "/audio/sfx/sfx_spell_smite.ogg",
+    "spell_bless": "/audio/sfx/sfx_spell_bless.ogg",
+    "spell_frost-shard": "/audio/sfx/sfx_spell_frost_shard.ogg",
+    "spell_arcane-blast": "/audio/sfx/sfx_spell_arcane_blast.ogg",
+    "spell_chain-lightning": "/audio/sfx/sfx_spell_chain_lightning.ogg",
+    "spell_meteor": "/audio/sfx/sfx_spell_meteor.ogg",
+    "spell_disintegrate": "/audio/sfx/sfx_spell_disintegrate.ogg",
+    "spell_shield-of-faith": "/audio/sfx/sfx_spell_shield_of_faith.ogg",
+    "spell_holy-bolt": "/audio/sfx/sfx_spell_holy_bolt.ogg",
+    "spell_prayer-of-healing": "/audio/sfx/sfx_spell_prayer_of_healing.ogg",
+    "spell_sanctuary": "/audio/sfx/sfx_spell_sanctuary.ogg",
+    "spell_greater-heal": "/audio/sfx/sfx_spell_greater_heal.ogg",
+    "spell_resurrection": "/audio/sfx/sfx_spell_resurrection.ogg",
+    "spell_cure-light-wounds": "/audio/sfx/sfx_spell_cure_light_wounds.ogg",
+    "spell_cure-wounds": "/audio/sfx/sfx_spell_cure_wounds.ogg",
+    "ui_hover": "/audio/sfx/sfx_ui_hover.ogg",
+    "ui_typewriter": "/audio/sfx/sfx_ui_typewriter.ogg",
+    "item_unequip": "/audio/sfx/sfx_item_unequip.ogg",
+    "monster_gargoyle_hit": "/audio/sfx/sfx_monster_gargoyle_hit.ogg",
+    "monster_black-slime_hit": "/audio/sfx/sfx_monster_black_slime_hit.ogg",
+    "monster_black-slime-small_hit": "/audio/sfx/sfx_monster_black_slime_small_hit.ogg",
+    "monster_flying-eye_hit": "/audio/sfx/sfx_monster_flying_eye_hit.ogg",
+    "monster_cave-troll_hit": "/audio/sfx/sfx_monster_cave_troll_hit.ogg",
+    "monster_black-knight_hit": "/audio/sfx/sfx_monster_black_knight_hit.ogg",
+    "monster_night-lady_hit": "/audio/sfx/sfx_monster_night_lady_hit.ogg",
+    "melee_swing_twohand": "/audio/sfx/sfx_melee_swing_twohand.ogg",
+    "melee_swing_dual": "/audio/sfx/sfx_melee_swing_dual.ogg",
+    "monster_kobold-scavenger_attack": "/audio/sfx/sfx_monster_kobold_scavenger_attack.ogg",
+    "monster_black-knight_attack": "/audio/sfx/sfx_monster_black_knight_attack.ogg",
+    "monster_night-lady_attack": "/audio/sfx/sfx_monster_night_lady_attack.ogg",
+    "monster_labyrinth-minotaur_attack": "/audio/sfx/sfx_monster_labyrinth_minotaur_attack.ogg",
+    "monster_flying-eye_ability": "/audio/sfx/sfx_monster_flying_eye_ability.ogg",
+    "monster_flying-eye_attack": "/audio/sfx/sfx_monster_flying_eye_attack.ogg",
+    "monster_crimson-sorcerer_attack": "/audio/sfx/sfx_monster_crimson_sorcerer_attack.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -66,7 +96,10 @@
     "campfire": "/audio/music/mus_campfire.ogg"
   },
   "volume": {
-    "monster_labyrinth-minotaur_crit": 1
+    "monster_labyrinth-minotaur_crit": 1,
+    "combat": 1.56,
+    "campfire": 1.91,
+    "melee_swing_twohand": 0.95
   },
   "sources": {
     "ui_click": {
@@ -74,36 +107,248 @@
       "hash": "a38188bb60e72bc67da7"
     },
     "campfire": {
-      "inbox": "Багровая Башня - Ночной Пастух ver 1. (отдых у костра).wav",
-      "hash": "ace199f912854ded7b90"
+      "inbox": "Багровая Башня - Ночной Пастух 3 (отдых у костра).wav",
+      "hash": "d1cd9a32847bdbbdc6f6"
     },
     "chest_open": {
       "inbox": "from-sfx_Багровая башня - Дверь 3 (сундук).wav",
       "hash": "83325481015bc277c730"
     },
     "step_stone": {
-      "inbox": "sfx_step_stone_03.ogg",
-      "hash": "750e33e0ea9170f4e62f"
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Два шага 3 .wav",
+      "hash": "4a7c49c4cb7c33d0bee9"
     },
     "combat": {
-      "inbox": "Багровая Башня - Бой в подземелье.wav",
-      "hash": "c2d9f0ee3cb83c38c699"
+      "inbox": "Багровая Башня - Бой в подземелье 2 (с компрессией) .wav",
+      "hash": "bff5f01f7ef3baccbc9c"
     },
     "monster_kobold-scavenger_ability": {
       "inbox": "ББ Звуки - Внезапная кража (мелодия с ехидным смехом) .wav",
       "hash": "f6a00c94208ce455608e"
     },
     "level_up": {
-      "inbox": "ББ Звуки - Повышение уровеня .wav",
-      "hash": "3632fe420eafa8dd5919"
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Окно Повышение уровня .wav",
+      "hash": "507b112f12d4d2caf7a7"
     },
     "hero_ko": {
       "inbox": "ББ Звуки - Смерть персонажа.wav",
       "hash": "2dd8a518af506723da68"
     },
     "item_potion_drink": {
-      "inbox": "ББ Звуки - клик-скрол (бутылка).wav",
-      "hash": "0b89b37f4318ef37e0e9"
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Глоток зелья.wav",
+      "hash": "6d660b4fd5ac14a8637d"
+    },
+    "quest_start": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая Башня - Получение квеста.wav",
+      "hash": "8efd4e8f2130a4d733f0"
+    },
+    "quest_complete": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая башня - Победа (выполнение квеста).wav",
+      "hash": "77eafec7ffebc261f4ed"
+    },
+    "item_equip": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Снять-одеть вещь .wav",
+      "hash": "4141178172e2f6a83b42"
+    },
+    "loot_gain": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Звон монет- голда - конец боя .wav",
+      "hash": "6446769ef51b84909bb8"
+    },
+    "campfire_rest": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Факт отдыха .wav",
+      "hash": "61df7b64ba83626ead40"
+    },
+    "stinger_victory": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая башня - Победа (выполнение квеста).wav",
+      "hash": "77eafec7ffebc261f4ed"
+    },
+    "monster_snake-man_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - Ядовитый Укус .wav",
+      "hash": "2ce1449b1953e2ca6e46"
+    },
+    "monster_gargoyle_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - Каменный захват .wav",
+      "hash": "e336a6f9f8826fefa143"
+    },
+    "monster_black-slime_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - Действие слизи (с тревожным аккордом).wav",
+      "hash": "51f71111c953261bd2c9"
+    },
+    "monster_cave-troll_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - Троль размашистый удар.wav",
+      "hash": "70e94f6ed1986ed1d090"
+    },
+    "monster_night-lady_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - вампиризм (смех) .wav",
+      "hash": "b48cdf7e625f0d94b7cc"
+    },
+    "monster_labyrinth-minotaur_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - разбег минотавра (тяжелое дыхание .wav",
+      "hash": "45a9a760b67e0c83b543"
+    },
+    "monster_crimson-sorcerer_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - Магия Слабость .wav",
+      "hash": "79372893af00006d7472"
+    },
+    "spell_fireball": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Огненный Шар.wav",
+      "hash": "f76fb0996767349bc989"
+    },
+    "spell_ice-nova": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Ледяная вспышка.wav",
+      "hash": "b0c72865f4dc53cfe7b4"
+    },
+    "spell_lightning": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Молния.wav",
+      "hash": "bfab495621f9f2e10962"
+    },
+    "spell_venom-bolt": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Ядовитая стрела.wav",
+      "hash": "fc458cbadccba0dbfa8e"
+    },
+    "spell_magic-arrow": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Магическая стрела.wav",
+      "hash": "1664ee0f22a3a99f7776"
+    },
+    "spell_frost-shard": {
+      "inbox": "Шоты/Магия по списку песочницы/Багровая Башня - Ледяной осколок-Священный разряд.wav",
+      "hash": "68a83abaae3f0565e5bd"
+    },
+    "spell_arcane-blast": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Чародейский Залп.wav",
+      "hash": "fc54953f02ccc0bef4b8"
+    },
+    "spell_chain-lightning": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Цепная Молния.wav",
+      "hash": "beda372d02dd87d03bf6"
+    },
+    "spell_meteor": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Метеор.wav",
+      "hash": "dcb9aa8ae7866908e254"
+    },
+    "spell_disintegrate": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Распад.wav",
+      "hash": "ebe0dfd2bef409ec9d48"
+    },
+    "spell_bless": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Благославение.wav",
+      "hash": "bf8e18c833b8ad9d826a"
+    },
+    "spell_smite": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Кара.wav",
+      "hash": "28603dccc1cf123006f4"
+    },
+    "spell_shield-of-faith": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Щит Веры.wav",
+      "hash": "9a47ec45deb632c80126"
+    },
+    "spell_holy-bolt": {
+      "inbox": "Шоты/Магия по списку песочницы/Багровая Башня - Ледяной осколок-Священный разряд.wav",
+      "hash": "68a83abaae3f0565e5bd"
+    },
+    "spell_prayer-of-healing": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Молитва исцеления.wav",
+      "hash": "91ff0bc98254295c6302"
+    },
+    "spell_sanctuary": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Святилище.wav",
+      "hash": "59dba4affd5e569050e8"
+    },
+    "spell_greater-heal": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Великое исцеление.wav",
+      "hash": "0d5eda007f26dbf0c207"
+    },
+    "spell_resurrection": {
+      "inbox": "Шоты/Магия по списку песочницы/ББ звуки - Воскрешение.wav",
+      "hash": "8bdd92122d54eecfc75a"
+    },
+    "spell_cure-light-wounds": {
+      "inbox": "Шоты/Магия по списку песочницы/Багровая башня - Лечение любых ран.wav",
+      "hash": "f2e508c2026470bcc01d"
+    },
+    "spell_cure-wounds": {
+      "inbox": "Шоты/Магия по списку песочницы/Багровая башня - Лечение любых ран.wav",
+      "hash": "f2e508c2026470bcc01d"
+    },
+    "ui_hover": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (бутылка).wav",
+      "hash": "3d7a2ef846e63e383f4c"
+    },
+    "ui_typewriter": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Печать текста машинкой .wav",
+      "hash": "7ccfbcc568528d9b866e"
+    },
+    "item_unequip": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Снять-одеть вещь 2.wav",
+      "hash": "923656405d72c0a20474"
+    },
+    "monster_gargoyle_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по камню и плоти.wav",
+      "hash": "6b06339b8b3729b19e1a"
+    },
+    "monster_black-slime_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по слизи и плоти.wav",
+      "hash": "68aa934a86cddc9c9960"
+    },
+    "monster_black-slime-small_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по слизи и плоти.wav",
+      "hash": "68aa934a86cddc9c9960"
+    },
+    "monster_flying-eye_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по слизи и плоти.wav",
+      "hash": "68aa934a86cddc9c9960"
+    },
+    "monster_cave-troll_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по камню и плоти.wav",
+      "hash": "6b06339b8b3729b19e1a"
+    },
+    "monster_black-knight_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по доспеху и плоти.wav",
+      "hash": "0df4ed7f25190be60b8d"
+    },
+    "monster_night-lady_hit": {
+      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по доспеху и плоти.wav",
+      "hash": "0df4ed7f25190be60b8d"
+    },
+    "melee_swing_twohand": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах двуручным оружием.wav",
+      "hash": "a61edf654f95c79791d7"
+    },
+    "melee_swing_dual": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах парным оружием.wav",
+      "hash": "0142386d10126d5730ec"
+    },
+    "monster_kobold-scavenger_attack": {
+      "inbox": "Шоты/Замахи/Багровая башня - Промах (Замах) врагов .wav",
+      "hash": "4240dccb43e686c67903"
+    },
+    "monster_black-knight_attack": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах двуручным оружием.wav",
+      "hash": "a61edf654f95c79791d7"
+    },
+    "monster_night-lady_attack": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах двуручным оружием.wav",
+      "hash": "a61edf654f95c79791d7"
+    },
+    "monster_labyrinth-minotaur_attack": {
+      "inbox": "Шоты/Замахи/ББ Звуки - Замах двуручным оружием.wav",
+      "hash": "a61edf654f95c79791d7"
+    },
+    "monster_labyrinth-minotaur_crit": {
+      "inbox": "Шоты/криты монстров (1)/ББ Звуки - Минотавр крит 2 (корова).wav",
+      "hash": "cf5d8fc157d6a81150db"
+    },
+    "monster_flying-eye_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - ужас .wav",
+      "hash": "aa44427f4ac44ba65d65"
+    },
+    "monster_flying-eye_attack": {
+      "inbox": "Шоты/Архивные звуки и исходники/магия исходники/ББ Звуки - Магический выстрел 1.wav",
+      "hash": "98beaaedf9d5f3985a10"
+    },
+    "monster_crimson-sorcerer_attack": {
+      "inbox": "Шоты/Архивные звуки и исходники/магия исходники/ББ Звуки - Магия тьмы 1.wav",
+      "hash": "010348a5616dcdc6a773"
     }
   }
 }

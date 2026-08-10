@@ -12,7 +12,7 @@ import { ATTRIBUTE_HINTS } from '../data/attribute-hints';import {
 import { randomName } from '../data/names';
 import { Portrait, PORTRAIT_SIZE_PARTY } from '../party/portraits';
 import { useGame } from '../engine/state';
-import { playSfx } from '../engine/audio';
+import { playSfx, playUiHoverSfx } from '../engine/audio';
 import { buildMap } from '../world/maps';
 import { useMenuFlow } from './menu-flow';
 import { ClassSkillIcon } from './SkillIcon';
@@ -150,7 +150,7 @@ export function CharacterCreation() {
       const game = useGame.getState();
       game.init(buildMap('m1-entry'));
       game.setParty(heroes.map(withStarterGear));
-      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })));
+      game.addItems(STARTER_PARTY_ITEMS.map((s) => ({ ...s })), { silent: true });
       game.setScene('dungeon');
       game.playCutscene('intro');
     });
@@ -186,7 +186,10 @@ export function CharacterCreation() {
       ? `Сохранить ${draft.name.trim() || 'героя'}`
       : `Принять героя ${activeSlot + 1}`;
 
-  const showTip = (t: TooltipData) => setTooltip(t);
+  const showTip = (t: TooltipData, key?: string) => {
+    setTooltip(t);
+    playUiHoverSfx(key ?? `tip:${t.title}`);
+  };
   const hideTip = () => setTooltip(null);
 
   const onBack = () => {
@@ -388,7 +391,7 @@ export function CharacterCreation() {
                     <li key={a}>
                       <span
                         className={`stat-name hint-row ${a === cls.primaryAttr ? 'primary' : ''}`}
-                        onMouseEnter={() => showTip(h)}
+                        onMouseEnter={() => showTip(h, `attr:${a}`)}
                         onMouseLeave={hideTip}
                       >
                         {ATTRIBUTE_LABEL[a]}

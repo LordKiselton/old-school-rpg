@@ -17,6 +17,7 @@ import { Portrait, PORTRAIT_SIZE_SHEET } from '../party/portraits';
 import { OverlayTabs } from './OverlayTabs';
 import { HeroStrip } from './HeroStrip';
 import { SkillIcon, ClassSkillIcon } from './SkillIcon';
+import { playUiHoverSfx } from '../engine/audio';
 
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
 
@@ -90,8 +91,11 @@ export function CharacterSheet() {
   const tipLeft = Math.min(mouse.x + 18, window.innerWidth - TIP_W - 12);
   const tipTop = Math.min(Math.max(mouse.y - 10, 12), window.innerHeight - TIP_H - 12);
 
-  const hov = (h: Hint) => ({
-    onMouseEnter: () => setHint(h),
+  const hov = (h: Hint, key?: string) => ({
+    onMouseEnter: () => {
+      setHint(h);
+      playUiHoverSfx(key ?? `hint:${h.title}`);
+    },
     onMouseLeave: () => setHint(null),
   });
 
@@ -144,7 +148,7 @@ export function CharacterSheet() {
             )}
             <ul className="sheet-attrs">
               {ATTR_LIST.map((a) => (
-                <li key={a} className="hint-row" {...hov(ATTRIBUTE_HINTS[a])}>
+                <li key={a} className="hint-row" {...hov(ATTRIBUTE_HINTS[a], `attr:${a}`)}>
                   <span className={a === cls.primaryAttr ? 'attr-name primary' : 'attr-name'}>
                     {ATTRIBUTE_LABEL[a]}
                     {a === cls.primaryAttr && <span className="primary-tag"> ★</span>}

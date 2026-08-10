@@ -96,7 +96,7 @@ export interface EffectiveStats {
 export const HAND_SLOTS: EquipSlot[] = ['leftHand', 'rightHand'];
 
 /** A hand item that deals melee damage (has damage dice). */
-function isWeaponItem(id: ItemId | undefined): boolean {
+export function isWeaponItem(id: ItemId | undefined): boolean {
   return !!id && ITEMS[id].damage != null;
 }
 
@@ -104,6 +104,18 @@ function isWeaponItem(id: ItemId | undefined): boolean {
 export function heldTwoHander(eq: Equipment): ItemId | null {
   const r = eq.rightHand;
   return r && ITEMS[r].grip === 'two-hand' ? r : null;
+}
+
+/** Swing SFX style from equipped hands (not the same as mechanical dual-wield). */
+export type HeroSwingStyle = 'onehand' | 'twohand' | 'dual';
+
+export function heroSwingStyle(c: Character): HeroSwingStyle {
+  if (heldTwoHander(c.equipment)) return 'twohand';
+  const rh = c.equipment.rightHand;
+  const lh = c.equipment.leftHand;
+  // Any two damaging weapons → dual swing cue (sword+dagger counts).
+  if (isWeaponItem(rh) && isWeaponItem(lh)) return 'dual';
+  return 'onehand';
 }
 
 /** Pick the primary (main-hand) weapon: highest average damage, right hand wins ties. */

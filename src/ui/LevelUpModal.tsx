@@ -4,7 +4,7 @@
  * No free points → celebration only (deltas). With points → spend grid per hero.
  * Enter/exit uses the same overlay-root pop as doors, haul, inventory.
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useGame } from '../engine/state';
 import type { LevelUpDiff } from '../combat/types';
 import { playSfx } from '../engine/audio';
@@ -90,6 +90,23 @@ export function LevelUpModal() {
   }
 
   const { shown, phase } = usePresence(want ? 'levelup' : null, OVERLAY_EXIT_MS);
+
+  const levelUpSoundKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!want) {
+      levelUpSoundKey.current = null;
+      return;
+    }
+    if (phase !== 'in') return;
+    const sig = (offer ?? [])
+      .map((d) => `${d.heroId}:${d.fromLevel}->${d.toLevel}`)
+      .sort()
+      .join(';') || pendingIds.join(';');
+    if (!sig || levelUpSoundKey.current === sig) return;
+    levelUpSoundKey.current = sig;
+    playSfx('level_up');
+  }, [want, phase, offer, pendingIds]);
+
   if (!shown || !party) return null;
 
   const rows = rowsSnap.current;

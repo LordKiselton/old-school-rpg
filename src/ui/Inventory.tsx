@@ -18,6 +18,7 @@ import { HeroStrip } from './HeroStrip';
 import { ItemIcon } from './ItemIcon';
 import { FrameFx, type FxRect } from './FrameFx';
 import { ItemTooltip, ITEM_TYPE_LABEL, SLOT_LABEL } from './ItemTooltip';
+import { playUiHoverSfx } from '../engine/audio';
 
 const EQUIP_COLORS = ['#b58cff', '#d4b8ff', '#fff', '#c5cedd'];
 const HEAL_HP_COLORS = ['#5fb56a', '#82c882', '#b8e8a0', '#fff'];
@@ -243,7 +244,11 @@ export function Inventory() {
                     className={`equip-slot${def ? ' filled' : ' empty'}${blockedByTwoHander ? ' blocked' : ''}`}
                     onClick={() => onSlotClick(slot)}
                     onContextMenu={(e) => { e.preventDefault(); onSlotClick(slot); }}
-                    onMouseEnter={() => def && setHoverSlot(slot)}
+                    onMouseEnter={() => {
+                      if (!def) return;
+                      setHoverSlot(slot);
+                      playUiHoverSfx(`equip:${slot}:${def.id}`);
+                    }}
                     onMouseLeave={() => setHoverSlot(null)}
                     disabled={!def || inCombat}
                     title={
@@ -351,7 +356,11 @@ export function Inventory() {
                       className={`bag-item${hoverId === stack.itemId ? ' on' : ''}${equippable && !ok ? ' invalid' : ''}${isNew ? ' is-new' : ''}`}
                       onClick={() => onBagClick(stack.itemId)}
                       onContextMenu={(e) => { e.preventDefault(); onBagClick(stack.itemId); }}
-                      onMouseEnter={() => { setHoverId(stack.itemId); markItemSeen(stack.itemId); }}
+                      onMouseEnter={() => {
+                        setHoverId(stack.itemId);
+                        markItemSeen(stack.itemId);
+                        playUiHoverSfx(`item:${stack.itemId}`);
+                      }}
                     >
                       <ItemIcon item={def} size={48} />
                       <span

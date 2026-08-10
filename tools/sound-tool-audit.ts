@@ -53,9 +53,22 @@ const MUSIC_CASE_RE = /case\s+['"](menu|dungeon|combat|campfire)['"]/g;
 
 const PATTERN_HELPERS: { name: string; covers: string; test: (id: string) => boolean }[] = [
   {
+    name: 'playHeroSwingSfx',
+    covers: 'melee_swing / melee_swing_twohand / melee_swing_dual',
+    test: (id) =>
+      id === 'melee_swing'
+      || id === 'melee_swing_twohand'
+      || id === 'melee_swing_dual',
+  },
+  {
     name: 'playMonsterAttackSfx',
     covers: 'monster_*_attack',
     test: (id) => /^monster_.+_attack$/.test(id),
+  },
+  {
+    name: 'playMonsterHitSfx',
+    covers: 'monster_*_hit',
+    test: (id) => /^monster_.+_hit$/.test(id),
   },
   {
     name: 'playMonsterCritSfx',
@@ -68,20 +81,19 @@ const PATTERN_HELPERS: { name: string; covers: string; test: (id: string) => boo
     test: (id) => /^monster_.+_ability$/.test(id),
   },
   {
-    name: 'playSpellCastSfx',
-    covers: 'spell_cast_* / spell_cast_holy / spell_heal',
-    test: (id) =>
-      id === 'spell_heal'
-      || id === 'spell_cast'
-      || id === 'spell_cast_holy'
-      || /^spell_cast_(fire|ice|lightning|poison|dark|light)$/.test(id),
+    name: 'playSpellSfx',
+    covers: 'spell_{spellId}',
+    test: (id) => id.startsWith('spell_') && id !== 'spell_heal',
   },
   {
-    name: 'playSpellImpactSfx',
-    covers: 'spell_impact_*',
-    test: (id) =>
-      id === 'spell_impact'
-      || /^spell_impact_(fire|ice|lightning|poison|dark|light)$/.test(id),
+    name: 'startTypewriterSfx',
+    covers: 'ui_typewriter',
+    test: (id) => id === 'ui_typewriter',
+  },
+  {
+    name: 'playUiHoverSfx',
+    covers: 'ui_hover',
+    test: (id) => id === 'ui_hover',
   },
 ];
 

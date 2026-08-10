@@ -17,6 +17,7 @@ import {
   setMusic,
   setSlotVolumeLive,
   stopAllSounds,
+  SLOT_VOLUME_MAX,
   type MusicId,
 } from '../engine/audio';
 import { AUDIO_SLOTS, type AudioSlotDef } from '../data/audio-catalog';
@@ -27,6 +28,10 @@ type InboxFile = {
   mtimeMs: number;
   hash?: string;
   boundSlots?: string[];
+};
+
+type InboxFolder = {
+  name: string;
 };
 
 type LibraryFile = {
@@ -96,9 +101,25 @@ function libraryKey(f: { folder: string; name: string }): string {
   return `${f.folder}/${f.name}`;
 }
 
+function inboxDisplayName(relPath: string): string {
+  const i = relPath.lastIndexOf('/');
+  return i >= 0 ? relPath.slice(i + 1) : relPath;
+}
+
+function inboxAudioUrl(relPath: string): string {
+  return `/audio/_inbox/${relPath.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function inboxPathSegments(relPath: string): string[] {
+  if (!relPath) return [];
+  return relPath.split('/').filter(Boolean);
+}
+
 export function SoundTool() {
   const setScene = useGame((s) => s.setScene);
   const [inbox, setInbox] = useState<InboxFile[]>([]);
+  const [inboxFolders, setInboxFolders] = useState<InboxFolder[]>([]);
+  const [inboxPath, setInboxPath] = useState('');
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [fileTab, setFileTab] = useState<FileSourceTab>('inbox');
   const [selectedSlot, setSelectedSlot] = useState<string>(AUDIO_SLOTS[0]?.id ?? '');
@@ -117,6 +138,8 @@ export function SoundTool() {
   const [audit, setAudit] = useState<AuditReport | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
   const volSaveTimer = useRef<number | null>(null);
+  const inboxPathRef = useRef(inboxPath);
+  inboxPathRef.current = inboxPath;
 
   const slot = useMemo(
     () => AUDIO_SLOTS.find((s) => s.id === selectedSlot) ?? AUDIO_SLOTS[0]!,
@@ -128,11 +151,15 @@ export function SoundTool() {
     setVolDraft(getSlotVolume(slot.id, slot.kind));
   }, [slot.id, slot.kind, tick]);
 
-  const refresh = useCallback(async (opts?: { skipManifest?: boolean }) => {
+  const refresh = useCallback(async (opts?: { skipManifest?: boolean; inboxAt?: string }) => {
+    const atPath = opts?.inboxAt ?? inboxPathRef.current;
     try {
       if (!opts?.skipManifest) await reloadAudioManifest();
+      const inboxQs = new URLSearchParams();
+      if (atPath) inboxQs.set('path', atPath);
+      inboxQs.set('t', String(Date.now()));
       const [inboxRes, libRes] = await Promise.all([
-        fetch(`/__sound-tool/inbox?t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`/__sound-tool/inbox?${inboxQs}`, { cache: 'no-store' }),
         fetch(`/__sound-tool/library?t=${Date.now()}`, { cache: 'no-store' }),
       ]);
       const inboxCt = inboxRes.headers.get('content-type') ?? '';
@@ -142,10 +169,17 @@ export function SoundTool() {
         setStatus('API звуков недоступен — перезапусти Vite (npm run dev)');
         return;
       }
-      const inboxData = (await inboxRes.json()) as { files: InboxFile[] };
+      const inboxData = (await inboxRes.json()) as {
+        path?: string;
+        folders?: InboxFolder[];
+        files?: InboxFile[];
+      };
       const libData = (await libRes.json()) as { files: LibraryFile[] };
       const inboxFiles = inboxData.files ?? [];
+      const inboxDirs = inboxData.folders ?? [];
       const libFiles = libData.files ?? [];
+      setInboxPath(inboxData.path ?? atPath);
+      setInboxFolders(inboxDirs);
       setInbox(inboxFiles);
       setLibrary(libFiles);
       setSelectedInbox((prev) => {
@@ -157,8 +191,9 @@ export function SoundTool() {
         return libFiles[0] ? libraryKey(libFiles[0]) : null;
       });
       const orphans = libFiles.filter((f) => !(f.boundSlots && f.boundSlots.length > 0)).length;
+      const inboxLabel = atPath ? `${atPath}/` : '';
       setStatus(
-        `Inbox ${inboxFiles.length} · в игре ${libFiles.length} · сироты ${orphans}`,
+        `Inbox ${inboxLabel}${inboxFiles.length}${inboxDirs.length ? ` · папок ${inboxDirs.length}` : ''} · в игре ${libFiles.length} · сироты ${orphans}`,
       );
       setTick((n) => n + 1);
     } catch {
@@ -169,6 +204,37 @@ export function SoundTool() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const inboxBreadcrumbs = useMemo(() => inboxPathSegments(inboxPath), [inboxPath]);
+
+  const navigateInbox = useCallback((nextPath: string) => {
+    setInboxPath(nextPath);
+    setSelectedInbox(null);
+    void refresh({ inboxAt: nextPath });
+  }, [refresh]);
+
+  const openInboxInExplorer = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatus('Открываю папку…');
+    try {
+      const res = await fetch('/__sound-tool/open-inbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: inboxPath }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setStatus(`Не удалось открыть: ${data.error ?? res.status}`);
+        return;
+      }
+      setStatus(inboxPath ? `Открыта папка _inbox/${inboxPath}` : 'Открыта папка _inbox');
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'open failed');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, inboxPath]);
 
   const slotQ = slotQuery.trim().toLocaleLowerCase('ru');
   const fileQ = fileQuery.trim().toLocaleLowerCase('ru');
@@ -194,6 +260,11 @@ export function SoundTool() {
     if (fileQ) list = list.filter((f) => matchesQuery(f.name, fileQ));
     return list;
   }, [inbox, fileQ, unboundOnly]);
+
+  const filteredInboxFolders = useMemo(() => {
+    if (!fileQ) return inboxFolders;
+    return inboxFolders.filter((d) => matchesQuery(d.name, fileQ));
+  }, [inboxFolders, fileQ]);
 
   const filteredLibrary = useMemo(() => {
     let list = library;
@@ -368,7 +439,7 @@ export function SoundTool() {
   }, [slot.kind]);
 
   const onVolumeInput = (raw: number) => {
-    const v = Math.max(0, Math.min(1, raw));
+    const v = Math.max(0, Math.min(SLOT_VOLUME_MAX, raw));
     setVolDraft(v);
     setSlotVolumeLive(slot.id, v);
     if (volSaveTimer.current !== null) window.clearTimeout(volSaveTimer.current);
@@ -437,6 +508,7 @@ export function SoundTool() {
   };
 
   const volPct = Math.round(volDraft * 100);
+  const volMaxPct = Math.round(SLOT_VOLUME_MAX * 100);
   const volOverridden = hasSlotVolumeOverride(slot.id);
 
   return (
@@ -627,15 +699,16 @@ export function SoundTool() {
                 Громкость
                 <strong>{volPct}%</strong>
                 {slot.kind === 'music' ? <span className="is-muted">× мастер</span> : null}
+                {volPct > 100 ? <span className="sound-tool-vol-badge">boost</span> : null}
                 {volOverridden ? <span className="sound-tool-vol-badge">своё</span> : null}
               </label>
               <input
                 id="sound-tool-vol"
                 type="range"
                 min={0}
-                max={100}
+                max={volMaxPct}
                 step={1}
-                value={volPct}
+                value={Math.min(volMaxPct, volPct)}
                 disabled={busy}
                 onChange={(e) => onVolumeInput(Number(e.target.value) / 100)}
               />
@@ -648,6 +721,11 @@ export function SoundTool() {
                 Сброс
               </button>
             </div>
+            {volPct > 100 ? (
+              <p className="sound-tool-hint sound-tool-hint--tight">
+                Выше 100% — цифровой boost. Тихие файлы ок; уже громкие могут исказиться (клиппинг).
+              </p>
+            ) : null}
           </section>
 
           <section className="sound-tool-card">
@@ -688,8 +766,8 @@ export function SoundTool() {
               {fileTab === 'inbox'
                 ? (
                   <>
-                    Кидай файлы в <code>public/audio/_inbox/</code>, жми «Обновить», выбери слот и
-                    «Интегрировать». Файлы остаются в inbox после привязки.
+                    Кидай файлы в <code>public/audio/_inbox/</code> (можно в подпапки), жми «Обновить»,
+                    выбери слот и «Интегрировать». Файлы остаются в inbox после привязки.
                   </>
                 )
                 : fileTab === 'library'
@@ -727,42 +805,114 @@ export function SoundTool() {
             ) : null}
 
             {fileTab === 'inbox' ? (
-              inbox.length === 0 ? (
-                <p className="is-muted">Папка пуста</p>
-              ) : filteredInbox.length === 0 ? (
-                <p className="is-muted">Нет файлов по запросу</p>
-              ) : (
-                <ul className="sound-tool-inbox">
-                  {filteredInbox.map((f) => {
-                    const bound = f.boundSlots && f.boundSlots.length > 0;
-                    const forSlot = bound && f.boundSlots!.includes(slot.id);
-                    return (
-                      <li key={f.name}>
+              <>
+                <div className="sound-tool-inbox-toolbar">
+                  <nav className="sound-tool-inbox-crumb" aria-label="Папка inbox">
+                    <button
+                      type="button"
+                      className={inboxPath ? '' : 'is-here'}
+                      onClick={() => navigateInbox('')}
+                    >
+                      Inbox
+                    </button>
+                    {inboxBreadcrumbs.map((seg, i) => {
+                      const path = inboxBreadcrumbs.slice(0, i + 1).join('/');
+                      const isHere = i === inboxBreadcrumbs.length - 1;
+                      return (
+                        <span key={path} className="sound-tool-inbox-crumb-sep">
+                          /
+                          <button
+                            type="button"
+                            className={isHere ? 'is-here' : ''}
+                            onClick={() => navigateInbox(path)}
+                          >
+                            {seg}
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </nav>
+                  <button
+                    type="button"
+                    className="sound-tool-btn sound-tool-btn--ghost"
+                    disabled={busy}
+                    onClick={() => void openInboxInExplorer()}
+                  >
+                    📂 Открыть в проводнике
+                  </button>
+                </div>
+                {inbox.length === 0 && inboxFolders.length === 0 ? (
+                  <p className="is-muted">Папка пуста</p>
+                ) : filteredInbox.length === 0 && filteredInboxFolders.length === 0 ? (
+                  <p className="is-muted">Нет файлов по запросу</p>
+                ) : (
+                  <ul className="sound-tool-inbox">
+                    {inboxPath ? (
+                      <li>
                         <button
                           type="button"
-                          className={`${selectedInbox === f.name ? 'is-selected' : ''}${bound ? ' is-bound' : ''}${forSlot ? ' is-slot-match' : ''}`}
-                          title={bound ? `Привязан: ${f.boundSlots!.join(', ')}` : undefined}
-                          onClick={() => setSelectedInbox(f.name)}
+                          className="sound-tool-inbox-folder"
+                          onClick={() => {
+                            const parts = inboxPathSegments(inboxPath);
+                            parts.pop();
+                            navigateInbox(parts.join('/'));
+                          }}
                         >
                           <span className="sound-tool-inbox-main">
-                            <span>{f.name}</span>
-                            {bound ? (
-                              <span className="sound-tool-bound-badge">
-                                в игре
-                                {f.boundSlots!.length > 1 ? ` ×${f.boundSlots!.length}` : ''}
-                              </span>
-                            ) : null}
-                            {forSlot ? (
-                              <span className="sound-tool-bound-badge sound-tool-bound-badge--slot">этот слот</span>
-                            ) : null}
+                            <span>..</span>
+                            <span className="is-muted">на уровень выше</span>
                           </span>
-                          <span className="is-muted">{formatSize(f.size)}</span>
                         </button>
                       </li>
-                    );
-                  })}
-                </ul>
-              )
+                    ) : null}
+                    {filteredInboxFolders.map((d) => {
+                      const nextPath = inboxPath ? `${inboxPath}/${d.name}` : d.name;
+                      return (
+                        <li key={`dir:${nextPath}`}>
+                          <button
+                            type="button"
+                            className="sound-tool-inbox-folder"
+                            onClick={() => navigateInbox(nextPath)}
+                          >
+                            <span className="sound-tool-inbox-main">
+                              <span>📁 {d.name}</span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {filteredInbox.map((f) => {
+                      const bound = f.boundSlots && f.boundSlots.length > 0;
+                      const forSlot = bound && f.boundSlots!.includes(slot.id);
+                      const label = inboxDisplayName(f.name);
+                      return (
+                        <li key={f.name}>
+                          <button
+                            type="button"
+                            className={`${selectedInbox === f.name ? 'is-selected' : ''}${bound ? ' is-bound' : ''}${forSlot ? ' is-slot-match' : ''}`}
+                            title={bound ? `Привязан: ${f.boundSlots!.join(', ')}` : f.name}
+                            onClick={() => setSelectedInbox(f.name)}
+                          >
+                            <span className="sound-tool-inbox-main">
+                              <span>{label}</span>
+                              {bound ? (
+                                <span className="sound-tool-bound-badge">
+                                  в игре
+                                  {f.boundSlots!.length > 1 ? ` ×${f.boundSlots!.length}` : ''}
+                                </span>
+                              ) : null}
+                              {forSlot ? (
+                                <span className="sound-tool-bound-badge sound-tool-bound-badge--slot">этот слот</span>
+                              ) : null}
+                            </span>
+                            <span className="is-muted">{formatSize(f.size)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
             ) : filteredLibrary.length === 0 ? (
               <p className="is-muted">
                 {library.length === 0 ? 'Библиотека пуста' : 'Нет файлов по запросу'}
@@ -821,7 +971,7 @@ export function SoundTool() {
                 onClick={() => {
                   if (fileTab === 'inbox') {
                     if (selectedInbox) {
-                      playAudioPath(`/audio/_inbox/${encodeURIComponent(selectedInbox)}`);
+                      playAudioPath(inboxAudioUrl(selectedInbox));
                     }
                   } else if (selectedLibrary) {
                     playAudioPath(selectedLibrary.url);
@@ -893,7 +1043,7 @@ export function SoundTool() {
             <h2>Аудит кода</h2>
             <p className="sound-tool-hint">
               Сверяет каталог слотов с вызовами <code>playSfx</code> / <code>setMusic</code> /
-              <code>playMonster*Sfx</code> / <code>playSpell*Sfx</code> в <code>src/</code>.
+              <code>playMonster*Sfx</code> / <code>playSpellSfx</code> в <code>src/</code>.
             </p>
             <div className="sound-tool-row">
               <button
