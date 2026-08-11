@@ -22,7 +22,7 @@ const TICK_MS = 320;
 /** Soften cues when the foe is behind the party. */
 const REAR_ATTEN = 0.55;
 /** No LOS (around a corner / through wall) — still audible, but muffled. */
-const OCCLUSION_ATTEN = 0.48;
+const OCCLUSION_ATTEN = 0.32;
 
 type Sched = { nextAt: number };
 const schedules = new Map<string, Sched>();

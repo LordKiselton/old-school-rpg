@@ -1,5 +1,5 @@
 /**
- * Dungeon hover/click for props (chests, campfires) and NPCs, via the
+ * Dungeon hover/click for props (chests, campfires, levers) and NPCs, via the
  * alpha-accurate sprite picker. Replaces the old rectangular hit areas of
  * ChestOverlay + NpcOverlay: one layer, silhouette-following hover, overlapping
  * sprites resolve to the nearest. Eligibility: props within Chebyshev reach 1,
@@ -25,6 +25,7 @@ export function DungeonPicker() {
   const openChest = useGame((s) => s.openChest);
   const promptChest = useGame((s) => s.promptChest);
   const promptCampfire = useGame((s) => s.promptCampfire);
+  const toggleLeverAt = useGame((s) => s.toggleLeverAt);
   const interactNpc = useGame((s) => s.interactNpc);
 
   const inReach = (x: number, y: number) =>
@@ -32,7 +33,12 @@ export function DungeonPicker() {
 
   const reachProps = new Map(
     props
-      .filter((p) => (p.type === 'campfire' || (p.type === 'chest' && !p.opened)) && inReach(p.x, p.y))
+      .filter(
+        (p) =>
+          (p.type === 'campfire' ||
+            (p.type === 'chest' && !p.opened)) &&
+          inReach(p.x, p.y),
+      )
       .map((p) => [p.id, p]),
   );
   const reachNpcs = new Map(
@@ -72,6 +78,16 @@ export function DungeonPicker() {
       else openChest(p.id);
     } else if (pick?.kind === 'npc' && reachNpcs.has(pick.id)) {
       interactNpc(pick.id);
+    } else {
+      // Wall levers have no billboard — click while facing an adjacent lever.
+      const f = logical.facing;
+      const fx = f === 1 ? 1 : f === 3 ? -1 : 0;
+      const fy = f === 2 ? 1 : f === 0 ? -1 : 0;
+      const lx = logical.x + fx;
+      const ly = logical.y + fy;
+      if (props.some((p) => p.type === 'lever' && p.x === lx && p.y === ly)) {
+        toggleLeverAt(lx, ly);
+      }
     }
   };
 

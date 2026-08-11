@@ -62,7 +62,7 @@ export function resolveCellTilePreview(glyph: string, mapId: string): CellTilePr
     return base;
   }
 
-  if (glyph === '#' || glyph === 'H') {
+  if (glyph === '#' || glyph === 'H' || glyph === '_') {
     return { floorUrl: biome.floor, wallUrl: biome.wall };
   }
 
@@ -95,6 +95,14 @@ export function resolveCellTilePreview(glyph: string, mapId: string): CellTilePr
       floorUrl: biome.floor,
       wallUrl: biome.wall,
       overlayUrl: biome.doorQuest ?? biome.door,
+    };
+  }
+
+  if (glyph === '!') {
+    return {
+      floorUrl: biome.floor,
+      wallUrl: biome.wall,
+      overlayUrl: biome.wallDecals?.lever ?? PROPS.lever.spritePath,
     };
   }
 

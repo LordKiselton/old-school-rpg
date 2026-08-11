@@ -16,10 +16,11 @@ import m1BayunMeta from './maps/m1-bayun.meta.json';
 import m1GarrisonMeta from './maps/m1-garrison.meta.json';
 import mMinotaurMeta from './maps/m-minotaur.meta.json';
 import mCrimsonMeta from './maps/m-crimson.meta.json';
+import mTestRoomMeta from './maps/m-test-room.meta.json';
 import { loadMap, type GameMap, type WallDecalId } from './map';
 import { registerMapTriggers } from './map-meta';
 import type { Facing } from '../engine/state';
-import { metaToDoorOverrides, parseMeta } from '../editor/map-meta';
+import { metaToDoorOverrides, metaToLeverOverrides, parseMeta, type MapLeverLink } from '../editor/map-meta';
 
 export type { WallDecalId };
 
@@ -143,6 +144,8 @@ export const BIOMES: Record<string, BiomeTileset> = {
       shelf: '/sprites/tiles/wall-stone-shelf.png',
       grille: '/sprites/tiles/wall-stone-grille.png',
       relief: '/sprites/tiles/wall-stone-relief.png',
+      lever: '/sprites/tiles/new-wall-lever-1.png',
+      leverOpen: '/sprites/tiles/new-wall-lever-2.png',
     },
   },
   grass: {
@@ -224,6 +227,17 @@ const META_DOOR_LINKS: Record<string, DoorTarget> = {
   ...metaToDoorOverrides('m1-garrison', parseMeta(m1GarrisonMeta)),
   ...metaToDoorOverrides('m1-minotaur', parseMeta(mMinotaurMeta)),
   ...metaToDoorOverrides('m1-crimson', parseMeta(mCrimsonMeta)),
+  ...metaToDoorOverrides('test-room', parseMeta(mTestRoomMeta)),
+};
+
+const META_LEVER_LINKS: Record<string, MapLeverLink> = {
+  ...metaToLeverOverrides('m1-entry', parseMeta(m1EntryMeta)),
+  ...metaToLeverOverrides('m1-scales', parseMeta(m1ScalesMeta)),
+  ...metaToLeverOverrides('m1-bayun', parseMeta(m1BayunMeta)),
+  ...metaToLeverOverrides('m1-garrison', parseMeta(m1GarrisonMeta)),
+  ...metaToLeverOverrides('m1-minotaur', parseMeta(mMinotaurMeta)),
+  ...metaToLeverOverrides('m1-crimson', parseMeta(mCrimsonMeta)),
+  ...metaToLeverOverrides('test-room', parseMeta(mTestRoomMeta)),
 };
 
 export function buildMap(id: MapId): GameMap {
@@ -236,6 +250,7 @@ export function buildMap(id: MapId): GameMap {
 /** Dev map-editor: temporary ASCII overrides (playtest without waiting for HMR). */
 const mapTextOverrides: Partial<Record<MapId, string>> = {};
 let doorLinkOverrides: Record<string, DoorTarget> = {};
+let leverLinkOverrides: Record<string, MapLeverLink> = {};
 
 export function setMapTextOverride(id: MapId, text: string | null) {
   if (text === null) delete mapTextOverrides[id];
@@ -246,12 +261,22 @@ export function setDoorLinkOverrides(links: Record<string, DoorTarget>) {
   doorLinkOverrides = { ...links };
 }
 
+export function setLeverLinkOverrides(links: Record<string, MapLeverLink>) {
+  leverLinkOverrides = { ...links };
+}
+
 export function clearMapEditorOverrides() {
   for (const k of Object.keys(mapTextOverrides) as MapId[]) delete mapTextOverrides[k];
   doorLinkOverrides = {};
+  leverLinkOverrides = {};
 }
 
 export function doorTargetFor(mapId: MapId, x: number, y: number): DoorTarget | null {
   const key = `${mapId}|${x},${y}`;
   return doorLinkOverrides[key] ?? META_DOOR_LINKS[key] ?? DOOR_LINKS[key] ?? null;
+}
+
+export function leverTargetFor(mapId: MapId, x: number, y: number): MapLeverLink | null {
+  const key = `${mapId}|${x},${y}`;
+  return leverLinkOverrides[key] ?? META_LEVER_LINKS[key] ?? null;
 }

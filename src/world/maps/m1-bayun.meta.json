@@ -18,11 +18,21 @@
       "exitY": 18,
       "exitFacing": 1
     },
-    "26,8": {
-      "to": "m1-crimson",
-      "exitX": 8,
-      "exitY": 1,
-      "exitFacing": 2
+    "17,1": {
+      "to": "m1-minotaur",
+      "exitX": 15,
+      "exitY": 5,
+      "exitFacing": 3
+    }
+  },
+  "levers": {
+    "19,5": {
+      "wallX": 17,
+      "wallY": 7
+    },
+    "13,14": {
+      "wallX": 15,
+      "wallY": 16
     }
   }
 }

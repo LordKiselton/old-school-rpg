@@ -20,9 +20,16 @@ import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, 
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
 import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
-import { startHitKick } from './cameraFeel';
+import { startHitKick, startSecretSlideFeel } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
+import {
+  applyOpenedSecrets,
+  cellOccupied,
+  secretKey,
+  slideDirForSecretWall,
+  syncLeverWallDecals,
+} from './secret-passage';
 import {
   beginPlaytestSession,
   endPlaytestSession,
@@ -84,7 +91,7 @@ import type { DamageFx, DamageType } from '../combat/damage';
 import { DAMAGE_FX_MS, damageFxId, resistMultiplier, resistSuffix } from '../combat/damage';
 import { isCardinallyAdjacent, isCombatAdjacent, expandCombatCluster } from '../world/adjacency';
 import { tileAt } from '../world/map';
-import { buildMap, doorTargetFor, type MapId } from '../world/maps';
+import { buildMap, doorTargetFor, leverTargetFor, type MapId } from '../world/maps';
 import {
   buildTurnOrder,
   pickEnemyTarget,
@@ -220,6 +227,9 @@ export interface GameState extends UiSlice {
   seenItems: Set<ItemId>;
   lastLootAt: number | null;
   lastLootSummary: string | null;
+  /** Secret passage toast (lever pull / blocked close). */
+  lastSecretAt: number | null;
+  lastSecretSummary: string | null;
   /** Structured loot modal (chest) — same haul UI as victory; suppresses loot toast. */
   lootHaul: { gold: number; items: InventoryStack[] } | null;
   clearLootHaul: () => void;
@@ -259,10 +269,22 @@ export interface GameState extends UiSlice {
   /** Which map is currently loaded — used by door logic to look up
    *  destination links. */
   currentMapId: MapId;
-  /** Per-map world snapshots (enemies / props / explored tiles) cached when the
-   *  party leaves a room, so killed enemies stay dead and opened chests stay
-   *  open on return. Session-only (not persisted to disk). */
-  mapStates: Record<string, { enemies: Enemy[]; props: Prop[]; npcs: Npc[]; visited: Set<number> }>;
+  /** Per-map world snapshots (enemies / props / explored tiles / open secrets)
+   *  cached when the party leaves a room. */
+  mapStates: Record<
+    string,
+    {
+      enemies: Enemy[];
+      props: Prop[];
+      npcs: Npc[];
+      visited: Set<number>;
+      openedSecrets: Set<string>;
+    }
+  >;
+  /** Open secret-wall keys ("x,y") on the current map. */
+  openedSecrets: Set<string>;
+  /** Bump into a lever wall cell — toggle its linked secret wall. */
+  toggleLeverAt: (x: number, y: number) => void;
   /** Big on-screen announcement when an enemy uses a special ability. Keyed by
    *  `id` so the banner component remounts and replays its animation. */
   /** Short FIFO queue of enemy special-ability shouts (РАЗМАХ / ПРИЗЫВ / …),
@@ -638,7 +660,13 @@ export const useGame = create<GameState>((set, get) => {
     // (killed enemies stay dead, opened/looted chests stay open).
     const mapStates = {
       ...cur.mapStates,
-      [currentMapId]: { enemies: cur.enemies, props: cur.props, npcs: cur.npcs, visited: cur.visited },
+      [currentMapId]: {
+        enemies: cur.enemies,
+        props: cur.props,
+        npcs: cur.npcs,
+        visited: cur.visited,
+        openedSecrets: new Set(cur.openedSecrets),
+      },
     };
 
     const newMap = buildMap(target.mapId);
@@ -647,12 +675,14 @@ export const useGame = create<GameState>((set, get) => {
     let newProps: Prop[];
     let npcs: Npc[];
     let visited: Set<number>;
+    let openedSecrets: Set<string>;
     if (cached) {
       // Returning to a visited room — restore its remembered state.
       enemies = cached.enemies;
       newProps = cached.props;
       npcs = cached.npcs;
       visited = new Set(cached.visited);
+      openedSecrets = new Set(cached.openedSecrets ?? []);
     } else {
       enemies = newMap.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y));
       npcs = newMap.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y));
@@ -666,7 +696,10 @@ export const useGame = create<GameState>((set, get) => {
         }),
       );
       visited = new Set<number>();
+      openedSecrets = new Set();
     }
+    applyOpenedSecrets(newMap, openedSecrets);
+    syncLeverWallDecals(newMap, target.mapId, openedSecrets, newProps, leverTargetFor);
     markVisited(visited, newMap, target.exitX, target.exitY);
     logPlaytestMapEnter(currentMapId, target.mapId);
     set({
@@ -676,6 +709,7 @@ export const useGame = create<GameState>((set, get) => {
       enemies,
       npcs,
       props: newProps,
+      openedSecrets,
       logical: { x: target.exitX, y: target.exitY, facing: target.exitFacing },
       visual: {
         x: target.exitX + 0.5,
@@ -3226,6 +3260,8 @@ export const useGame = create<GameState>((set, get) => {
     bestiaryKnowledge: {},
     lastLootAt: null,
     lastLootSummary: null,
+    lastSecretAt: null,
+    lastSecretSummary: null,
     lootHaul: null,
     chestOpeningId: null,
     pendingLevelUpOffer: null,
@@ -3307,6 +3343,7 @@ export const useGame = create<GameState>((set, get) => {
     campfirePromptId: null,
     currentMapId: 'm1-entry',
     mapStates: {},
+    openedSecrets: new Set(),
     specialBanners: [],
     dismissSpecialBanner: (id) =>
       set({ specialBanners: get().specialBanners.filter((b) => b.id !== id) }),
@@ -3539,6 +3576,97 @@ export const useGame = create<GameState>((set, get) => {
       traverseDoor(prop);
     },
 
+    toggleLeverAt: (x, y) => {
+      const { map, currentMapId, openedSecrets, logical, enemies, npcs, props } = get();
+      if (!map) return;
+      const isLever =
+        props.some((p) => p.type === 'lever' && p.x === x && p.y === y);
+      if (!isLever) return;
+      const link = leverTargetFor(currentMapId, x, y);
+      if (!link) {
+        set({
+          lastSecretAt: performance.now(),
+          lastSecretSummary: 'Рычаг ни к чему не подключён.',
+        });
+        playSfx('ui_click');
+        return;
+      }
+      const wKey = secretKey(link.wallX, link.wallY);
+      const wIdx = link.wallY * map.width + link.wallX;
+      if (!map.secretWalls.has(wIdx)) {
+        set({
+          lastSecretAt: performance.now(),
+          lastSecretSummary: 'Связанная стена не найдена.',
+        });
+        playSfx('ui_click');
+        return;
+      }
+
+      const nextOpened = new Set(openedSecrets);
+      const nextTiles = map.tiles.slice();
+      const nextDecals = new Map(map.wallDecals);
+
+      if (nextOpened.has(wKey)) {
+        // Close
+        if (
+          cellOccupied(
+            link.wallX,
+            link.wallY,
+            logical.x,
+            logical.y,
+            enemies,
+            npcs,
+          )
+        ) {
+          set({
+            lastSecretAt: performance.now(),
+            lastSecretSummary: 'Проход занят — стена не закрывается.',
+          });
+          playSfx('door_locked');
+          return;
+        }
+        nextOpened.delete(wKey);
+        nextTiles[wIdx] = 'wall';
+        const nextMap = { ...map, tiles: nextTiles, wallDecals: nextDecals };
+        syncLeverWallDecals(nextMap, currentMapId, nextOpened, props, leverTargetFor);
+        set({
+          map: nextMap,
+          openedSecrets: nextOpened,
+          lastSecretAt: performance.now(),
+          lastSecretSummary: 'Тайный проход закрыт.',
+        });
+        if (useSettings.getState().shake) {
+          const dir = slideDirForSecretWall(map, link.wallX, link.wallY);
+          startSecretSlideFeel({
+            magnitude: 0.45,
+            biasX: dir === 'E' ? 0.6 : dir === 'W' ? -0.6 : 0,
+          });
+        }
+        if (!playSfx('lever_close')) playSfx('ui_click');
+        return;
+      }
+
+      // Open
+      nextOpened.add(wKey);
+      nextTiles[wIdx] = 'floor';
+      const dir = slideDirForSecretWall(map, link.wallX, link.wallY);
+      const nextMap = { ...map, tiles: nextTiles, wallDecals: nextDecals };
+      syncLeverWallDecals(nextMap, currentMapId, nextOpened, props, leverTargetFor);
+      set({
+        map: nextMap,
+        openedSecrets: nextOpened,
+        lastSecretAt: performance.now(),
+        lastSecretSummary: 'Тайный проход открыт.',
+      });
+      if (useSettings.getState().shake) {
+        startSecretSlideFeel({
+          magnitude: 0.6,
+          biasX: dir === 'E' ? 0.85 : dir === 'W' ? -0.85 : 0,
+        });
+      }
+      if (!playSfx('lever_open')) playSfx('door_open');
+    },
+
     unlockDoor: (propId) => {
       const prop = get().props.find((p) => p.id === propId);
       if (!prop || prop.type !== 'door' || prop.opened) {
@@ -3758,6 +3886,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         currentMapId: mapId,
         mapStates: {},
+        openedSecrets: new Set(),
         worldFlags: new Set<string>(),
         bestiaryKnowledge: {},
         dialogue: null,
@@ -3782,6 +3911,8 @@ export const useGame = create<GameState>((set, get) => {
         seenItems: new Set(),
         lastLootAt: null,
         lastLootSummary: null,
+        lastSecretAt: null,
+        lastSecretSummary: null,
         lootHaul: null,
         chestOpeningId: null,
         pendingLevelUpOffer: null,
@@ -3992,6 +4123,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         currentMapId: mapId,
         mapStates: {},
+        openedSecrets: new Set(),
         party: testParty,
         inventory: testInventory,
         gold: goldCount(testInventory),
@@ -4057,17 +4189,38 @@ export const useGame = create<GameState>((set, get) => {
       const mapStates: GameState['mapStates'] = {};
       for (const [id, snap] of Object.entries(save.maps)) {
         if (id === currentMapId) continue;
-        mapStates[id] = { enemies: fixEnemies(snap.enemies), npcs: snap.npcs ?? [], props: snap.props, visited: new Set(snap.visited) };
+        mapStates[id] = {
+          enemies: fixEnemies(snap.enemies),
+          npcs: snap.npcs ?? [],
+          props: snap.props,
+          visited: new Set(snap.visited),
+          openedSecrets: new Set(snap.openedSecrets ?? []),
+        };
       }
+      const openedSecrets = new Set(curSnap?.openedSecrets ?? []);
+      applyOpenedSecrets(map, openedSecrets);
+      const props = curSnap
+        ? curSnap.props
+        : map.propSpawns.map((s) =>
+            makeProp(s.type, s.x, s.y, {
+              locked: s.locked,
+              trapped: s.trapped,
+              doorLocked: s.doorLocked,
+              questDoor: s.questDoor,
+              keyId: s.keyId,
+            }),
+          );
+      syncLeverWallDecals(map, currentMapId, openedSecrets, props, leverTargetFor);
       const loadedInv = mergeLegacyGold(save.inventory ?? [], save.gold ?? 0);
       set({
         currentMapId,
         mapStates,
         map,
+        openedSecrets,
         party: restoredParty,
         enemies: curSnap ? fixEnemies(curSnap.enemies) : map.enemySpawns.map((s) => makeEnemy(s.type, s.x, s.y)),
         npcs: curSnap ? (curSnap.npcs ?? []) : map.npcSpawns.map((s) => makeNpc(s.type, s.x, s.y)),
-        props: curSnap ? curSnap.props : map.propSpawns.map((s) => makeProp(s.type, s.x, s.y, { locked: s.locked, trapped: s.trapped, doorLocked: s.doorLocked, questDoor: s.questDoor, keyId: s.keyId })),
+        props,
         worldFlags: new Set(save.flags ?? []),
         bestiaryKnowledge: parseBestiarySave(save.bestiary),
         dialogue: null,
@@ -4095,6 +4248,8 @@ export const useGame = create<GameState>((set, get) => {
           Object.entries(save.quests ?? {}).find(([, p]) => p.status === 'active')?.[0] ?? null,
         lastLootAt: null,
         lastLootSummary: null,
+        lastSecretAt: null,
+        lastSecretSummary: null,
         lootHaul: null,
         chestOpeningId: null,
         pendingLevelUpOffer: null,
@@ -4142,6 +4297,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         currentMapId: 'm1-entry',
         mapStates: {},
+        openedSecrets: new Set(),
         worldFlags: new Set<string>(),
         bestiaryKnowledge: {},
         dialogue: null,
@@ -4174,6 +4330,8 @@ export const useGame = create<GameState>((set, get) => {
         lastGoldGainAmount: 0,
         lastLootAt: null,
         lastLootSummary: null,
+        lastSecretAt: null,
+        lastSecretSummary: null,
         lootHaul: null,
         chestOpeningId: null,
         pendingLevelUpOffer: null,
@@ -4253,11 +4411,26 @@ export const useGame = create<GameState>((set, get) => {
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
-      const maps: Record<string, { enemies: Enemy[]; npcs: Npc[]; props: Prop[]; visited: number[] }> = {};
+      const maps: Record<
+        string,
+        { enemies: Enemy[]; npcs: Npc[]; props: Prop[]; visited: number[]; openedSecrets: string[] }
+      > = {};
       for (const [id, snap] of Object.entries(mapStates)) {
-        maps[id] = { enemies: snap.enemies, npcs: snap.npcs, props: snap.props, visited: Array.from(snap.visited) };
+        maps[id] = {
+          enemies: snap.enemies,
+          npcs: snap.npcs,
+          props: snap.props,
+          visited: Array.from(snap.visited),
+          openedSecrets: Array.from(snap.openedSecrets ?? []),
+        };
       }
-      maps[currentMapId] = { enemies: nextEnemies, npcs, props, visited: Array.from(visited) };
+      maps[currentMapId] = {
+        enemies: nextEnemies,
+        npcs,
+        props,
+        visited: Array.from(visited),
+        openedSecrets: Array.from(get().openedSecrets),
+      };
       writeSave({
         party: nextParty,
         logical,

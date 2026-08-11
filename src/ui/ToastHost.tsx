@@ -17,10 +17,12 @@ export function ToastHost() {
   const lootAt = useGame((s) => s.lastLootAt);
   const lootSummary = useGame((s) => s.lastLootSummary);
   const restAt = useGame((s) => s.lastRestAt);
+  const secretAt = useGame((s) => s.lastSecretAt);
+  const secretSummary = useGame((s) => s.lastSecretSummary);
   const questToasts = useGame((s) => s.questToasts);
 
   const [queue, setQueue] = useState<QItem[]>([]);
-  const seen = useRef({ loot: 0, rest: 0, quest: 0 });
+  const seen = useRef({ loot: 0, rest: 0, quest: 0, secret: 0 });
 
   const enqueue = (variant: ToastVariant, icon: string, text: string) => {
     if (useGame.getState().scene === 'combat') return;
@@ -48,6 +50,13 @@ export function ToastHost() {
       }
     }
   }, [restAt]);
+
+  useEffect(() => {
+    if (secretAt && secretAt !== seen.current.secret) {
+      seen.current.secret = secretAt;
+      if (secretSummary) enqueue('rest', '⌂', secretSummary);
+    }
+  }, [secretAt, secretSummary]);
 
   useEffect(() => {
     for (const qt of questToasts) {

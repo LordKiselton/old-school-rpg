@@ -2,7 +2,9 @@
 
 import { GLYPH_BY_CHAR, type EditorCategory } from './glyphs';
 
-const WALLISH = new Set('#H*^@&%|~:');
+/** Blocks movement for connectivity. `_` secret walls are omitted — they open
+ *  via levers, so rooms behind them must still count as reachable in the editor. */
+const WALLISH = new Set('#H*^@&%|~:!');
 
 export function splitLines(text: string): string[] {
   return text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').filter((l) => l.length > 0);
@@ -92,7 +94,7 @@ export interface MapIssue {
   text: string;
 }
 
-export function validateMap(lines: string[]): MapIssue[] {
+export function validateMap(lines: string[], meta?: import('./map-meta').MapMetaFile): MapIssue[] {
   const issues: MapIssue[] = [];
   if (lines.length === 0) {
     issues.push({ level: 'error', text: 'Карта пуста.' });
@@ -106,11 +108,13 @@ export function validateMap(lines: string[]): MapIssue[] {
   }
   const floor = new Set<string>();
   const doors: { ch: string; x: number; y: number }[] = [];
+  const levers: { x: number; y: number }[] = [];
   let starts = 0;
   let startKey: string | null = null;
   for (let y = 0; y < lines.length; y++) {
     for (let x = 0; x < lines[y]!.length; x++) {
       const c = lines[y]![x]!;
+      if (c === '!') levers.push({ x, y });
       if (WALLISH.has(c)) continue;
       floor.add(`${x},${y}`);
       if (c === 'S') {
@@ -150,18 +154,20 @@ export function validateMap(lines: string[]): MapIssue[] {
     }
   }
 
-  // Soft: dead-end floors with no content (optional)
-  for (let y = 0; y < lines.length; y++) {
-    for (let x = 0; x < (lines[y]?.length ?? 0); x++) {
-      const c = lines[y]![x]!;
-      if (c !== '.') continue;
-      let open = 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const n = getCell(lines, x + dx, y + dy);
-        if (!WALLISH.has(n)) open += 1;
+  if (meta) {
+    for (const lev of levers) {
+      const key = `${lev.x},${lev.y}`;
+      const link = meta.levers?.[key];
+      if (!link) {
+        issues.push({ level: 'warn', text: `Рычаг ! @ ${lev.x},${lev.y} без связи со стеной.` });
+        continue;
       }
-      if (open === 1) {
-        // dead-end empty floor — warn once max batch
+      const wallCh = getCell(lines, link.wallX, link.wallY);
+      if (wallCh !== '_') {
+        issues.push({
+          level: 'warn',
+          text: `Рычаг ! @ ${lev.x},${lev.y} → ${link.wallX},${link.wallY} не тайная стена (_), там «${wallCh}».`,
+        });
       }
     }
   }

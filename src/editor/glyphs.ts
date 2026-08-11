@@ -5,6 +5,7 @@ export type EditorCategory =
   | 'doors'
   | 'decor'
   | 'objects'
+  | 'mechanics'
   | 'chests'
   | 'monsters'
   | 'npc';
@@ -24,6 +25,7 @@ export const CATEGORY_LABELS: Record<EditorCategory, string> = {
   doors: 'Двери',
   decor: 'Украшения',
   objects: 'Объекты',
+  mechanics: 'Механика',
   chests: 'Сундуки',
   monsters: 'Монстры',
   npc: 'NPC',
@@ -50,6 +52,21 @@ export const GLYPHS: GlyphDef[] = [
   { glyph: ':', label: 'Полка', category: 'decor', color: '#404038' },
   // Objects
   { glyph: 'F', label: 'Костёр', category: 'objects', color: '#8a4020' },
+  // Mechanics (wall cells — lever ↔ secret wall via meta.levers)
+  {
+    glyph: '!',
+    label: 'Рычаг',
+    category: 'mechanics',
+    color: '#5a4838',
+    hint: 'Связь со стеной — в панели',
+  },
+  {
+    glyph: '_',
+    label: 'Тайная стена',
+    category: 'mechanics',
+    color: '#484858',
+    hint: 'Цель рычага · пока обычная стена',
+  },
   // Chests (tier = random loot table)
   { glyph: 'C', label: 'Обычный', category: 'chests', color: '#5a4830', hint: 'common · рандом' },
   { glyph: 'L', label: 'Запертый', category: 'chests', color: '#6a5838', hint: 'fine · locked' },
@@ -86,6 +103,7 @@ export const EDITABLE_MAP_IDS = [
   'm1-garrison',
   'm1-minotaur',
   'm1-crimson',
+  'test-room',
 ] as const;
 
 export type EditableMapId = (typeof EDITABLE_MAP_IDS)[number];
@@ -97,4 +115,5 @@ export const MAP_LABELS: Record<EditableMapId, string> = {
   'm1-garrison': 'Казематы Низвержения',
   'm1-minotaur': 'Яма Минотавра',
   'm1-crimson': 'Чертог Колдуна Маски',
+  'test-room': 'Тестовая комната',
 };

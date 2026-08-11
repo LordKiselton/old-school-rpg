@@ -4,6 +4,7 @@ import { playSfx } from '../engine/audio';
 import { loadMap } from '../world/map';
 import {
   setDoorLinkOverrides,
+  setLeverLinkOverrides,
   setMapTextOverride,
   type MapId,
 } from '../world/maps';
@@ -38,6 +39,7 @@ import {
   emptyMeta,
   FACING_LABELS,
   metaToDoorOverrides,
+  metaToLeverOverrides,
   parseMeta,
   pruneMeta,
   type MapMetaFile,
@@ -107,6 +109,7 @@ const CATEGORIES: EditorCategory[] = [
   'doors',
   'decor',
   'objects',
+  'mechanics',
   'chests',
   'monsters',
   'npc',
@@ -118,6 +121,7 @@ const CENSUS_CHIPS: { key: EditorCategory | 'start'; label: string; category?: E
   { key: 'npc', label: 'NPC', category: 'npc' },
   { key: 'chests', label: 'Сундуки', category: 'chests' },
   { key: 'doors', label: 'Двери', category: 'doors' },
+  { key: 'mechanics', label: 'Механика', category: 'mechanics' },
   { key: 'objects', label: 'Костры', category: 'objects' },
   { key: 'decor', label: 'Декор', category: 'decor' },
   { key: 'start', label: 'Старт' },
@@ -266,6 +270,8 @@ export function MapEditor() {
   const [isPanning, setIsPanning] = useState(false);
   const history = useRef<string[][]>([]);
   const [exitPick, setExitPick] = useState<ExitPickSession | null>(null);
+  /** Same-map pick: lever "x,y" waiting for a `_` click. */
+  const [wallPick, setWallPick] = useState<{ leverX: number; leverY: number } | null>(null);
 
   const mapLabels = useMemo(
     () => Object.fromEntries(registry.map((m) => [m.id, m.label])),
@@ -331,7 +337,7 @@ export function MapEditor() {
       setLines(grid);
       setMeta(nextMeta);
       setDirty(true);
-      setIssues(validateMap(grid));
+      setIssues(validateMap(grid, nextMeta));
     },
     [lines, meta, pushHistory],
   );
@@ -343,7 +349,7 @@ export function MapEditor() {
       setLines(grid);
       setMeta(nextMeta);
       setDirty(true);
-      setIssues(validateMap(grid));
+      setIssues(validateMap(grid, nextMeta));
     },
     [lines, meta],
   );
@@ -361,7 +367,7 @@ export function MapEditor() {
         setDirty(pending.patch.dirty);
         setSelected(pending.patch.selected ?? null);
         postLoadPatch.current = null;
-        setIssues(validateMap(grid));
+        setIssues(validateMap(grid, pending.patch.meta));
         setResizeW(grid[0]?.length ?? 39);
         setResizeH(grid.length);
       } else {
@@ -372,7 +378,7 @@ export function MapEditor() {
         setSelected(null);
         history.current = [];
         setCanUndo(false);
-        setIssues(validateMap(grid));
+        setIssues(validateMap(grid, m));
         setResizeW(grid[0]?.length ?? 39);
         setResizeH(grid.length);
         if (pendingExitJump.current) {
@@ -409,27 +415,32 @@ export function MapEditor() {
     (next: string[]) => {
       pushHistory(lines);
       const grid = ensureRect(next);
+      const w = grid[0]?.length ?? 0;
+      const h = grid.length;
+      const nextMeta = pruneMeta(meta, w, h, grid);
       setLines(grid);
+      setMeta(nextMeta);
       setDirty(true);
-      setIssues(validateMap(grid));
+      setIssues(validateMap(grid, nextMeta));
     },
-    [lines, pushHistory],
+    [lines, meta, pushHistory],
   );
 
   const applyResize = useCallback(
     (w: number, h: number) => {
       pushHistory(lines);
       const grid = resizeMap(lines, w, h);
+      const nextMeta = pruneMeta(meta, w, h, grid);
       setLines(grid);
-      setMeta((m) => pruneMeta(m, w, h));
+      setMeta(nextMeta);
       setDirty(true);
-      setIssues(validateMap(grid));
+      setIssues(validateMap(grid, nextMeta));
       setResizeW(w);
       setResizeH(h);
       setShowResize(false);
       setStatus(`Размер: ${w}×${h}`);
     },
-    [lines, pushHistory],
+    [lines, meta, pushHistory],
   );
 
   const paintAt = useCallback(
@@ -510,6 +521,7 @@ export function MapEditor() {
         originX: x,
         originY: y,
         doorLink: ex.doorLink,
+        leverLink: ex.leverLink,
       });
       setPoolPickId(null);
       setStatus(`В руке: ${GLYPH_BY_CHAR[ex.glyph]?.label ?? ex.glyph}`);
@@ -550,6 +562,7 @@ export function MapEditor() {
         held.originY,
         held.doorLink,
         mapLabels,
+        held.leverLink,
       );
       void addToPool([item]);
       setHeld(null);
@@ -568,6 +581,7 @@ export function MapEditor() {
         held.originY,
         held.doorLink,
         mapLabels,
+        held.leverLink,
       );
       void addToPool([item]);
       setStatus('Исходная клетка занята — объект в пуле.');
@@ -650,6 +664,10 @@ export function MapEditor() {
       applyExitPick(x, y);
       return;
     }
+    if (wallPick) {
+      applyWallPick(x, y);
+      return;
+    }
     if (mode === 'select') {
       playSfx('ui_click');
       return;
@@ -722,7 +740,7 @@ export function MapEditor() {
       apply(paintRect(lines, rectStart.x, rectStart.y, x, y, brush));
       setRectStart(null);
     } else if ((mode === 'draw' || mode === 'delete') && drawTool === 'brush' && painting.current) {
-      setIssues(validateMap(lines));
+      setIssues(validateMap(lines, meta));
     }
     painting.current = false;
   };
@@ -789,6 +807,7 @@ export function MapEditor() {
   );
 
   const doorCells = useMemo(() => findCells(lines, 'D'), [lines]);
+  const leverCells = useMemo(() => findCells(lines, '!'), [lines]);
   const objectCounts = useMemo(() => countMapObjects(lines), [lines]);
   const selectedCh = selected ? lines[selected.y]?.[selected.x] ?? '.' : null;
   const doorKey = selected ? `${selected.x},${selected.y}` : null;
@@ -803,7 +822,8 @@ export function MapEditor() {
     if (saving || loading) return;
     playSfx('ui_click');
     const text = joinLines(lines);
-    const v = validateMap(lines);
+    const cleaned = pruneMeta(meta, lines[0]?.length ?? 0, lines.length, lines);
+    const v = validateMap(lines, cleaned);
     setIssues(v);
     if (v.some((i) => i.level === 'error')) {
       setStatus('Сохранение отменено: есть ошибки валидации.');
@@ -811,7 +831,8 @@ export function MapEditor() {
     }
     setSaving(true);
     try {
-      await apiSave(mapId, text, meta);
+      await apiSave(mapId, text, cleaned);
+      setMeta(cleaned);
       setDirty(false);
       setStatus(`Сохранено → src/world/maps/${mapId}.txt`);
     } catch (e) {
@@ -823,7 +844,7 @@ export function MapEditor() {
 
   const playtest = async () => {
     playSfx('ui_click');
-    const v = validateMap(lines);
+    const v = validateMap(lines, meta);
     setIssues(v);
     if (v.some((i) => i.level === 'error')) {
       setStatus('Playtest: сначала исправь ошибки.');
@@ -838,14 +859,18 @@ export function MapEditor() {
       // and resets scene to the main menu before initTestRoom can run.
       const all = await apiLoadAll();
       const doorBag: Record<string, ReturnType<typeof metaToDoorOverrides>[string]> = {};
+      const leverBag: Record<string, ReturnType<typeof metaToLeverOverrides>[string]> = {};
       for (const [id, pack] of Object.entries(all)) {
         setMapTextOverride(id as MapId, pack.text);
         Object.assign(doorBag, metaToDoorOverrides(id, pack.meta));
+        Object.assign(leverBag, metaToLeverOverrides(id, pack.meta));
       }
       const text = joinLines(lines);
       setMapTextOverride(mapId as MapId, text);
       Object.assign(doorBag, metaToDoorOverrides(mapId, meta));
+      Object.assign(leverBag, metaToLeverOverrides(mapId, meta));
       setDoorLinkOverrides(doorBag);
+      setLeverLinkOverrides(leverBag);
 
       const map = loadMap(text);
       const targetMapId = mapId as MapId;
@@ -878,6 +903,7 @@ export function MapEditor() {
         exitFacing: 1 as Facing,
       };
       return {
+        ...m,
         doors: {
           ...m.doors,
           [doorKey]: { ...prev, ...patch },
@@ -892,9 +918,79 @@ export function MapEditor() {
     setMeta((m) => {
       const doors = { ...m.doors };
       delete doors[doorKey];
-      return { doors };
+      return { ...m, doors };
     });
     setDirty(true);
+  };
+
+  const leverLink =
+    doorKey && selectedCh === '!' ? meta.levers?.[doorKey] : undefined;
+
+  const clearLever = () => {
+    if (!doorKey || selectedCh !== '!') return;
+    setMeta((m) => {
+      const levers = { ...(m.levers ?? {}) };
+      delete levers[doorKey];
+      return { ...m, levers };
+    });
+    setDirty(true);
+    setWallPick(null);
+  };
+
+  const beginWallPick = () => {
+    if (!selected || selectedCh !== '!' || !doorKey) return;
+    if (exitPick) {
+      setStatus('Сначала закончи указание выхода двери.');
+      return;
+    }
+    setWallPick({ leverX: selected.x, leverY: selected.y });
+    setMode('select');
+    playSfx('ui_click');
+    setStatus('Кликни тайную стену (_) на этой карте. Esc — отмена.');
+  };
+
+  const cancelWallPick = useCallback(() => {
+    if (!wallPick) return;
+    setWallPick(null);
+    setStatus('Указание стены отменено.');
+  }, [wallPick]);
+
+  const applyWallPick = useCallback(
+    (x: number, y: number) => {
+      if (!wallPick) return;
+      const ch = getCell(lines, x, y);
+      if (ch !== '_') {
+        setStatus('Нужна клетка тайной стены (_).');
+        return;
+      }
+      const key = `${wallPick.leverX},${wallPick.leverY}`;
+      setMeta((m) => ({
+        ...m,
+        levers: {
+          ...(m.levers ?? {}),
+          [key]: { wallX: x, wallY: y },
+        },
+      }));
+      setDirty(true);
+      setWallPick(null);
+      setSelected({ x: wallPick.leverX, y: wallPick.leverY });
+      playSfx('ui_click');
+      setStatus(`Рычаг ${key} → стена @ ${x},${y}`);
+      setIssues(
+        validateMap(lines, {
+          ...meta,
+          levers: { ...(meta.levers ?? {}), [key]: { wallX: x, wallY: y } },
+        }),
+      );
+    },
+    [wallPick, lines, meta],
+  );
+
+  const jumpToWall = () => {
+    if (!leverLink) return;
+    playSfx('ui_click');
+    setSelected({ x: leverLink.wallX, y: leverLink.wallY });
+    setStatus(`Стена рычага @ ${leverLink.wallX},${leverLink.wallY}`);
   };
 
   const cancelExitPick = useCallback(() => {
@@ -915,6 +1011,7 @@ export function MapEditor() {
 
   const beginExitPick = useCallback(async () => {
     if (!selected || selectedCh !== 'D' || !doorKey) return;
+    if (wallPick) cancelWallPick();
     const to = doorLink?.to ?? meta.doors[doorKey]?.to;
     if (!to) {
       setStatus('Сначала выбери целевую карту в «Куда».');
@@ -936,7 +1033,7 @@ export function MapEditor() {
     }
     setMode('select');
     setStatus(`Кликни клетку выхода на «${mapLabels[to] ?? to}» — куда встанет партия. Esc — отмена.`);
-  }, [selected, selectedCh, doorKey, doorLink, meta, mapId, lines, mapLabels, dirty]);
+  }, [selected, selectedCh, doorKey, doorLink, meta, mapId, lines, mapLabels, dirty, wallPick, cancelWallPick]);
 
   const applyExitPick = useCallback(
     (x: number, y: number) => {
@@ -949,6 +1046,7 @@ export function MapEditor() {
       const facing = inferExitFacing(lines, x, y);
       const key = `${exitPick.doorX},${exitPick.doorY}`;
       const updatedMeta: MapMetaFile = {
+        ...exitPick.sourceMeta,
         doors: {
           ...exitPick.sourceMeta.doors,
           [key]: {
@@ -1065,6 +1163,10 @@ export function MapEditor() {
       if (!window.confirm('Отменить указание выхода и сменить карту?')) return;
       cancelExitPick();
     }
+    if (wallPick) {
+      if (!window.confirm('Отменить указание стены и сменить карту?')) return;
+      cancelWallPick();
+    }
     if (held) {
       if (!window.confirm('Отменить перемещение объекта в руке?')) return;
       if (!held.poolId && held.originMapId === mapId) {
@@ -1088,6 +1190,11 @@ export function MapEditor() {
           cancelExitPick();
           return;
         }
+        if (wallPick) {
+          e.preventDefault();
+          cancelWallPick();
+          return;
+        }
         if (held) {
           e.preventDefault();
           cancelHeld();
@@ -1106,7 +1213,7 @@ export function MapEditor() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dirty, saving, loading, save, undo, held, cancelHeld, exitPick, cancelExitPick]);
+  }, [dirty, saving, loading, save, undo, held, cancelHeld, exitPick, cancelExitPick, wallPick, cancelWallPick]);
 
   return (
     <div className="map-editor">
@@ -1241,6 +1348,7 @@ export function MapEditor() {
             <span className="map-editor-context-label">В руке</span>
             {held.glyph} {held.label}
             {held.doorLink ? ` · → ${mapLabels[held.doorLink.to] ?? held.doorLink.to}` : ''}
+            {held.leverLink ? ` · → _ @ ${held.leverLink.wallX},${held.leverLink.wallY}` : ''}
             <button type="button" className="map-editor-linkish" onClick={cancelHeld}>
               Esc — отмена
             </button>
@@ -1316,6 +1424,12 @@ export function MapEditor() {
             клик по полу на «{mapLabels[exitPick.targetMapId] ?? exitPick.targetMapId}»
           </span>
         )}
+        {wallPick && (
+          <span className="map-editor-context-item map-editor-context-exit">
+            <span className="map-editor-context-label">Стена</span>
+            клик по тайной стене (_) для рычага {wallPick.leverX},{wallPick.leverY}
+          </span>
+        )}
         {hover && (
           <span className="map-editor-context-item">
             <span className="map-editor-context-label">Курсор</span>
@@ -1330,10 +1444,19 @@ export function MapEditor() {
                   : 'нужен пол (.)'}
               </>
             )}
+            {wallPick && (
+              <>
+                {' '}
+                ·{' '}
+                {(lines[hover.y]?.[hover.x] ?? '') === '_'
+                  ? 'можно привязать стену'
+                  : 'нужна тайная стена (_)'}
+              </>
+            )}
           </span>
         )}
         {status && <span className="map-editor-context-flash">{status}</span>}
-        {!exitPick && !held && (
+        {!exitPick && !wallPick && !held && (
           <span className="map-editor-context-item map-editor-context-hint">
             ПКМ — двигать карту
           </span>
@@ -1348,6 +1471,18 @@ export function MapEditor() {
             партия после двери с «{mapLabels[exitPick.sourceMapId] ?? exitPick.sourceMapId}»
           </span>
           <button type="button" className="map-editor-btn map-editor-btn--ghost" onClick={cancelExitPick}>
+            Отмена (Esc)
+          </button>
+        </div>
+      )}
+
+      {wallPick && (
+        <div className="map-editor-exit-banner">
+          <span>
+            <strong>Указание стены</strong> — кликни тайную стену (
+            <code>_</code>) для рычага @ {wallPick.leverX},{wallPick.leverY}
+          </span>
+          <button type="button" className="map-editor-btn map-editor-btn--ghost" onClick={cancelWallPick}>
             Отмена (Esc)
           </button>
         </div>
@@ -1383,7 +1518,7 @@ export function MapEditor() {
                     key={id}
                     type="button"
                     className={`map-editor-chip${mode === id ? ' is-active' : ''}`}
-                    disabled={!!exitPick}
+                    disabled={!!exitPick || !!wallPick}
                     onClick={() => {
                       playSfx('ui_click');
                       setMode(id);
@@ -1404,7 +1539,7 @@ export function MapEditor() {
                     key={id}
                     type="button"
                     className={`map-editor-chip${mode === id ? ' is-active' : ''}`}
-                    disabled={!!exitPick && id !== 'select'}
+                    disabled={(!!exitPick || !!wallPick) && id !== 'select'}
                     onClick={() => {
                       playSfx('ui_click');
                       setMode(id);
@@ -1769,6 +1904,45 @@ export function MapEditor() {
                   </button>
                 </div>
               )}
+
+              {selectedCh === '!' && (
+                <div className="map-editor-door-edit">
+                  <div className="map-editor-label">Связь рычага</div>
+                  <p className="map-editor-hint">
+                    «Указать стену» → кликни клетку тайной стены (_) на этой же карте.
+                  </p>
+                  {leverLink ? (
+                    <div className="map-editor-door-summary">
+                      <span>Стена:</span>
+                      <strong>
+                        {leverLink.wallX},{leverLink.wallY}
+                      </strong>
+                    </div>
+                  ) : (
+                    <p className="map-editor-hint">Связь не настроена.</p>
+                  )}
+                  <div className="map-editor-door-actions">
+                    <button
+                      type="button"
+                      className="map-editor-btn map-editor-btn--primary"
+                      onClick={beginWallPick}
+                    >
+                      Указать стену →
+                    </button>
+                    <button
+                      type="button"
+                      className="map-editor-btn"
+                      disabled={!leverLink}
+                      onClick={jumpToWall}
+                    >
+                      Показать стену
+                    </button>
+                  </div>
+                  <button type="button" className="settings-item" onClick={clearLever}>
+                    Сбросить связь
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1811,6 +1985,45 @@ export function MapEditor() {
                         pendingExitJump.current = { x: link.exitX, y: link.exitY };
                         setMapId(link.to);
                         setStatus(`Выход двери ${d.x},${d.y} на «${mapLabels[link.to] ?? link.to}»`);
+                      }}
+                    >
+                      ⇢
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="map-editor-bottom-panel">
+          <div className="map-editor-label">Рычаги на карте ({leverCells.length})</div>
+          <ul className="map-editor-door-list map-editor-door-list--horizontal">
+            {leverCells.length === 0 && <li>— нет ! —</li>}
+            {leverCells.map((d) => {
+              const key = `${d.x},${d.y}`;
+              const link = meta.levers?.[key];
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    className="map-editor-linkish"
+                    onClick={() => {
+                      setMode('select');
+                      setSelected({ x: d.x, y: d.y });
+                    }}
+                  >
+                    ! {d.x},{d.y}
+                    {link ? ` → _ @ ${link.wallX},${link.wallY}` : ' (нет связи)'}
+                  </button>
+                  {link && (
+                    <button
+                      type="button"
+                      className="map-editor-linkish map-editor-door-jump"
+                      title="Показать тайную стену"
+                      onClick={() => {
+                        playSfx('ui_click');
+                        setSelected({ x: link.wallX, y: link.wallY });
+                        setStatus(`Стена рычага ${d.x},${d.y} @ ${link.wallX},${link.wallY}`);
                       }}
                     >
                       ⇢

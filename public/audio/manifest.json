@@ -102,7 +102,9 @@
       "/audio/sfx/sfx_dungeon_ambient_02.ogg",
       "/audio/sfx/sfx_dungeon_ambient_03.ogg"
     ],
-    "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg"
+    "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg",
+    "lever_open": "/audio/sfx/sfx_lever_open.ogg",
+    "lever_close": "/audio/sfx/sfx_lever_close.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -414,6 +416,14 @@
     "ui_menu_select": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (бутылка).wav",
       "hash": "3d7a2ef846e63e383f4c"
+    },
+    "lever_open": {
+      "inbox": "Шоты/Архивные звуки и исходники/С ОПЗэдки/Багровая башня - Дверь 3 (тайный ход в каменной стене).wav",
+      "hash": "b125a6461d7a2173a8d2"
+    },
+    "lever_close": {
+      "inbox": "Шоты/Архивные звуки и исходники/С ОПЗэдки/Багровая башня - Дверь 4 (тайник в каменной стене).wav",
+      "hash": "021a17a7e7f767748abc"
     }
   }
 }

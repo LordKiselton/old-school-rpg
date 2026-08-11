@@ -2278,17 +2278,18 @@ body {
   text-transform: uppercase;
 }
 
-/* === Door prompt modal (D.12 minimal) === */
+/* === Interact prompts (door / chest / campfire) === */
 
-.door-prompt {
+.door-prompt,
+.interact-prompt {
   display: flex;
   background: var(--ui-bg-sunken);
   border: 2px solid var(--accent-bright);
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.8);
   width: min(720px, 94vw);
-  /* Fixed footprint — art + blurb + strip + note + up to 5 action rows. */
-  height: 480px;
-  max-height: 92vh;
+  /* Fluid height: grow with contextual actions, never scroll. */
+  height: auto;
+  max-height: min(560px, 92vh);
   overflow: hidden;
 }
 
@@ -2296,32 +2297,35 @@ body {
   flex-shrink: 0;
   background: var(--ui-bg-sunken);
   border-right: 2px solid var(--ui-border);
-  width: 220px;
+  width: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 8px;
+  align-self: stretch;
+  min-height: 0;
 }
 
 .door-prompt-art img {
   max-width: 100%;
-  max-height: 100%;
+  max-height: min(280px, 50vh);
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
 .door-prompt-body {
   flex: 1;
-  padding: 22px 26px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  min-height: 0;
 }
 
 .door-prompt-body h2 {
   color: var(--accent-bright);
-  font-size: 25px;
+  font-size: 23px;
   letter-spacing: 2px;
   margin: 0;
   flex-shrink: 0;
@@ -2329,38 +2333,38 @@ body {
 
 .door-prompt-text {
   color: var(--ui-muted);
-  font-size: 18px;
+  font-size: 16px;
   font-style: italic;
-  line-height: 1.45;
+  line-height: 1.4;
   margin: 0;
-  min-height: 3.2em;
+  min-height: 0;
   flex-shrink: 0;
 }
 
 .check-strip-slot {
   flex-shrink: 0;
-  min-height: 58px;
+  min-height: 52px;
 }
 .check-strip-slot.is-hidden {
-  visibility: hidden;
+  display: none;
 }
 
 .door-prompt-note {
   flex-shrink: 0;
-  min-height: 1.4em;
+  min-height: 1.2em;
 }
 
 .door-prompt-buttons {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin-top: auto;
 }
 
-/* Fixed row: empty when inactive so the stack never reflows. */
+/* Action row — only mounted when relevant to this object state. */
 .door-btn-slot {
   width: 100%;
-  min-height: 48px;
+  min-height: 42px;
   flex: 0 0 auto;
 }
 
@@ -2372,11 +2376,11 @@ body {
 .door-btn {
   flex: 0 0 auto;
   width: 100%;
-  min-height: 48px;
+  min-height: 42px;
   background: var(--ui-bg-raised);
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
-  padding: 10px 14px;
+  padding: 8px 12px;
   cursor: pointer;
   font-family: inherit;
   font-size: 19px;

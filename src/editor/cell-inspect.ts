@@ -89,6 +89,21 @@ export function describeCell(
         { key: 'Связь', value: 'не настроена' },
       );
     }
+  } else if (ch === '!') {
+    const link = meta.levers?.[`${x},${y}`];
+    properties.push({ key: 'Тип', value: 'Рычаг (механика)' });
+    if (link) {
+      properties.push(
+        { key: 'Тайная стена', value: `${link.wallX}, ${link.wallY}` },
+      );
+    } else {
+      properties.push({ key: 'Связь', value: 'не настроена' });
+    }
+  } else if (ch === '_') {
+    properties.push(
+      { key: 'Тип', value: 'Тайная стена' },
+      { key: 'Поведение', value: 'пока обычная стена (runtime позже)' },
+    );
   } else if (DOOR_BUILTIN[ch]) {
     properties.push(...DOOR_BUILTIN[ch]!);
   } else if (CHEST_PROPS[ch]) {

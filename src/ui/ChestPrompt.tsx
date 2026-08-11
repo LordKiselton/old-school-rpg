@@ -1,7 +1,10 @@
 /**
  * Interaction modal for locked / trapped chests. Skill-check world effects
- * apply only after the strip reveal. All actions stay visible; unavailable
- * ones are disabled in place so the layout never jumps.
+ * apply only after the strip reveal.
+ *
+ * Actions that cannot apply to this chest state are omitted (disarm with no
+ * trap, force with an open lock). “Unavailable right now” (no rogue) stays
+ * mounted and disabled within a given state.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
@@ -106,6 +109,12 @@ export function ChestPrompt() {
   const canDisarm = !v.broken && v.trapActive;
   const canPick = !v.broken && v.locked;
 
+  const showDisarm = v.trapActive;
+  const showRisk = v.trapActive && !sealed;
+  const showPick = v.locked && !v.broken;
+  const showForce = sealed;
+  const showCheck = showDisarm || showPick || showForce;
+
   const previewDc = v.trapActive && !v.broken && !v.locked ? TRAP_DC
     : v.locked && !v.broken ? LOCK_DC
       : FORCE_DC;
@@ -153,7 +162,7 @@ export function ChestPrompt() {
 
   return (
     <div className={`overlay-root ${phase}`} onClick={click(close)}>
-      <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
+      <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={def.spritePath} alt="" />
         </div>
@@ -161,17 +170,19 @@ export function ChestPrompt() {
           <h2>Сундук</h2>
           <p className="door-prompt-text">{chestBlurb(v)}</p>
 
-          <div className="check-strip-slot">
-            <CheckStrip
-              dc={play ? stripDc : previewDc}
-              statLabel={play ? stripLabel : previewLabel}
-              play={play}
-              onDone={onStripDone}
-            />
+          <div className={`check-strip-slot${showCheck ? '' : ' is-hidden'}`}>
+            {showCheck && (
+              <CheckStrip
+                dc={play ? stripDc : previewDc}
+                statLabel={play ? stripLabel : previewLabel}
+                play={play}
+                onDone={onStripDone}
+              />
+            )}
           </div>
 
           <div className="door-prompt-buttons">
-            <PromptActionSlot>
+            <PromptActionSlot when={showDisarm}>
               <button
                 className="door-btn"
                 disabled={!canDisarm || !rogue || busy}
@@ -188,7 +199,7 @@ export function ChestPrompt() {
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showPick}>
               <button
                 className="door-btn"
                 disabled={!canPick || !rogue || busy}
@@ -216,7 +227,7 @@ export function ChestPrompt() {
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showRisk}>
               <button
                 className="door-btn risky"
                 disabled={!canRisk || busy}
@@ -231,20 +242,20 @@ export function ChestPrompt() {
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showForce}>
               <button
                 className="door-btn risky"
-                disabled={!sealed || !bruiser || busy}
+                disabled={!bruiser || busy}
                 title={forceTitle}
                 onClick={click(() => runCheck(forceChest(prop.id)))}
               >
                 <span className="door-btn-main">
                   Выломать силой
-                  {sealed && bruiser && (
+                  {bruiser && (
                     <span className="chest-chance"> {successChance(bruiser.attributes.str, FORCE_DC)}%</span>
                   )}
                 </span>
-                {sealed && bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
+                {bruiser && <span className="door-btn-hero">{bruiser.name}</span>}
               </button>
             </PromptActionSlot>
 

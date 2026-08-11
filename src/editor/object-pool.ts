@@ -1,10 +1,16 @@
-/** Staging pool for map objects — preserves glyphs + door links when redrawing maps. */
+/** Staging pool for map objects — preserves glyphs + door/lever links when redrawing maps. */
 
 import { GLYPH_BY_CHAR } from './glyphs';
 import { getCell, setCell, floodFill } from './map-grid';
-import { FACING_LABELS, type MapDoorLink, type MapMetaFile } from './map-meta';
+import {
+  FACING_LABELS,
+  type MapDoorLink,
+  type MapLeverLink,
+  type MapMetaFile,
+} from './map-meta';
 
 const WALL_PLACEHOLDER = new Set(['#', 'H']);
+const MECHANICS_GLYPHS = new Set(['!', '_']);
 
 export interface StashedObject {
   id: string;
@@ -15,6 +21,7 @@ export interface StashedObject {
   originY: number;
   stashedAt: string;
   doorLink?: MapDoorLink;
+  leverLink?: MapLeverLink;
   /** Short human-readable note (door target, etc.). */
   summary?: string;
 }
@@ -31,6 +38,7 @@ export interface HeldObject {
   originX: number;
   originY: number;
   doorLink?: MapDoorLink;
+  leverLink?: MapLeverLink;
   /** Set when picked from pool — template stays in pool after place. */
   poolId?: string;
 }
@@ -72,6 +80,13 @@ export function parseStash(raw: unknown): ObjectStashFile {
         };
       }
     }
+    const ll = o.leverLink;
+    if (ll && typeof ll === 'object') {
+      const l = ll as Record<string, unknown>;
+      if (typeof l.wallX === 'number' && typeof l.wallY === 'number') {
+        item.leverLink = { wallX: l.wallX, wallY: l.wallY };
+      }
+    }
     items.push(item);
   }
   return { version: 1, items };
@@ -84,25 +99,31 @@ export function isStashable(ch: string): boolean {
   return def.category !== 'geometry';
 }
 
-export function cellAfterRemove(_ch: string): string {
+export function cellAfterRemove(ch: string): string {
+  if (MECHANICS_GLYPHS.has(ch) || GLYPH_BY_CHAR[ch]?.category === 'decor' || ch === '*') {
+    return '#';
+  }
   return '.';
 }
 
 export function canPlaceAt(glyph: string, targetCh: string): boolean {
   const def = GLYPH_BY_CHAR[glyph];
-  if (def?.category === 'decor') {
-    return WALL_PLACEHOLDER.has(targetCh) || targetCh === '.';
+  if (def?.category === 'decor' || MECHANICS_GLYPHS.has(glyph)) {
+    return WALL_PLACEHOLDER.has(targetCh) || targetCh === '.' || MECHANICS_GLYPHS.has(targetCh);
   }
   return targetCh === '.';
 }
 
 export function stashSummary(
-  item: Pick<StashedObject, 'glyph' | 'doorLink'>,
+  item: Pick<StashedObject, 'glyph' | 'doorLink' | 'leverLink'>,
   mapLabels: Record<string, string>,
 ): string {
   if (item.glyph === 'D' && item.doorLink) {
     const dest = mapLabels[item.doorLink.to] ?? item.doorLink.to;
     return `→ ${dest} @ ${item.doorLink.exitX},${item.doorLink.exitY} ${FACING_LABELS[item.doorLink.exitFacing]}`;
+  }
+  if (item.glyph === '!' && item.leverLink) {
+    return `→ стена @ ${item.leverLink.wallX},${item.leverLink.wallY}`;
   }
   const chestHints: Record<string, string> = {
     C: 'loot: common',
@@ -123,6 +144,7 @@ export function makeStashedObject(
   y: number,
   doorLink: MapDoorLink | undefined,
   mapLabels: Record<string, string>,
+  leverLink?: MapLeverLink,
 ): StashedObject {
   const label = GLYPH_BY_CHAR[glyph]?.label ?? glyph;
   const item: StashedObject = {
@@ -134,6 +156,7 @@ export function makeStashedObject(
     originY: y,
     stashedAt: new Date().toISOString(),
     doorLink: doorLink ? { ...doorLink } : undefined,
+    leverLink: leverLink ? { ...leverLink } : undefined,
   };
   const sum = stashSummary(item, mapLabels);
   if (sum) item.summary = sum;
@@ -148,6 +171,7 @@ export function heldFromStashed(item: StashedObject): HeldObject {
     originX: item.originX,
     originY: item.originY,
     doorLink: item.doorLink ? { ...item.doorLink } : undefined,
+    leverLink: item.leverLink ? { ...item.leverLink } : undefined,
     poolId: item.id,
   };
 }
@@ -163,6 +187,19 @@ export function findStashableCells(lines: string[]): { x: number; y: number; ch:
   return out;
 }
 
+function linksAt(
+  meta: MapMetaFile,
+  ch: string,
+  x: number,
+  y: number,
+): { doorLink?: MapDoorLink; leverLink?: MapLeverLink } {
+  const key = `${x},${y}`;
+  return {
+    doorLink: ch === 'D' ? meta.doors[key] : undefined,
+    leverLink: ch === '!' ? meta.levers?.[key] : undefined,
+  };
+}
+
 export function copyAt(
   lines: string[],
   meta: MapMetaFile,
@@ -173,8 +210,7 @@ export function copyAt(
 ): StashedObject | null {
   const ch = getCell(lines, x, y);
   if (!isStashable(ch)) return null;
-  const key = `${x},${y}`;
-  const doorLink = ch === 'D' ? meta.doors[key] : undefined;
+  const { doorLink, leverLink } = linksAt(meta, ch, x, y);
   return makeStashedObject(
     ch,
     mapId,
@@ -182,6 +218,7 @@ export function copyAt(
     y,
     doorLink ? { ...doorLink } : undefined,
     mapLabels,
+    leverLink ? { ...leverLink } : undefined,
   );
 }
 
@@ -193,8 +230,7 @@ export function copyAllFromMap(
 ): StashedObject[] {
   return findStashableCells(lines).map(({ x, y }) => {
     const ch = getCell(lines, x, y);
-    const key = `${x},${y}`;
-    const doorLink = ch === 'D' ? meta.doors[key] : undefined;
+    const { doorLink, leverLink } = linksAt(meta, ch, x, y);
     return makeStashedObject(
       ch,
       mapId,
@@ -202,6 +238,7 @@ export function copyAllFromMap(
       y,
       doorLink ? { ...doorLink } : undefined,
       mapLabels,
+      leverLink ? { ...leverLink } : undefined,
     );
   });
 }
@@ -211,30 +248,42 @@ export function extractAt(
   meta: MapMetaFile,
   x: number,
   y: number,
-): { glyph: string; doorLink?: MapDoorLink; lines: string[]; meta: MapMetaFile } | null {
+): {
+  glyph: string;
+  doorLink?: MapDoorLink;
+  leverLink?: MapLeverLink;
+  lines: string[];
+  meta: MapMetaFile;
+} | null {
   const ch = getCell(lines, x, y);
   if (!isStashable(ch)) return null;
 
   const key = `${x},${y}`;
-  const doorLink = ch === 'D' ? meta.doors[key] : undefined;
+  const { doorLink, leverLink } = linksAt(meta, ch, x, y);
   const nextLines = setCell(lines, x, y, cellAfterRemove(ch));
 
   let nextMeta = meta;
   if (ch === 'D' && meta.doors[key]) {
     const doors = { ...meta.doors };
     delete doors[key];
-    nextMeta = { doors };
+    nextMeta = { ...nextMeta, doors };
+  }
+  if (ch === '!' && meta.levers?.[key]) {
+    const levers = { ...meta.levers };
+    delete levers[key];
+    nextMeta = { ...nextMeta, levers };
   }
 
   return {
     glyph: ch,
     doorLink: doorLink ? { ...doorLink } : undefined,
+    leverLink: leverLink ? { ...leverLink } : undefined,
     lines: nextLines,
     meta: nextMeta,
   };
 }
 
-/** Remove cell content; clears door meta for zone doors. */
+/** Remove cell content; clears door/lever meta for zone doors / levers. */
 export function clearCellAt(
   lines: string[],
   meta: MapMetaFile,
@@ -281,15 +330,25 @@ export function clearFloodAt(
 ): { lines: string[]; meta: MapMetaFile } {
   const target = getCell(lines, x, y);
   if (target === '.') return { lines, meta };
-  const nextLines = floodFill(lines, x, y, '.');
+  const fill = MECHANICS_GLYPHS.has(target) || GLYPH_BY_CHAR[target]?.category === 'decor' || target === '*'
+    ? '#'
+    : '.';
+  const nextLines = floodFill(lines, x, y, fill);
   const doors = { ...meta.doors };
   for (const key of Object.keys(doors)) {
     const [dx, dy] = key.split(',').map(Number) as [number, number];
-    if (getCell(lines, dx, dy) === 'D' && getCell(nextLines, dx, dy) === '.') {
+    if (getCell(lines, dx, dy) === 'D' && getCell(nextLines, dx, dy) !== 'D') {
       delete doors[key];
     }
   }
-  return { lines: nextLines, meta: { doors } };
+  const levers = { ...(meta.levers ?? {}) };
+  for (const key of Object.keys(levers)) {
+    const [lx, ly] = key.split(',').map(Number) as [number, number];
+    if (getCell(lines, lx, ly) === '!' && getCell(nextLines, lx, ly) !== '!') {
+      delete levers[key];
+    }
+  }
+  return { lines: nextLines, meta: { ...meta, doors, levers } };
 }
 
 export function placeHeld(
@@ -310,9 +369,21 @@ export function placeHeld(
   if (held.glyph === 'D' && held.doorLink) {
     const key = `${x},${y}`;
     nextMeta = {
+      ...meta,
       doors: {
         ...meta.doors,
         [key]: { ...held.doorLink },
+      },
+    };
+  }
+
+  if (held.glyph === '!' && held.leverLink) {
+    const key = `${x},${y}`;
+    nextMeta = {
+      ...nextMeta,
+      levers: {
+        ...(nextMeta.levers ?? {}),
+        [key]: { ...held.leverLink },
       },
     };
   }
@@ -336,7 +407,7 @@ export function stashAllOnMap(
     const ex = extractAt(nextLines, nextMeta, x, y);
     if (!ex) continue;
     items.push(
-      makeStashedObject(ex.glyph, mapId, x, y, ex.doorLink, mapLabels),
+      makeStashedObject(ex.glyph, mapId, x, y, ex.doorLink, mapLabels, ex.leverLink),
     );
     nextLines = ex.lines;
     nextMeta = ex.meta;

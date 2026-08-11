@@ -131,6 +131,8 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'bump_wall', kind: 'sfx', label: 'Упор в стену', fileStem: 'sfx_bump_wall', group: 'Мир', planned: true },
   { id: 'campfire_rest', kind: 'sfx', label: 'Отдых у костра', fileStem: 'sfx_campfire_rest', group: 'Мир' },
   { id: 'loot_gain', kind: 'sfx', label: 'Лут / золото', fileStem: 'sfx_loot_gain', group: 'Мир' },
+  { id: 'lever_open', kind: 'sfx', label: 'Рычаг — открыть проход', fileStem: 'sfx_lever_open', group: 'Мир' },
+  { id: 'lever_close', kind: 'sfx', label: 'Рычаг — закрыть проход', fileStem: 'sfx_lever_close', group: 'Мир' },
   { id: 'save', kind: 'sfx', label: 'Сохранение', fileStem: 'sfx_save', group: 'Мир', planned: true },
   { id: 'level_up', kind: 'sfx', label: 'Уровень вверх', fileStem: 'sfx_level_up', group: 'Мир' },
   { id: 'quest_start', kind: 'sfx', label: 'Старт квеста', fileStem: 'sfx_quest_start', group: 'Мир' },

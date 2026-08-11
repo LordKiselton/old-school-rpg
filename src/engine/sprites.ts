@@ -108,28 +108,47 @@ export function getSpriteAlphaMap(url: string): { w: number; h: number; a: Uint8
   const cached = alphaCache.get(src);
   if (cached !== undefined) return cached;
 
-  const canvas = processedCache.get(src);
-  if (!canvas) return null;
+  const fromCanvas = (canvas: HTMLCanvasElement) => {
+    const w = canvas.width;
+    const h = canvas.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      alphaCache.set(src, null);
+      return null;
+    }
+    let data: Uint8ClampedArray;
+    try {
+      data = ctx.getImageData(0, 0, w, h).data;
+    } catch {
+      alphaCache.set(src, null);
+      return null;
+    }
+    const a = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3];
+    const entry = { w, h, a };
+    alphaCache.set(src, entry);
+    return entry;
+  };
 
-  const w = canvas.width;
-  const h = canvas.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    alphaCache.set(src, null);
-    return null;
+  const processed = processedCache.get(src);
+  if (processed) return fromCanvas(processed);
+
+  // Transparent PNGs that skip chroma still need an alpha map for hover/click.
+  const img = sourceCache.get(src);
+  if (img && img.complete && img.naturalWidth > 0) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      alphaCache.set(src, null);
+      return null;
+    }
+    ctx.drawImage(img, 0, 0);
+    return fromCanvas(c);
   }
-  let data: Uint8ClampedArray;
-  try {
-    data = ctx.getImageData(0, 0, w, h).data;
-  } catch {
-    alphaCache.set(src, null);
-    return null;
-  }
-  const a = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3];
-  const entry = { w, h, a };
-  alphaCache.set(src, entry);
-  return entry;
+
+  return null;
 }
 
 export function waitForAsset(url: string, onSettle: () => void): void {

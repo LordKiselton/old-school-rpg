@@ -33,7 +33,7 @@ export function CampfirePrompt() {
 
   return (
     <div className={`overlay-root ${phase}`} onClick={() => { playSfx('ui_click'); close(); }}>
-      <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
+      <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={PROPS.campfire.spritePath} alt="" />
         </div>

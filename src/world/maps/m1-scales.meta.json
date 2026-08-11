@@ -6,5 +6,11 @@
       "exitY": 16,
       "exitFacing": 0
     }
+  },
+  "levers": {
+    "4,29": {
+      "wallX": 4,
+      "wallY": 26
+    }
   }
 }

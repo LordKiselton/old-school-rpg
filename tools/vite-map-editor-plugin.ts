@@ -115,7 +115,32 @@ function handle(
     return true;
   }
 
-  if (url.startsWith('/__map-editor/load') && req.method === 'GET') {
+  if (url === '/__map-editor/load-all' && req.method === 'GET') {
+    const out: Record<string, { text: string; meta: unknown }> = {};
+    for (const m of readRegistry().maps) {
+      const txtPath = join(MAPS_DIR, `${m.file}.txt`);
+      if (!existsSync(txtPath)) continue;
+      const text = readFileSync(txtPath, 'utf8');
+      const metaPath = join(MAPS_DIR, `${m.file}.meta.json`);
+      let meta: unknown = { doors: {} };
+      if (existsSync(metaPath)) {
+        try {
+          meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+        } catch {
+          meta = { doors: {} };
+        }
+      }
+      out[m.id] = { text, meta };
+    }
+    sendJson(res, 200, { maps: out });
+    return true;
+  }
+
+  if (url.startsWith('/__map-editor/load?') || url === '/__map-editor/load') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: 'GET only' });
+      return true;
+    }
     const id = new URL(url, 'http://local').searchParams.get('id') ?? '';
     const txtPath = mapTxtPath(id);
     if (!txtPath || !existsSync(txtPath)) {
@@ -236,27 +261,6 @@ function handle(
         sendJson(res, 500, { error: String(e) });
       }
     })();
-    return true;
-  }
-
-  if (url === '/__map-editor/load-all' && req.method === 'GET') {
-    const out: Record<string, { text: string; meta: unknown }> = {};
-    for (const m of readRegistry().maps) {
-      const txtPath = join(MAPS_DIR, `${m.file}.txt`);
-      if (!existsSync(txtPath)) continue;
-      const text = readFileSync(txtPath, 'utf8');
-      const metaPath = join(MAPS_DIR, `${m.file}.meta.json`);
-      let meta: unknown = { doors: {} };
-      if (existsSync(metaPath)) {
-        try {
-          meta = JSON.parse(readFileSync(metaPath, 'utf8'));
-        } catch {
-          meta = { doors: {} };
-        }
-      }
-      out[m.id] = { text, meta };
-    }
-    sendJson(res, 200, { maps: out });
     return true;
   }
 

@@ -5,6 +5,13 @@
       "exitX": 36,
       "exitY": 15,
       "exitFacing": 3
+    },
+    "16,5": {
+      "to": "m1-bayun",
+      "exitX": 17,
+      "exitY": 2,
+      "exitFacing": 1
     }
-  }
+  },
+  "levers": {}
 }

@@ -210,8 +210,8 @@ export function Viewport() {
         // slots + staging ranks (depth ≤ ~5); farther props stay for scenery.
         const PROP_FADE_NEAR_SQ = 28;
         for (const p of props) {
-          // Doors render as wall-mounted tile texture, not floor billboards.
-          if (p.type === 'door') continue;
+          // Doors + levers render as wall-mounted textures, not floor billboards.
+          if (p.type === 'door' || p.type === 'lever') continue;
           const near = (p.x - logical.x) ** 2 + (p.y - logical.y) ** 2 <= PROP_FADE_NEAR_SQ;
           const alpha = near ? 1 - hideBlend : 1;
           if (alpha < 0.02) continue; // fully faded out during combat

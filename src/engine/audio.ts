@@ -34,6 +34,8 @@ export type SfxId =
   | 'level_up'
   | 'campfire_rest'
   | 'loot_gain'
+  | 'lever_open'
+  | 'lever_close'
   | 'hero_ko'
   | 'item_potion_drink';
 
@@ -89,6 +91,8 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   level_up: '/audio/sfx/sfx_level_up.ogg',
   campfire_rest: '',
   loot_gain: '',
+  lever_open: '',
+  lever_close: '',
   hero_ko: '/audio/sfx/sfx_hero_ko.ogg',
   item_potion_drink: [
     '/audio/sfx/sfx_item_potion_drink.ogg',

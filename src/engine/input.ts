@@ -255,6 +255,13 @@ function tryMove(nx: number, ny: number, move: MoveAction) {
         (p) => p.type === 'door' && p.x === nx && p.y === ny,
       );
       if (doorProp) game.promptDoor(doorProp.id);
+    } else if (tile === 'wall') {
+      const leverProp = game.props.find(
+        (p) => p.type === 'lever' && p.x === nx && p.y === ny,
+      );
+      if (leverProp) {
+        game.toggleLeverAt(nx, ny);
+      }
     }
     bumpIfEnabled(bumpDir);
     return;

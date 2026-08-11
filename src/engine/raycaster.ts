@@ -533,12 +533,19 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     const darkness = 1 - fade * sideShade * AMBIENT;
 
     // Torch walls / decorative twins render with the biome's wall texture twin.
+    // Lever overlays keep the base stone face and draw the lever PNG on top
+    // (alpha margins — same pattern as doors).
     const decalId = hitTile === 'wall' ? map.wallDecals.get(hitIdx) : undefined;
     const decalImg = decalId ? decalImgs.get(decalId) : undefined;
+    const isLeverOverlay = decalId === 'lever' || decalId === 'leverOpen';
     const isTorchWall =
       hitTile === 'wall' && torchReady && map.torchWalls.has(hitIdx);
-    const faceImg = isTorchWall ? torchImg! : decalImg ? decalImg : wallImg;
-    const faceReady = isTorchWall || !!decalImg ? true : wallReady;
+    const faceImg = isTorchWall
+      ? torchImg!
+      : decalImg && !isLeverOverlay
+        ? decalImg
+        : wallImg;
+    const faceReady = isTorchWall || (decalImg && !isLeverOverlay) ? true : wallReady;
 
     // wallHit = texture U-coord at the hit point. The mirror flag matches the
     // ray side so neighbouring columns sample left↔right coherently.
@@ -609,6 +616,20 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
       if (img) {
         drawTexCol(img, uToTexX(imageWidth(img)), imageHeight(img), floorLineF - lineHeightF, floorLineF, x, occlTop);
       }
+    }
+
+    // Lever overlay — full wall-face UV like other wall art; plate position is
+    // authored in the PNG (new-wall-lever-1 / -2). Transparent margins show stone.
+    if (isLeverOverlay && decalImg && wallDstH > 0) {
+      drawTexCol(
+        decalImg,
+        uToTexX(imageWidth(decalImg)),
+        imageHeight(decalImg),
+        wallTopF,
+        floorLineF,
+        x,
+        occlTop,
+      );
     }
 
     // Wall-topper silhouette — drawn ABOVE the wall column, sampled with the

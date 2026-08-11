@@ -1,7 +1,11 @@
 /**
  * Door interaction modal. After a successful skill check the door unlocks and
- * the final action is «Открыть» (no auto-traverse). All actions stay visible;
- * unavailable ones are disabled in place so the layout never jumps.
+ * the final action is «Открыть» (no auto-traverse).
+ *
+ * Actions that cannot apply to this door type/state are omitted (quest key on a
+ * normal door, pick/bash on an unlocked door). “Unavailable right now” (no key
+ * in inventory, no rogue) stays mounted and disabled so the stack does not jump
+ * within a given state.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
@@ -116,10 +120,11 @@ export function DoorPrompt() {
   const questKeyName = questKeyId ? ITEMS[questKeyId]?.name ?? 'особый ключ' : 'особый ключ';
 
   const canOpen = !v.isQuest && !v.locked;
-  const canQuest = v.isQuest;
-  const canKey = !v.isQuest && v.locked;
   const canPick = !v.isQuest && v.locked && !v.jammed;
   const canBash = !v.isQuest && v.locked;
+  /** Show lock tools only while this door still needs unlocking. */
+  const showLockTools = !v.isQuest && v.locked;
+  const showQuestKey = v.isQuest;
 
   const artSrc = v.isQuest ? '/sprites/props/door-monster-closed.png' : def.spritePath;
   const showCheck = !v.isQuest && (v.locked || v.jammed);
@@ -156,7 +161,7 @@ export function DoorPrompt() {
 
   return (
     <div className={`overlay-root ${phase}`} onClick={() => { if (!busy) { playSfx('ui_click'); closeDoorPrompt(); } }}>
-      <div className="door-prompt" onClick={(e) => e.stopPropagation()}>
+      <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
           <img src={artSrc} alt="" />
         </div>
@@ -186,70 +191,56 @@ export function DoorPrompt() {
           </div>
 
           <div className="door-prompt-buttons">
-            <PromptActionSlot>
+            <PromptActionSlot when={!v.isQuest}>
               <button
                 className="door-btn primary"
                 disabled={!canOpen || busy}
-                title={canOpen ? '' : v.isQuest ? 'Нужен особый ключ' : 'Сначала отоприте дверь'}
+                title={canOpen ? '' : 'Сначала отоприте дверь'}
                 onClick={click(() => openDoor(doorPropId))}
               >
                 <span className="door-btn-main">Открыть</span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showQuestKey}>
               <button
                 className="door-btn primary"
-                disabled={!canQuest || !hasQuestKey || busy}
-                title={
-                  !canQuest
-                    ? 'Не эта дверь'
-                    : hasQuestKey
-                      ? ''
-                      : `Нужен предмет: ${questKeyName}`
-                }
+                disabled={!hasQuestKey || busy}
+                title={hasQuestKey ? '' : `Нужен предмет: ${questKeyName}`}
                 onClick={click(() => {
                   const r = unlockDoor(doorPropId);
                   setKeyNote(r.text);
                 })}
               >
                 <span className="door-btn-main">
-                  {canQuest
-                    ? (hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`)
-                    : 'Особый ключ'}
+                  {hasQuestKey ? `Открыть · ${questKeyName}` : `Нужен: ${questKeyName}`}
                 </span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showLockTools}>
               <button
                 className="door-btn primary"
-                disabled={!canKey || silverKeys < 1 || busy}
-                title={
-                  !canKey
-                    ? (v.isQuest ? 'Не подходит к этой двери' : 'Дверь уже открыта')
-                    : silverKeys < 1
-                      ? 'Нет серебряного ключа'
-                      : ''
-                }
+                disabled={silverKeys < 1 || busy}
+                title={silverKeys < 1 ? 'Нет серебряного ключа' : ''}
                 onClick={click(() => {
                   const r = unlockDoor(doorPropId);
                   setKeyNote(r.text);
                 })}
               >
                 <span className="door-btn-main">
-                  Серебряный ключ{canKey && silverKeys > 0 ? ` (${silverKeys})` : ''}
+                  Серебряный ключ{silverKeys > 0 ? ` (${silverKeys})` : ''}
                 </span>
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showLockTools}>
               <button
                 className="door-btn"
                 disabled={!canPick || !rogue || busy}
                 title={
                   !canPick
-                    ? (v.isQuest ? 'Отмычка тут бессильна' : v.jammed ? 'Замок заклинило' : 'Дверь уже открыта')
+                    ? (v.jammed ? 'Замок заклинило' : 'Дверь уже открыта')
                     : !rogue
                       ? 'Нужен плут'
                       : `Шанс ${successChance(rogue.attributes.dex, DOOR_LOCK_DC)}%`
@@ -266,13 +257,13 @@ export function DoorPrompt() {
               </button>
             </PromptActionSlot>
 
-            <PromptActionSlot>
+            <PromptActionSlot when={showLockTools}>
               <button
                 className="door-btn risky"
                 disabled={!canBash || !bruiser || busy}
                 title={
                   !canBash
-                    ? (v.isQuest ? 'Силой не взять' : 'Дверь уже открыта')
+                    ? 'Дверь уже открыта'
                     : !bruiser
                       ? 'Некому ломать'
                       : `Шанс ${successChance(bruiser.attributes.str, FORCE_DC)}%`

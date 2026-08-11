@@ -5,6 +5,7 @@
     { "id": "m1-bayun", "file": "m1-bayun", "label": "Логово Баюна" },
     { "id": "m1-garrison", "file": "m1-garrison", "label": "Казематы Низвержения" },
     { "id": "m1-minotaur", "file": "m-minotaur", "label": "Яма Минотавра" },
-    { "id": "m1-crimson", "file": "m-crimson", "label": "Чертог Колдуна Маски" }
+    { "id": "m1-crimson", "file": "m-crimson", "label": "Чертог Колдуна Маски" },
+    { "id": "test-room", "file": "m-test-room", "label": "Тестовая комната" }
   ]
 }

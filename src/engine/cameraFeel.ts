@@ -18,6 +18,8 @@ export interface BumpDir {
 const BUMP_DURATION_MS = 170;
 const KICK_DURATION_MS = 220;
 const KICK_AMP_Y = 10;
+const RUMBLE_DURATION_MS = 560;
+const RUMBLE_AMP = 5;
 
 interface Bump {
   t0: number;
@@ -32,8 +34,17 @@ interface Kick {
   magnitude: number;
 }
 
+interface Rumble {
+  t0: number;
+  duration: number;
+  magnitude: number;
+  /** Prefer horizontal slide feel (−1..1). */
+  biasX: number;
+}
+
 let bump: Bump | null = null;
 let kick: Kick | null = null;
+let rumble: Rumble | null = null;
 
 /** Short lurch toward the blocked tile, then spring back. */
 export function startWallBump(dir: BumpDir) {
@@ -51,6 +62,16 @@ export function startHitKick(magnitude = 1) {
     t0: performance.now(),
     duration: KICK_DURATION_MS,
     magnitude: Math.max(0.2, magnitude),
+  };
+}
+
+/** Light screen rumble — secret wall sliding open/closed. */
+export function startSecretSlideFeel(opts?: { magnitude?: number; biasX?: number }) {
+  rumble = {
+    t0: performance.now(),
+    duration: RUMBLE_DURATION_MS,
+    magnitude: Math.max(0.2, opts?.magnitude ?? 0.55),
+    biasX: opts?.biasX ?? 0,
   };
 }
 
@@ -81,6 +102,19 @@ export function sampleCameraFeel(now: number): CameraOffset {
       const pulse = Math.sin(Math.min(1, t * 1.6) * Math.PI);
       y += pulse * decay * KICK_AMP_Y * kick.magnitude;
       x += (Math.sin(t * Math.PI * 3) * 0.35) * decay * KICK_AMP_Y * kick.magnitude;
+    }
+  }
+
+  if (rumble) {
+    const t = (now - rumble.t0) / rumble.duration;
+    if (t >= 1) {
+      rumble = null;
+    } else {
+      const decay = (1 - t) * (1 - t);
+      const mag = RUMBLE_AMP * rumble.magnitude * decay;
+      // A couple of quick horizontal shakes + tiny vertical chatter.
+      x += (Math.sin(t * Math.PI * 5) + rumble.biasX * Math.sin(t * Math.PI)) * mag;
+      y += Math.sin(t * Math.PI * 7) * mag * 0.35;
     }
   }
 

@@ -11,7 +11,11 @@ export type WallDecalId =
   | 'weapons'
   | 'shelf'
   | 'grille'
-  | 'relief';
+  | 'relief'
+  /** Wall-mounted lever overlay (alpha on stone). */
+  | 'lever'
+  /** Same plate as `lever`, handle down. */
+  | 'leverOpen';
 
 export type Tile = 'wall' | 'floor' | 'door';
 
@@ -71,6 +75,8 @@ export interface GameMap {
   torchWalls: Set<number>;
   /** Wall-tile indices → decorative twin (no light). See art/wall-decals.md. */
   wallDecals: Map<number, WallDecalId>;
+  /** Wall cells that are secret passages (glyph `_`) — may open to floor. */
+  secretWalls: Set<number>;
   /** Door-tile indices that are quest doors — rendered with the biome's
    *  `doorQuest` texture instead of the plain door. */
   questDoors: Set<number>;
@@ -231,6 +237,7 @@ export function loadMap(text: string): GameMap {
   const staticSpriteSpawns: StaticSpriteSpawn[] = [];
   const torchWalls = new Set<number>();
   const wallDecals = new Map<number, WallDecalId>();
+  const secretWalls = new Set<number>();
   const questDoors = new Set<number>();
   let startX = 1;
   let startY = 1;
@@ -281,6 +288,15 @@ export function loadMap(text: string): GameMap {
       switch (ch) {
         case '#':
           tiles[i] = 'wall';
+          break;
+        case '!': // wall-mounted lever — stone wall + alpha overlay; prop for bump/click
+          tiles[i] = 'wall';
+          wallDecals.set(i, 'lever');
+          propSpawns.push({ type: 'lever', x, y });
+          break;
+        case '_': // secret wall — opens via linked lever
+          tiles[i] = 'wall';
+          secretWalls.add(i);
           break;
         case 'H': // tall (two-storey) wall — drawn at height 2
           // LEVEL-DESIGN RULE: an enclosed space (room/corridor) is uniformly
@@ -407,6 +423,7 @@ export function loadMap(text: string): GameMap {
     staticSpriteSpawns,
     torchWalls,
     wallDecals,
+    secretWalls,
     questDoors,
   };
 }

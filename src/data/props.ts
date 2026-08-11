@@ -1,7 +1,7 @@
 import type { ItemId } from './items';
 import { filterStarterSpellScrolls } from './items';
 
-export type PropType = 'campfire' | 'chest' | 'door';
+export type PropType = 'campfire' | 'chest' | 'door' | 'lever';
 
 export interface PropDef {
   type: PropType;
@@ -41,6 +41,14 @@ export const PROPS: Record<PropType, PropDef> = {
     type: 'door',
     name: 'Деревянная дверь',
     spritePath: '/sprites/props/door-wood-closed.png',
+    blocking: false,
+    interactive: true,
+  },
+  lever: {
+    type: 'lever',
+    name: 'Рычаг',
+    spritePath: '/sprites/tiles/new-wall-lever-1.png',
+    spritePathOpen: '/sprites/tiles/new-wall-lever-2.png',
     blocking: false,
     interactive: true,
   },

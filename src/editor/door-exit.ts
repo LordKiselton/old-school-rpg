@@ -3,7 +3,7 @@
 import { getCell } from './map-grid';
 import type { Facing } from '../engine/state';
 
-const WALLISH = new Set('#H*^@&%|~:D=');
+const WALLISH = new Set('#H*^@&%|~:!_D=');
 
 /** Party should step onto floor facing into the room (away from the nearest wall). */
 export function inferExitFacing(lines: string[], x: number, y: number): Facing {

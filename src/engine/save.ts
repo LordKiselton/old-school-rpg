@@ -50,6 +50,8 @@ export interface SavedMap {
   npcs: Npc[];
   props: Prop[];
   visited: number[];
+  /** Open secret walls on this map ("x,y"). Optional for older saves. */
+  openedSecrets?: string[];
 }
 
 export interface SavedGame {
