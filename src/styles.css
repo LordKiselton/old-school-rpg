@@ -1374,6 +1374,7 @@ body {
    Applied to all scrollable areas inside overlay panels and creation. */
 .bag-list,
 .creation-panel,
+.creation-form,
 .menu-body,
 .settings-body,
 .inventory-list ul,
@@ -1392,6 +1393,7 @@ body {
 
 .bag-list::-webkit-scrollbar,
 .creation-panel::-webkit-scrollbar,
+.creation-form::-webkit-scrollbar,
 .menu-body::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar,
 .inventory-list ul::-webkit-scrollbar,
@@ -1410,6 +1412,7 @@ body {
 
 .bag-list::-webkit-scrollbar-track,
 .creation-panel::-webkit-scrollbar-track,
+.creation-form::-webkit-scrollbar-track,
 .menu-body::-webkit-scrollbar-track,
 .settings-body::-webkit-scrollbar-track,
 .inventory-list ul::-webkit-scrollbar-track,
@@ -1428,6 +1431,7 @@ body {
 
 .bag-list::-webkit-scrollbar-thumb,
 .creation-panel::-webkit-scrollbar-thumb,
+.creation-form::-webkit-scrollbar-thumb,
 .menu-body::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb,
 .inventory-list ul::-webkit-scrollbar-thumb,
@@ -1447,6 +1451,7 @@ body {
 
 .bag-list::-webkit-scrollbar-thumb:hover,
 .creation-panel::-webkit-scrollbar-thumb:hover,
+.creation-form::-webkit-scrollbar-thumb:hover,
 .menu-body::-webkit-scrollbar-thumb:hover,
 .settings-body::-webkit-scrollbar-thumb:hover,
 .inventory-list ul::-webkit-scrollbar-thumb:hover,
@@ -3125,6 +3130,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
 }
 
 .ui-back-link {
@@ -3146,7 +3152,8 @@ body {
 .creation-panel {
   position: relative;
   width: 100%;
-  max-height: calc(100% - 8px);
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3218,6 +3225,7 @@ body {
   gap: 0;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .creation-identity {
@@ -3282,6 +3290,9 @@ body {
   flex-direction: column;
   gap: 0;
   min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .creation-section + .creation-section {

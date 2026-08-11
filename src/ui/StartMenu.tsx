@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { loadSave, consumeSaveNotice } from '../engine/save';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
@@ -10,6 +10,14 @@ import { SettingsControls } from './SettingsControls';
 import { MENU_POP_MS } from './MenuSceneTransition';
 import { useMenuFlow } from './menu-flow';
 import { MenuBrandTitle } from './MenuBrandTitle';
+
+/** Collect focusable menu rows inside the current panel. */
+function menuButtons(root: HTMLElement | null): HTMLButtonElement[] {
+  if (!root) return [];
+  return Array.from(
+    root.querySelectorAll<HTMLButtonElement>('button.settings-item:not(:disabled)'),
+  );
+}
 
 const TAGLINES = [
   'Опять кто-то решил, что он герой.',
@@ -35,6 +43,40 @@ export function StartMenu() {
   const [tagline] = useState(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)]);
   const t = useT();
   const { enterGame } = useMenuFlow();
+  const menuBodyRef = useRef<HTMLDivElement>(null);
+  const lastSelectKey = useRef('');
+
+  /** Hover / arrow focus over a menu row — `ui_menu_select` (not confirm click). */
+  const playMenuSelect = useCallback((key: string) => {
+    if (!key || key === lastSelectKey.current) return;
+    lastSelectKey.current = key;
+    playSfx('ui_menu_select');
+  }, []);
+
+  // After a panel swap, focus the first row so arrow keys work immediately.
+  useEffect(() => {
+    if (panelPhase !== 'in') return;
+    lastSelectKey.current = '';
+    const id = window.setTimeout(() => {
+      const first = menuButtons(menuBodyRef.current)[0];
+      first?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [panel, panelPhase]);
+
+  const onMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const buttons = menuButtons(menuBodyRef.current);
+    if (buttons.length < 2) return;
+    const active = document.activeElement as HTMLElement | null;
+    let idx = buttons.findIndex((b) => b === active);
+    if (idx < 0) idx = 0;
+    else idx = e.key === 'ArrowDown'
+      ? (idx + 1) % buttons.length
+      : (idx - 1 + buttons.length) % buttons.length;
+    e.preventDefault();
+    buttons[idx].focus({ preventScroll: true });
+  };
 
   const switchPanel = useCallback((next: Panel) => {
     playSfx('ui_click');
@@ -115,28 +157,33 @@ export function StartMenu() {
 
           <div className={`menu-panel-slot ui-pop-phase-${panelPhase}`}>
             <div className="menu-panel">
-              <div className="menu-body">
+              <div
+                className="menu-body"
+                ref={menuBodyRef}
+                onKeyDown={onMenuKeyDown}
+                onMouseLeave={() => { lastSelectKey.current = ''; }}
+              >
                 {panel === 'main' && (
                   <>
-                    <button type="button" className="settings-item" onClick={() => switchPanel('start')}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('main:start')} onFocus={() => playMenuSelect('main:start')} onClick={() => switchPanel('start')}>
                       {t('menu.startGame')}
                     </button>
-                    <button type="button" className="settings-item" onClick={onLoad} disabled={!save}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('main:load')} onFocus={() => playMenuSelect('main:load')} onClick={onLoad} disabled={!save}>
                       <span className="settings-item-stack">
                         <span>{t('menu.loadGame')}</span>
                         {save && <span className="settings-sub">{t('menu.savedAt')} {formatSavedAt(save.savedAt)}</span>}
                       </span>
                     </button>
-                    <button type="button" className="settings-item settings-item--test" onClick={() => switchPanel('tools')}>
+                    <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('main:tools')} onFocus={() => playMenuSelect('main:tools')} onClick={() => switchPanel('tools')}>
                       <span className="settings-item-stack">
                         <span>{t('menu.tools')}</span>
                         <span className="settings-sub">{t('menu.tools.sub')}</span>
                       </span>
                     </button>
-                    <button type="button" className="settings-item" onClick={() => switchPanel('settings')}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('main:settings')} onFocus={() => playMenuSelect('main:settings')} onClick={() => switchPanel('settings')}>
                       {t('menu.settings')}
                     </button>
-                    <button type="button" className="settings-item" onClick={onExit}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('main:exit')} onFocus={() => playMenuSelect('main:exit')} onClick={onExit}>
                       {t('menu.exit')}
                     </button>
                   </>
@@ -144,19 +191,19 @@ export function StartMenu() {
 
                 {panel === 'start' && (
                   <>
-                    <button type="button" className="settings-item" onClick={onRecommended}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('start:rec')} onFocus={() => playMenuSelect('start:rec')} onClick={onRecommended}>
                       <span className="settings-item-stack">
                         <span>{t('menu.recommended')}</span>
                         <span className="settings-sub">{t('menu.recommended.sub')}</span>
                       </span>
                     </button>
-                    <button type="button" className="settings-item" onClick={onCreate}>
+                    <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('start:create')} onFocus={() => playMenuSelect('start:create')} onClick={onCreate}>
                       <span className="settings-item-stack">
                         <span>{t('menu.createParty')}</span>
                         <span className="settings-sub">{t('menu.createParty.sub')}</span>
                       </span>
                     </button>
-                    <button type="button" className="settings-item settings-item--back" onClick={() => switchPanel('main')}>
+                    <button type="button" className="settings-item settings-item--back" onMouseEnter={() => playMenuSelect('start:back')} onFocus={() => playMenuSelect('start:back')} onClick={() => switchPanel('main')}>
                       ← {t('menu.back')}
                     </button>
                   </>
@@ -164,26 +211,26 @@ export function StartMenu() {
 
                 {panel === 'tools' && (
                   <>
-                    <button type="button" className="settings-item settings-item--test" onClick={onTestRoom}>
+                    <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:test')} onFocus={() => playMenuSelect('tools:test')} onClick={onTestRoom}>
                       <span className="settings-item-stack">
                         <span>{t('menu.testRoom')}</span>
                         <span className="settings-sub">{t('menu.testRoom.sub')}</span>
                       </span>
                     </button>
-                    <button type="button" className="settings-item settings-item--test" onClick={onSpellLab}>
+                    <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:spell')} onFocus={() => playMenuSelect('tools:spell')} onClick={onSpellLab}>
                       <span className="settings-item-stack">
                         <span>{t('menu.spellLab')}</span>
                         <span className="settings-sub">{t('menu.spellLab.sub')}</span>
                       </span>
                     </button>
-                    <button type="button" className="settings-item settings-item--test" onClick={onEnemyLab}>
+                    <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:enemy')} onFocus={() => playMenuSelect('tools:enemy')} onClick={onEnemyLab}>
                       <span className="settings-item-stack">
                         <span>{t('menu.enemyLab')}</span>
                         <span className="settings-sub">{t('menu.enemyLab.sub')}</span>
                       </span>
                     </button>
                     {import.meta.env.DEV && (
-                      <button type="button" className="settings-item settings-item--test" onClick={onMapEditor}>
+                      <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:map')} onFocus={() => playMenuSelect('tools:map')} onClick={onMapEditor}>
                         <span className="settings-item-stack">
                           <span>{t('menu.mapEditor')}</span>
                           <span className="settings-sub">{t('menu.mapEditor.sub')}</span>
@@ -191,14 +238,14 @@ export function StartMenu() {
                       </button>
                     )}
                     {import.meta.env.DEV && (
-                      <button type="button" className="settings-item settings-item--test" onClick={onSoundTool}>
+                      <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:sound')} onFocus={() => playMenuSelect('tools:sound')} onClick={onSoundTool}>
                         <span className="settings-item-stack">
                           <span>{t('menu.soundTool')}</span>
                           <span className="settings-sub">{t('menu.soundTool.sub')}</span>
                         </span>
                       </button>
                     )}
-                    <button type="button" className="settings-item settings-item--back" onClick={() => switchPanel('main')}>
+                    <button type="button" className="settings-item settings-item--back" onMouseEnter={() => playMenuSelect('tools:back')} onFocus={() => playMenuSelect('tools:back')} onClick={() => switchPanel('main')}>
                       ← {t('menu.back')}
                     </button>
                   </>
@@ -206,8 +253,8 @@ export function StartMenu() {
 
                 {panel === 'settings' && (
                   <>
-                    <SettingsControls />
-                    <button type="button" className="settings-item settings-item--back" onClick={() => switchPanel('main')}>
+                    <SettingsControls onMenuSelect={playMenuSelect} />
+                    <button type="button" className="settings-item settings-item--back" onMouseEnter={() => playMenuSelect('settings:back')} onFocus={() => playMenuSelect('settings:back')} onClick={() => switchPanel('main')}>
                       ← {t('menu.back')}
                     </button>
                   </>

@@ -6,11 +6,15 @@
  * sequence with a simple-but-sane AI, then reports difficulty metrics. Because
  * it shares the live formulas, it never drifts from the shipped balance.
  *
+ * Tier 0: trusted zone entries (door meta), cross-zone camp checkpoints,
+ *         split theory / roster / campaign reports, SIM_RUNS (default 120).
+ * Tier 1: potions used, BFS walk + quest double-back, boss summons on.
+ *
  * Run:  npm run sim
+ *       SIM_RUNS=800 npm run sim
  */
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { ENEMIES, rollEnemyLoot, type EnemyType } from '../src/data/enemies';
 import { makeEnemy, type Enemy } from '../src/world/enemy';
@@ -27,7 +31,7 @@ import {
   type Character,
 } from '../src/party/character';
 import { buildReferenceParty } from '../src/data/reference-party';
-import { rollChestLoot, type ChestTier } from '../src/data/props';
+import { rollChestLoot } from '../src/data/props';
 import { ITEMS, type ItemId } from '../src/data/items';
 import {
   buildTurnOrder,
@@ -39,8 +43,15 @@ import {
 import { resistMultiplier, type DamageType } from '../src/combat/damage';
 import { avgDice } from '../src/combat/dice';
 import { SPELLS, rollSpellEffect, type SpellId } from '../src/data/spells';
-import { loadMap, tileAt, type GameMap } from '../src/world/map';
-import { expandCombatCluster } from '../src/world/adjacency';
+import {
+  buildGoldCampaign,
+  buildSideCampaign,
+  theoreticalEconomy,
+  type ChestSite,
+  type Encounter,
+  type GoldCampaign,
+  type QuestReturnLeg,
+} from './route';
 
 /** Resisted damage to an enemy (mirrors damageEnemyTyped). */
 function applyToEnemy(e: Enemy, raw: number, dtype: DamageType, meleeAttacker?: Character, allEnemies: Enemy[] = []) {
@@ -86,8 +97,13 @@ function fireMilestones(e: Enemy, all: Enemy[]) {
         e.lifestealOverride = m.thirst.lifesteal;
         e.accuracy += m.thirst.accuracyBonus ?? 0;
       }
-      // Summons omitted in the headless sim — they mainly stretch fight length;
-      // threat from the boss body is what we calibrate here.
+      if (m.summon) {
+        const free = Math.max(0, 6 - all.filter((x) => x.hp > 0).length);
+        const n = Math.min(m.summon.count, free);
+        for (let i = 0; i < n; i++) {
+          all.push(makeEnemy(m.summon.type, 0, 0, true));
+        }
+      }
     }
   }
   const split = ENEMIES[e.type].split;
@@ -116,12 +132,12 @@ function getPhaseConfig(e: Enemy) {
 // ----------------------------------------------------------------------------
 // Config
 // ----------------------------------------------------------------------------
-const RUNS = 800;
+const RUNS = Math.max(1, Number(process.env.SIM_RUNS ?? 120) || 120);
 const ROUND_CAP = 60;
 /** When true, wipe restores the last campfire snapshot and the run continues. */
 const CAMPFIRE_REVIVE = true;
-/** Matches live `expandCombatCluster` cap in state.ts / input.ts. */
-const FIGHT_CAP = 6;
+const POTION_HP_HEAL = ITEMS['potion-health'].consumeEffect?.amount ?? 15;
+const POTION_MANA_HEAL = ITEMS['potion-mana'].consumeEffect?.amount ?? 10;
 
 // ----------------------------------------------------------------------------
 // Party — the canonical reference roster (shared with the game's "recommended
@@ -139,131 +155,62 @@ const hpPct = (c: Character) => c.hp / c.hpMax;
 const aliveHeroes = (p: Character[]) => p.filter((c) => c.status === 'ok');
 
 // ----------------------------------------------------------------------------
-// Encounter extraction from the real map
+// Consumables (Tier 1 — potions actually get used)
 // ----------------------------------------------------------------------------
-interface Encounter {
-  enemies: EnemyType[];
-  cells: { x: number; y: number }[]; // spawn positions (for chest gating)
-  dist: number; // BFS distance from start (play order)
-  /** Mini-boss / final boss — used for climax-curve verdicts. */
-  isBoss: boolean;
-  /** Zone id for reporting (map file stem). */
-  zone: string;
-  /** Nearest campfire BFS-distance at or before this fight (within the zone). */
-  campfireDist: number | null;
+interface Consumables {
+  rations: number;
+  potionsHp: number;
+  potionsMana: number;
 }
 
-interface ChestSite {
-  x: number;
-  y: number;
-  tier: ChestTier;
+function cloneBag(b: Consumables): Consumables {
+  return { ...b };
 }
 
-function bfsDistances(map: GameMap): number[] {
-  const D = new Array(map.width * map.height).fill(Infinity);
-  const q: [number, number][] = [[map.startX, map.startY]];
-  D[map.startY * map.width + map.startX] = 0;
-  const passable = (x: number, y: number) => {
-    const t = tileAt(map, x, y);
-    return t === 'floor' || t === 'door';
-  };
-  while (q.length) {
-    const [x, y] = q.shift()!;
-    const d = D[y * map.width + x];
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-      if (!passable(nx, ny)) continue;
-      const i = ny * map.width + nx;
-      if (D[i] !== Infinity) continue;
-      D[i] = d + 1;
-      q.push([nx, ny]);
+/** Between fights: top off wounded / dry casters. */
+function usePotionsBetweenFights(party: Character[], bag: Consumables) {
+  for (const h of party) {
+    if (h.status !== 'ok') continue;
+    while (hpPct(h) < 0.55 && bag.potionsHp > 0) {
+      h.hp = Math.min(h.hpMax, h.hp + POTION_HP_HEAL);
+      bag.potionsHp--;
+    }
+    if (h.manaMax > 0) {
+      while (h.mana / h.manaMax < 0.4 && bag.potionsMana > 0) {
+        h.mana = Math.min(h.manaMax, h.mana + POTION_MANA_HEAL);
+        bag.potionsMana--;
+      }
     }
   }
-  return D;
 }
 
-/** Build fights the way the game does: seed each unclaimed spawn, grow by
- *  combat-adjacency (Chebyshev ≤ 1) up to FIGHT_CAP. Order by BFS from start. */
-function extractEncounters(map: GameMap, zone: string): Encounter[] {
-  const spawns = map.enemySpawns.map((s, i) => ({
-    id: `s${i}`,
-    x: s.x,
-    y: s.y,
-    hp: 1,
-    type: s.type,
-  }));
-  const D = bfsDistances(map);
-  const campDists = campfireDistances(map, D);
-  const claimed = new Set<string>();
-  const encounters: Encounter[] = [];
-
-  // Prefer closer seeds first so early-path packs form before distant ones steal members.
-  const byDist = [...spawns].sort(
-    (a, b) => D[a.y * map.width + a.x] - D[b.y * map.width + b.x],
-  );
-
-  for (const seed of byDist) {
-    if (claimed.has(seed.id)) continue;
-    const pool = spawns.filter((s) => !claimed.has(s.id) || s.id === seed.id);
-    const group = expandCombatCluster([seed], pool, FIGHT_CAP);
-    if (!group.length) continue;
-    for (const g of group) claimed.add(g.id);
-    const types = group.map((g) => g.type);
-    const cells = group.map((g) => ({ x: g.x, y: g.y }));
-    const dist = Math.min(...group.map((g) => D[g.y * map.width + g.x]));
-    encounters.push({
-      enemies: types,
-      cells,
-      dist,
-      zone,
-      campfireDist: nearestCampfireBefore(campDists, dist),
-      isBoss: types.some((t) =>
-        t === 'labyrinth-minotaur' || t === 'crimson-sorcerer' || t === 'golem' || t === 'necromancer',
-      ),
-    });
+/** Combat turn: drink if critical, else help a dying ally, else top mana. */
+function tryCombatPotion(
+  hero: Character,
+  party: Character[],
+  bag: Consumables,
+  mistake: number,
+): boolean {
+  if (mistake > 0 && Math.random() < mistake * 0.4) return false;
+  if (hpPct(hero) < 0.35 && bag.potionsHp > 0) {
+    hero.hp = Math.min(hero.hpMax, hero.hp + POTION_HP_HEAL);
+    bag.potionsHp--;
+    return true;
   }
-  encounters.sort((a, b) => a.dist - b.dist);
-  return encounters;
-}
-
-function campfireDistances(map: GameMap, D: number[]): number[] {
-  return map.propSpawns
-    .filter((p) => p.type === 'campfire')
-    .map((p) => D[p.y * map.width + p.x])
-    .filter((d) => Number.isFinite(d))
-    .sort((a, b) => a - b);
-}
-
-/** Nearest campfire at or before this encounter distance (player could have rested). */
-function nearestCampfireBefore(campDists: number[], encDist: number): number | null {
-  let best: number | null = null;
-  for (const d of campDists) {
-    if (d <= encDist + 1) best = d;
-    else break;
+  const ally = aliveHeroes(party)
+    .filter((a) => a.id !== hero.id && hpPct(a) < 0.25)
+    .sort((a, b) => hpPct(a) - hpPct(b))[0];
+  if (ally && bag.potionsHp > 0 && hpPct(hero) > 0.45) {
+    ally.hp = Math.min(ally.hpMax, ally.hp + POTION_HP_HEAL);
+    bag.potionsHp--;
+    return true;
   }
-  return best;
-}
-
-/** Map each chest to the encounter that guards it (nearest cluster by
- *  Euclidean distance to any of its spawns), so loot is awarded after that
- *  fight is cleared. */
-function chestsByEncounter(map: GameMap, encounters: Encounter[]): Map<number, ChestSite[]> {
-  const out = new Map<number, ChestSite[]>();
-  const chests = map.propSpawns.filter((p) => p.type === 'chest');
-  for (const ch of chests) {
-    let bestIdx = 0;
-    let bestD = Infinity;
-    encounters.forEach((e, i) => {
-      for (const c of e.cells) {
-        const d = (c.x - ch.x) ** 2 + (c.y - ch.y) ** 2;
-        if (d < bestD) { bestD = d; bestIdx = i; }
-      }
-    });
-    if (!out.has(bestIdx)) out.set(bestIdx, []);
-    out.get(bestIdx)!.push({ x: ch.x, y: ch.y, tier: ch.lootTier ?? 'common' });
+  if (hero.manaMax > 0 && hero.mana / hero.manaMax < 0.2 && bag.potionsMana > 0) {
+    hero.mana = Math.min(hero.manaMax, hero.mana + POTION_MANA_HEAL);
+    bag.potionsMana--;
+    return true;
   }
-  return out;
+  return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -320,6 +267,7 @@ function heroAct(
   track: { mana: number },
   mistake = 0,
   allEnemies: Enemy[] = enemies,
+  bag: Consumables | null = null,
 ) {
   const aliveE = enemies.filter((e) => e.hp > 0);
   if (!aliveE.length) return;
@@ -335,6 +283,8 @@ function heroAct(
     if (!o.miss) applyToEnemy(t, o.damage, o.dtype, hero, allEnemies);
     return;
   }
+
+  if (bag && tryCombatPotion(hero, party, bag, mistake)) return;
 
   // Cleric: triage-heal if an ally is hurting and we can afford it.
   const manaTax = activeManaTax(enemies);
@@ -553,16 +503,19 @@ function enemyAct(
 }
 
 /** Max enemies the party can SEE/TARGET at once (V-formation front slots). */
-const FRONT_SLOTS = 3;
+const FRONT_SLOTS_NOTE = 3;
+void FRONT_SLOTS_NOTE;
 
 function simulateFight(
   party: Character[],
   enemyTypes: EnemyType[],
   opts: { waitingAttack: boolean; mistake: number; hasLoot?: boolean },
+  bag: Consumables | null = null,
 ): FightResult {
   const all: Enemy[] = enemyTypes.map((t) => makeEnemy(t, 0, 0));
   // Active = the ≤3 enemies in the front slots (the only ones heroes may
   // target / AoE). The rest queue behind and rotate in as front ones die.
+  const FRONT_SLOTS = 3;
   let active = all.slice(0, FRONT_SLOTS);
   const refill = () => {
     active = active.filter((e) => e.hp > 0);
@@ -572,7 +525,6 @@ function simulateFight(
     }
   };
 
-  const order = buildTurnOrder(party, all);
   const track = { mana: 0 };
   const defending = new Set<string>();
   const hpBefore = new Map(party.map((c) => [c.id, c.hp]));
@@ -584,6 +536,8 @@ function simulateFight(
   let heroActs = 0, enemyActs = 0;
   while (round < ROUND_CAP) {
     round++;
+    // Rebuild each round so mid-fight summons get turns.
+    const order = buildTurnOrder(party, all.filter((e) => e.hp > 0));
     for (const ref of order) {
       if (ref.kind === 'hero') {
         const h = party.find((c) => c.id === ref.id);
@@ -615,7 +569,7 @@ function simulateFight(
                 (enemy) => enemy.hp > 0 && enemy.windup?.targetId === h.id,
               );
               if (threatened && Math.random() >= opts.mistake) defending.add(h.id);
-              else heroAct(h, party, active, track, opts.mistake, all);
+              else heroAct(h, party, active, track, opts.mistake, all, bag);
               heroActs++;
             }
           }
@@ -638,23 +592,22 @@ function simulateFight(
   let dmg = 0;
   for (const c of party) dmg += Math.max(0, (hpBefore.get(c.id) ?? c.hp) - c.hp);
   const kos = party.filter((c) => c.status !== 'ok').length - koBefore;
+  // Summoned adds grant no XP (anti-farm) — only seed types.
   const xp = win ? enemyTypes.reduce((s, t) => s + ENEMIES[t].xpReward, 0) : 0;
   return { win, rounds: round, dmgToParty: dmg, kos: Math.max(0, kos), manaSpent: track.mana, xp, heroActs, enemyActs };
 }
 
 // ----------------------------------------------------------------------------
-// Time model — assume each kind of player action costs some wall-clock seconds,
-// then estimate how long a full run takes. Tunable; reported as a breakdown.
+// Time model — combat from turns; walk from BFS; portals/dialogue counted.
 // ----------------------------------------------------------------------------
 const TIME = {
   heroTurn: 3,    // read board, pick target/spell, watch animation
   enemyTurn: 1,   // auto, animation only
   step: 0.7,      // one grid move (incl. small think)
-  walkTilesPerEncounter: 12, // explore + reach the next pack/room
+  explorePad: 4,  // extra tiles of look/peek per fight approach
   chest: 8,       // approach + open / pick / disarm decision
-  door: 4,        // open / key / bash a door
-  doorsTotal: 6,  // minotaur & crimson portals there-and-back + niche lock + entry
-  dialogue: 35,   // Bayun: intro + accept + reward (read lines + choices)
+  door: 4,        // open / key / bash a door / portal hop
+  dialogueIntro: 35, // Bayun first meeting + accept
   rest: 6,        // campfire rest/save
 };
 
@@ -854,26 +807,30 @@ function encounterLabel(e: Encounter, i: number): string {
   return `E${i + 1} [${e.zone}] ${e.isBoss ? '[BOSS] ' : ''}${parts.join(' + ')}`;
 }
 
-/**
- * Index of the latest encounter at/after which a campfire is available
- * (zone campfire with dist ≤ encounter.dist). Used as revive rewind point.
- */
-function _campfireCheckpointBefore(
-  encounters: Encounter[],
-  idx: number,
-): number {
-  let best = 0;
-  for (let i = 0; i <= idx; i++) {
-    if (encounters[i].campfireDist != null) best = i;
+type RunOpts = {
+  waitingAttack: boolean;
+  mistake: number;
+  /** Quest double-back + outro legs (from buildGoldCampaign). */
+  questReturn?: QuestReturnLeg[];
+};
+
+function splitQuestLegs(legs: QuestReturnLeg[]): {
+  beforeCrimson: QuestReturnLeg[];
+  outro: QuestReturnLeg[];
+} {
+  const beforeCrimson: QuestReturnLeg[] = [];
+  const outro: QuestReturnLeg[] = [];
+  for (const leg of legs) {
+    if (/outro/i.test(leg.label)) outro.push(leg);
+    else beforeCrimson.push(leg);
   }
-  return best;
+  return { beforeCrimson, outro };
 }
-void _campfireCheckpointBefore;
 
 function run(
   encounters: Encounter[],
   chestSites: Map<number, ChestSite[]>,
-  opts: { waitingAttack: boolean; mistake: number },
+  opts: RunOpts,
 ): RunAgg {
   const agg: RunAgg = {
     perEncounter: encounters.map((e, i) => ({
@@ -916,13 +873,16 @@ function run(
   const MAX_WIPES_PER_RUN = 40;
   const zoneOrder = [...new Set(encounters.map((e) => e.zone))];
   for (const z of zoneOrder) agg.levelAtZoneEnd[z] = [];
+  const { beforeCrimson, outro } = splitQuestLegs(opts.questReturn ?? []);
 
   for (let r = 0; r < RUNS; r++) {
     const party = freshParty().map(clone);
-    let rations = 3;
-    let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0, fightsFought = 0;
+    const bag: Consumables = { rations: 3, potionsHp: 0, potionsMana: 0 };
+    let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0;
+    let walkTiles = 0, portals = 0, dialogueSec = TIME.dialogueIntro;
     let wipeEvents = 0;
     let runHadWipe = false;
+    let questReturnDone = false;
     const cleared = new Set<number>();
     const lootedChests = new Set<string>(); // "x,y" — chests stay open after wipe in real save
     let farmXp = 0, farmGold = 0, farmRations = 0, farmPotHp = 0, farmPotMana = 0;
@@ -930,34 +890,84 @@ function run(
 
     // Start checkpoint = fresh party at dungeon entry (implicit first "wake").
     let checkParty = snapshotParty(party);
-    let checkRations = rations;
+    let checkBag = cloneBag(bag);
     let checkCleared = new Set<number>();
     let checkLootedChests = new Set<string>();
     let checkFarm = { xp: 0, gold: 0, rations: 0, potHp: 0, potMana: 0 };
+    let checkTime = {
+      heroA: 0,
+      enemyA: 0,
+      chestsOpened: 0,
+      restsTaken: 0,
+      walkTiles: 0,
+      portals: 0,
+      dialogueSec: TIME.dialogueIntro,
+    };
     let checkIdx = 0;
+    let checkQuestReturnDone = false;
     let lastCampKey: string | null = null;
+
+    const saveCheckpoint = (idx: number) => {
+      checkParty = snapshotParty(party);
+      checkBag = cloneBag(bag);
+      checkCleared = new Set(cleared);
+      checkLootedChests = new Set(lootedChests);
+      checkFarm = { xp: farmXp, gold: farmGold, rations: farmRations, potHp: farmPotHp, potMana: farmPotMana };
+      checkTime = {
+        heroA,
+        enemyA,
+        chestsOpened,
+        restsTaken,
+        walkTiles,
+        portals,
+        dialogueSec,
+      };
+      checkIdx = idx;
+      checkQuestReturnDone = questReturnDone;
+    };
+
+    const maybeRestAndCheckpoint = (idx: number, forceRest = false) => {
+      const avgHp = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
+      const anyKO = party.some((c) => c.status !== 'ok');
+      if ((forceRest || avgHp < 0.75 || anyKO) && bag.rations > 0) {
+        rest(party);
+        bag.rations--;
+        restsTaken++;
+      } else if (forceRest) {
+        rest(party);
+        restsTaken++;
+      }
+      saveCheckpoint(idx);
+    };
+
+    const applyReturnLegs = (legs: QuestReturnLeg[], checkpointAt: number | null) => {
+      for (const leg of legs) {
+        walkTiles += leg.tiles;
+        if (leg.portal) portals += 1;
+        if (leg.dialogueSec) dialogueSec += leg.dialogueSec;
+        if (leg.campfire) {
+          maybeRestAndCheckpoint(checkpointAt ?? checkIdx, true);
+        }
+      }
+    };
 
     let i = 0;
     while (i < encounters.length) {
+      // Zone campfire: rest if needed and snapshot for wipe revive.
       const campKey =
         encounters[i].campfireDist != null
           ? `${encounters[i].zone}@${encounters[i].campfireDist}`
           : null;
       if (campKey && campKey !== lastCampKey) {
         lastCampKey = campKey;
-        const avgHp = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
-        const anyKO = party.some((c) => c.status !== 'ok');
-        if ((avgHp < 0.75 || anyKO) && rations > 0) {
-          rest(party);
-          rations--;
-          restsTaken++;
-        }
-        checkParty = snapshotParty(party);
-        checkRations = rations;
-        checkCleared = new Set(cleared);
-        checkLootedChests = new Set(lootedChests);
-        checkFarm = { xp: farmXp, gold: farmGold, rations: farmRations, potHp: farmPotHp, potMana: farmPotMana };
-        checkIdx = i;
+        maybeRestAndCheckpoint(i, false);
+      }
+
+      // After minotaur, before crimson: double-back for key + Q + rest at Bayun.
+      if (!questReturnDone && encounters[i].zone === 'crimson') {
+        applyReturnLegs(beforeCrimson, i);
+        questReturnDone = true;
+        lastCampKey = null; // allow crimson campfires to re-trigger
       }
 
       if (cleared.has(i)) {
@@ -965,12 +975,29 @@ function run(
         continue;
       }
 
+      // Portal hop into a new gold-path zone (crimson uses quest-return portals).
+      if (
+        i > 0 &&
+        encounters[i].zone !== encounters[i - 1].zone &&
+        encounters[i].zone !== 'crimson'
+      ) {
+        portals += 1;
+      }
+
+      walkTiles += encounters[i].walkFromPrev + TIME.explorePad;
+      usePotionsBetweenFights(party, bag);
+
       const totalMax = party.reduce((s, c) => s + c.hpMax, 0);
       const lvlBefore = party.reduce((s, c) => s + c.level, 0) / party.length;
       const countAsFirstTry = wipeEvents === 0;
 
       const cell = agg.perEncounter[i];
-      const res = simulateFight(party, encounters[i].enemies, opts);
+      const res = simulateFight(
+        party,
+        encounters[i].enemies,
+        { waitingAttack: opts.waitingAttack, mistake: opts.mistake },
+        bag,
+      );
       cell.attempts++;
       cell.rounds += res.rounds;
       cell.dmg += res.dmgToParty;
@@ -987,7 +1014,6 @@ function run(
 
       heroA += res.heroActs;
       enemyA += res.enemyActs;
-      fightsFought++;
 
       if (res.win) {
         cell.wins++;
@@ -1000,7 +1026,9 @@ function run(
         farmRations += el.rations;
         farmPotHp += el.potionsHp;
         farmPotMana += el.potionsMana;
-        rations += el.rations;
+        bag.rations += el.rations;
+        bag.potionsHp += el.potionsHp;
+        bag.potionsMana += el.potionsMana;
         learnScrolls(party, el.items);
         tryEquipUpgrades(party, el.items);
 
@@ -1009,7 +1037,9 @@ function run(
           if (lootedChests.has(key)) continue;
           lootedChests.add(key);
           const ch = lootChest(site);
-          rations += ch.rations;
+          bag.rations += ch.rations;
+          bag.potionsHp += ch.potionsHp;
+          bag.potionsMana += ch.potionsMana;
           farmRations += ch.rations;
           farmPotHp += ch.potionsHp;
           farmPotMana += ch.potionsMana;
@@ -1044,7 +1074,7 @@ function run(
 
       restoreParty(party, checkParty);
       rest(party);
-      rations = checkRations;
+      Object.assign(bag, cloneBag(checkBag));
       cleared.clear();
       for (const id of checkCleared) cleared.add(id);
       lootedChests.clear();
@@ -1054,8 +1084,15 @@ function run(
       farmRations = checkFarm.rations;
       farmPotHp = checkFarm.potHp;
       farmPotMana = checkFarm.potMana;
+      // Keep heroA/enemyA — failed fights still cost real time.
+      chestsOpened = checkTime.chestsOpened;
+      restsTaken = checkTime.restsTaken;
+      walkTiles = checkTime.walkTiles;
+      portals = checkTime.portals;
+      dialogueSec = checkTime.dialogueSec;
+      questReturnDone = checkQuestReturnDone;
       i = checkIdx;
-      lastCampKey = encounters[i].campfireDist != null
+      lastCampKey = encounters[i]?.campfireDist != null
         ? `${encounters[i].zone}@${encounters[i].campfireDist}`
         : lastCampKey;
     }
@@ -1069,18 +1106,19 @@ function run(
 
     const finished = encounters.every((_, idx) => cleared.has(idx));
     if (finished) {
+      applyReturnLegs(outro, null);
       agg.clears++;
       if (runHadWipe) agg.runsWithWipe++;
       agg.wipesPerClear.push(wipeEvents);
       agg.endHpPct.push(party.reduce((s, c) => s + Math.max(0, hpPct(c)), 0) / party.length);
       agg.endLevels.push(party.reduce((s, c) => s + c.level, 0) / party.length);
-      agg.rationsLeft.push(rations);
+      agg.rationsLeft.push(bag.rations);
       const combat = heroA * TIME.heroTurn + enemyA * TIME.enemyTurn;
-      const walk = fightsFought * TIME.walkTilesPerEncounter * TIME.step;
+      const walk = walkTiles * TIME.step;
       const inter =
         chestsOpened * TIME.chest +
-        TIME.doorsTotal * TIME.door +
-        TIME.dialogue +
+        portals * TIME.door +
+        dialogueSec +
         restsTaken * TIME.rest +
         wipeEvents * TIME.rest;
       agg.timeCombat.push(combat);
@@ -1089,7 +1127,6 @@ function run(
       agg.timeTotal.push(combat + walk + inter);
     } else if (runHadWipe) {
       agg.runsWithWipe++;
-      // Partial end level
       agg.endLevels.push(party.reduce((s, c) => s + c.level, 0) / party.length);
     }
   }
@@ -1262,7 +1299,7 @@ function reportFirstSlice() {
     { label: 'Минотавр', enemies: ['labyrinth-minotaur'] },
     { label: 'Багровый колдун', enemies: ['crimson-sorcerer'] },
   ];
-  console.log(`\n=== РОСТЕР L1 · ${RUNS} · ОБЫЧНЫЙ (25% ошибок) ===\n`);
+  console.log(`\n=== РОСТЕР L1 · ${RUNS} · ОБЫЧНЫЙ (25% ошибок) · 1 зелье HP + 1 маны ===\n`);
   console.log(['Энкаунтер'.padEnd(18), 'WinRate', 'Раунды', 'Урон', 'KO/бой', 'Угроза'].join('  '));
   console.log('-'.repeat(68));
   const rows = [];
@@ -1270,8 +1307,14 @@ function reportFirstSlice() {
     let wins = 0, rounds = 0, damage = 0, kos = 0, threat = 0;
     for (let i = 0; i < RUNS; i++) {
       const party = buildReferenceParty();
+      const bag: Consumables = { rations: 0, potionsHp: 1, potionsMana: 1 };
       const hpMax = party.reduce((sum, hero) => sum + hero.hpMax, 0);
-      const result = simulateFight(party, scenario.enemies, { waitingAttack: false, mistake: 0.25 });
+      const result = simulateFight(
+        party,
+        scenario.enemies,
+        { waitingAttack: false, mistake: 0.25 },
+        bag,
+      );
       if (result.win) wins++;
       rounds += result.rounds;
       damage += result.dmgToParty;
@@ -1301,96 +1344,49 @@ function reportFirstSlice() {
 // ----------------------------------------------------------------------------
 // Main
 // ----------------------------------------------------------------------------
-function findFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) {
-    if (existsSync(join(dir, rel))) return join(dir, rel);
-    dir = dirname(dir);
-  }
-  dir = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i++) {
-    if (existsSync(join(dir, rel))) return join(dir, rel);
-    dir = dirname(dir);
-  }
-  throw new Error(`Не нашёл ${rel}`);
+const campaign: GoldCampaign = buildGoldCampaign();
+const scalesCamp = buildSideCampaign();
+const theo = theoreticalEconomy(campaign.encounters, campaign.chests);
+
+const fullClearLevel = (() => {
+  const per = theo.xp / 4;
+  let lvl = 1;
+  const curve = [0, 0, 10, 30, 80, 200, 500, 1100, 2400];
+  while (lvl < curve.length - 1 && per >= curve[lvl + 1]) lvl++;
+  return lvl;
+})();
+
+console.log('\n=== ТЕОРИЯ · ЗОЛОТОЙ ПУТЬ ===');
+console.log(
+  `Маршрут: ${campaign.zones.map((z) => z.zone).join(' → ')} (${campaign.encounters.length} энкаунтеров)`,
+);
+console.log(
+  `routeTrusted: ${campaign.routeTrusted ? 'ДА' : 'НЕТ'} — ${campaign.trustNotes.join('; ')}`,
+);
+for (const z of campaign.zones) {
+  const entryMark = z.entryOk ? 'ok' : 'FAIL';
+  console.log(
+    `  ${z.zone.padEnd(10)} вход (${z.entry.x},${z.entry.y}) [${entryMark}] · бои ${z.encounters.length} · сундуки ${[...z.chests.values()].reduce((s, a) => s + a.length, 0)} · выход-ход ${z.exitWalkFromLastFight}`,
+  );
 }
-
-function loadZone(file: string, zone: string): { enc: Encounter[]; chests: Map<number, ChestSite[]> } {
-  const m = loadMap(readFileSync(findFile(`src/world/maps/${file}`), 'utf8'));
-  const enc = extractEncounters(m, zone);
-  const chests = chestsByEncounter(m, enc);
-  return { enc, chests };
+console.log(`Ходьба BFS (плитки): ${campaign.totalWalkTiles} · порталы: ${campaign.portalHops}`);
+console.log(`Quest return / outro: ${campaign.questReturnTiles} плиток, ${campaign.questReturn.length} ног:`);
+for (const leg of campaign.questReturn) {
+  const extra = [
+    leg.campfire ? `костёр(${leg.campfire.x},${leg.campfire.y})` : null,
+    leg.portal ? 'портал' : null,
+    leg.dialogueSec ? `диалог ${leg.dialogueSec}с` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  console.log(`  · ${leg.label}: ${leg.tiles} плиток${extra ? ` [${extra}]` : ''}`);
 }
-
-/** Gold path only — scales is a side branch (reported separately). */
-function buildCampaign(files: { file: string; zone: string }[]): {
-  encounters: Encounter[];
-  chests: Map<number, ChestSite[]>;
-} {
-  const encounters: Encounter[] = [];
-  const chests = new Map<number, ChestSite[]>();
-  for (const { file, zone } of files) {
-    const { enc, chests: ch } = loadZone(file, zone);
-    const offset = encounters.length;
-    enc.forEach((e) => encounters.push(e));
-    for (const [i, sites] of ch) chests.set(offset + i, sites);
-  }
-  return { encounters, chests };
-}
-
-const GOLD_PATH = [
-  { file: 'm1-entry.txt', zone: 'entry' },
-  { file: 'm1-bayun.txt', zone: 'bayun' },
-  { file: 'm1-garrison.txt', zone: 'garrison' },
-  { file: 'm-minotaur.txt', zone: 'minotaur' },
-  { file: 'm-crimson.txt', zone: 'crimson' },
-];
-
-const SIDE_SCALES = [{ file: 'm1-scales.txt', zone: 'scales' }];
-
-const { encounters, chests: chestSites } = buildCampaign(GOLD_PATH);
-const scalesCamp = buildCampaign(SIDE_SCALES);
-
-/** Deterministic full-clear XP / expected consumables for gold path. */
-function theoreticalEconomy(encs: Encounter[], chests: Map<number, ChestSite[]>) {
-  let xp = 0;
-  const byZone: Record<string, number> = {};
-  let expRations = 0, expHp = 0, expMana = 0, expGold = 0;
-  for (const e of encs) {
-    byZone[e.zone] = byZone[e.zone] ?? 0;
-    for (const t of e.enemies) {
-      const d = ENEMIES[t];
-      xp += d.xpReward;
-      byZone[e.zone] += d.xpReward;
-      expGold += (d.goldDrop[0] + d.goldDrop[1]) / 2;
-      for (const row of d.lootTable ?? []) {
-        if (row.itemId === 'rations') expRations += row.count * row.chance;
-        if (row.itemId === 'potion-health') expHp += row.count * row.chance;
-        if (row.itemId === 'potion-mana') expMana += row.count * row.chance;
-      }
-    }
-  }
-  // Chest expected (rough): sample tiers only as counts — skip EV for chests here.
-  let chestCount = 0;
-  for (const sites of chests.values()) chestCount += sites.length;
-  return { xp, byZone, expRations, expHp, expMana, expGold, chestCount };
-}
-
-const theo = theoreticalEconomy(encounters, chestSites);
-console.log(`Золотой путь: ${GOLD_PATH.map((z) => z.zone).join(' → ')} (${encounters.length} энкаунтеров)`);
-console.log(`Теория full-clear XP: ${theo.xp} total → ${(theo.xp / 4).toFixed(0)}/герой`);
+console.log(`Теория full-clear XP: ${theo.xp} total → ${(theo.xp / 4).toFixed(0)}/герой ≈ L${fullClearLevel}+`);
 console.log(`  по зонам: ${Object.entries(theo.byZone).map(([z, v]) => `${z}=${v}`).join(', ')}`);
-console.log(`  EV враги: пайки ${theo.expRations.toFixed(1)}, HP ${theo.expHp.toFixed(1)}, мана ${theo.expMana.toFixed(1)}, золото ~${theo.expGold.toFixed(0)} + ${theo.chestCount} сундуков`);
-console.log(`Кривая XP: L2@10 L3@30 L4@80 L5@200 L6@500 — полный клир ≈ L${
-  (() => {
-    const per = theo.xp / 4;
-    let lvl = 1;
-    const curve = [0, 0, 10, 30, 80, 200, 500, 1100, 2400];
-    while (lvl < curve.length - 1 && per >= curve[lvl + 1]) lvl++;
-    return lvl;
-  })()
-}+`);
-console.log(`Сайд scales: ${scalesCamp.encounters.length} энкаунтеров\n`);
+console.log(
+  `  EV враги: пайки ${theo.expRations.toFixed(1)}, HP ${theo.expHp.toFixed(1)}, мана ${theo.expMana.toFixed(1)}, золото ~${theo.expGold.toFixed(0)} + ${theo.chestCount} сундуков`,
+);
+console.log(`Сайд scales: ${scalesCamp.encounters.length} энкаунтеров · trusted=${scalesCamp.routeTrusted}\n`);
 
 const SKILLS: { label: string; mistake: number }[] = [
   { label: 'ИДЕАЛ (пол)', mistake: 0.0 },
@@ -1399,24 +1395,39 @@ const SKILLS: { label: string; mistake: number }[] = [
 
 const jsonOut: {
   date: string;
-  goldPath: string[];
+  config: { routeTrusted: boolean; runs: number; campfireRevive: boolean };
+  route: unknown;
   theory: unknown;
   skills: unknown[];
   scalesSide: unknown;
   rosterL1: unknown;
 } = {
   date: new Date().toISOString().slice(0, 10),
-  goldPath: GOLD_PATH.map((z) => z.zone),
+  config: {
+    routeTrusted: campaign.routeTrusted,
+    runs: RUNS,
+    campfireRevive: CAMPFIRE_REVIVE,
+  },
+  route: {
+    zones: campaign.zones.map((z) => ({
+      zone: z.zone,
+      file: z.file,
+      entry: z.entry,
+      entryOk: z.entryOk,
+      fights: z.encounters.length,
+      exitWalkFromLastFight: z.exitWalkFromLastFight,
+    })),
+    questReturn: campaign.questReturn,
+    questReturnTiles: campaign.questReturnTiles,
+    totalWalkTiles: campaign.totalWalkTiles,
+    portalHops: campaign.portalHops,
+    trustNotes: campaign.trustNotes,
+    goldPath: campaign.zones.map((z) => z.zone),
+  },
   theory: {
     ...theo,
     xpPerHero: theo.xp / 4,
-    fullClearLevel: (() => {
-      const per = theo.xp / 4;
-      let lvl = 1;
-      const curve = [0, 0, 10, 30, 80, 200, 500, 1100, 2400];
-      while (lvl < curve.length - 1 && per >= curve[lvl + 1]) lvl++;
-      return lvl;
-    })(),
+    fullClearLevel,
   },
   skills: [],
   scalesSide: null,
@@ -1425,15 +1436,21 @@ const jsonOut: {
 
 for (const sk of SKILLS) {
   swings.heroAtk = swings.heroMiss = swings.enemyAtk = swings.enemyMiss = 0;
-  const agg = run(encounters, chestSites, { waitingAttack: false, mistake: sk.mistake });
-  report(encounters, agg, `${sk.label} · gold path · лут ВКЛ`);
-  jsonOut.skills.push(toJsonReport(encounters, agg, sk.label));
+  const agg = run(campaign.encounters, campaign.chests, {
+    waitingAttack: false,
+    mistake: sk.mistake,
+    questReturn: campaign.questReturn,
+  });
+  report(campaign.encounters, agg, `${sk.label} · gold path · лут+зелья · quest return`);
+  jsonOut.skills.push(toJsonReport(campaign.encounters, agg, sk.label));
 }
 
 {
   swings.heroAtk = swings.heroMiss = swings.enemyAtk = swings.enemyMiss = 0;
-  // Side branch: start as L2-ish party approximation — fresh L1 is harsh; use mid-run feel via mistake-only.
-  const agg = run(scalesCamp.encounters, scalesCamp.chests, { waitingAttack: false, mistake: 0.25 });
+  const agg = run(scalesCamp.encounters, scalesCamp.chests, {
+    waitingAttack: false,
+    mistake: 0.25,
+  });
   report(scalesCamp.encounters, agg, `САЙД scales · ОБЫЧНЫЙ · с нуля (завышенная жёсткость)`);
   jsonOut.scalesSide = toJsonReport(scalesCamp.encounters, agg, 'scales-side ordinary');
 }

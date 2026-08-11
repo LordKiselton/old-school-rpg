@@ -4,7 +4,7 @@
  * No free points → celebration only (deltas). With points → spend grid per hero.
  * Enter/exit uses the same overlay-root pop as doors, haul, inventory.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { useGame } from '../engine/state';
 import type { LevelUpDiff } from '../combat/types';
 import { playSfx } from '../engine/audio';
@@ -12,6 +12,7 @@ import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import { STAT_HARD_CAP } from '../party/character';
 import { Portrait } from '../party/portraits';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
+import { useEnterConfirm } from './useEnterConfirm';
 
 const ATTR_ORDER: Attribute[] = ['str', 'dex', 'con', 'int', 'faith'];
 
@@ -107,13 +108,21 @@ export function LevelUpModal() {
     playSfx('level_up');
   }, [want, phase, offer, pendingIds]);
 
+  const allSpent = pendingHeroes.length === 0;
+  const needsSpend = pendingHeroes.length > 0;
+
+  const onContinue = useCallback(() => {
+    if (pendingHeroes.length > 0) return;
+    playSfx('ui_click');
+    dismiss();
+  }, [pendingHeroes.length, dismiss]);
+
+  useEnterConfirm(onContinue, !!shown && allSpent && !!party);
+
   if (!shown || !party) return null;
 
   const rows = rowsSnap.current;
   if (rows.length === 0) return null;
-
-  const allSpent = pendingHeroes.length === 0;
-  const needsSpend = pendingHeroes.length > 0;
 
   return (
     <div className={`overlay-root ${phase}`}>
@@ -220,11 +229,7 @@ export function LevelUpModal() {
           type="button"
           className="levelup-continue"
           disabled={!allSpent}
-          onClick={() => {
-            if (!allSpent) return;
-            playSfx('ui_click');
-            dismiss();
-          }}
+          onClick={onContinue}
         >
           Продолжить
         </button>

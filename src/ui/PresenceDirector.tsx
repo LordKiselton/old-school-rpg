@@ -14,10 +14,10 @@ import { hasLineOfSight } from '../world/los';
 
 /** Hear radius in tiles (Chebyshev / king-move). */
 const PRESENCE_RADIUS = 11;
-/** Random gap between cues for one enemy. */
-const INTERVAL_MS: [number, number] = [9000, 18000];
+/** Random gap between cues for one enemy — sparse so the dungeon breathes. */
+const INTERVAL_MS: [number, number] = [20000, 40000];
 /** Cap overlapping presence one-shots. */
-const MAX_VOICES = 2;
+const MAX_VOICES = 1;
 const TICK_MS = 320;
 /** Soften cues when the foe is behind the party. */
 const REAR_ATTEN = 0.55;

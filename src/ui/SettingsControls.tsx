@@ -16,7 +16,11 @@ const TOGGLE_ROWS: { key: keyof BoolSettings; labelKey: string }[] = [
   { key: 'damageNumbers', labelKey: 'settings.damageNumbers' },
 ];
 
-export function SettingsControls() {
+export function SettingsControls({
+  onMenuSelect,
+}: {
+  onMenuSelect?: (key: string) => void;
+} = {}) {
   const settings = useSettings();
   const t = useT();
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -29,6 +33,8 @@ export function SettingsControls() {
     onChange();
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
+
+  const select = (key: string) => onMenuSelect?.(key);
 
   const cycleLang = () => {
     playSfx('ui_click');
@@ -54,11 +60,23 @@ export function SettingsControls() {
 
   return (
     <>
-      <button type="button" className="settings-item" onClick={cycleLang}>
+      <button
+        type="button"
+        className="settings-item"
+        onMouseEnter={() => select('settings:lang')}
+        onFocus={() => select('settings:lang')}
+        onClick={cycleLang}
+      >
         <span>{t('settings.language')}</span>
         <span className="toggle on">{LANG_LABEL[settings.lang]}</span>
       </button>
-      <button type="button" className="settings-item" onClick={toggleFullscreen}>
+      <button
+        type="button"
+        className="settings-item"
+        onMouseEnter={() => select('settings:fs')}
+        onFocus={() => select('settings:fs')}
+        onClick={toggleFullscreen}
+      >
         <span>{t('settings.fullscreen')}</span>
         <span className={`toggle ${isFullscreen ? 'on' : 'off'}`}>
           {isFullscreen ? t('common.on') : t('common.off')}
@@ -69,6 +87,8 @@ export function SettingsControls() {
           key={row.key}
           type="button"
           className="settings-item"
+          onMouseEnter={() => select(`settings:${row.key}`)}
+          onFocus={() => select(`settings:${row.key}`)}
           onClick={() => {
             playSfx('ui_click');
             settings.toggle(row.key);
@@ -81,7 +101,14 @@ export function SettingsControls() {
         </button>
       ))}
       {(playtestLog || telemetryOn) && (
-        <button type="button" className="settings-item" onClick={onExportPlaytest} disabled={!playtestLog}>
+        <button
+          type="button"
+          className="settings-item"
+          onMouseEnter={() => select('settings:playtest')}
+          onFocus={() => select('settings:playtest')}
+          onClick={onExportPlaytest}
+          disabled={!playtestLog}
+        >
           <span className="settings-item-stack">
             <span>{t('settings.playtestExport')}</span>
             <span className="settings-sub">{t('settings.playtestExport.sub')}</span>
@@ -89,7 +116,13 @@ export function SettingsControls() {
         </button>
       )}
       {playtestLog && (
-        <button type="button" className="settings-item settings-item--test" onClick={onClearPlaytest}>
+        <button
+          type="button"
+          className="settings-item settings-item--test"
+          onMouseEnter={() => select('settings:playtestClear')}
+          onFocus={() => select('settings:playtestClear')}
+          onClick={onClearPlaytest}
+        >
           {t('settings.playtestClear')}
         </button>
       )}

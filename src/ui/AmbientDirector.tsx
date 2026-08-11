@@ -7,8 +7,8 @@ import { useGame } from '../engine/state';
 import { isSfxBound, playSfxSpatial } from '../engine/audio';
 
 const SLOT = 'dungeon_ambient';
-/** Long gaps — should not compete with monster presence (9–18s). */
-const INTERVAL_MS: [number, number] = [45000, 90000];
+/** Long gaps — should not compete with monster presence (20–40s). */
+const INTERVAL_MS: [number, number] = [90000, 180000];
 const TICK_MS = 1000;
 
 let nextAt = 0;

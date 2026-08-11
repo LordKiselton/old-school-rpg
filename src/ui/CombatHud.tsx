@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
 import { useCombatUi } from '../engine/combatUi';
@@ -20,6 +20,7 @@ import { EnemyInfoPanel } from './EnemyInfoPanel';
 import { SpellLabPanel } from './SpellLabPanel';
 import { EnemyLabPanel } from './EnemyLabPanel';
 import { usePresence, UI_POP_EXIT_MS } from './usePresence';
+import { useEnterConfirm } from './useEnterConfirm';
 import {
   canInspectAny,
   isTypeFullyKnown,
@@ -189,6 +190,16 @@ export function CombatHud() {
     playSfx('ui_click');
     restartRunWithParty();
   };
+
+  const onVictoryContinue = useCallback(() => {
+    playSfx('ui_click');
+    endCombat();
+  }, [endCombat]);
+
+  useEnterConfirm(
+    onVictoryContinue,
+    !!combat && !combat.labMode && combat.ended === 'victory',
+  );
 
   // Keep combat controls mounted through ui-pop-out when the fight ends (victory
   // / wipe panel takes over). NavBar does the reverse swap on the adventure side.
@@ -816,7 +827,7 @@ export function CombatHud() {
                   items={combat.loot.items}
                 />
               </div>
-              <button type="button" onClick={() => { playSfx('ui_click'); endCombat(); }}>
+              <button type="button" onClick={onVictoryContinue}>
                 Продолжить
               </button>
             </div>

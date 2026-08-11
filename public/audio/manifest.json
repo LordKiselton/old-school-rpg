@@ -1,7 +1,6 @@
 {
   "version": 1,
   "sfx": {
-    "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg",
     "ui_click": "/audio/sfx/sfx_ui_click.ogg",
     "ui_open": "/audio/sfx/sfx_ui_open.ogg",
     "door_open": "/audio/sfx/sfx_door_open.ogg",
@@ -71,6 +70,7 @@
     "spell_cure-wounds": "/audio/sfx/sfx_spell_cure_wounds.ogg",
     "ui_hover": "/audio/sfx/sfx_ui_hover.ogg",
     "ui_typewriter": "/audio/sfx/sfx_ui_typewriter.ogg",
+    "ui_dialogue_typewriter": "/audio/sfx/sfx_ui_dialogue_typewriter.ogg",
     "item_unequip": "/audio/sfx/sfx_item_unequip.ogg",
     "monster_gargoyle_hit": "/audio/sfx/sfx_monster_gargoyle_hit.ogg",
     "monster_black-slime_hit": "/audio/sfx/sfx_monster_black_slime_hit.ogg",
@@ -78,7 +78,6 @@
     "monster_flying-eye_hit": "/audio/sfx/sfx_monster_flying_eye_hit.ogg",
     "monster_cave-troll_hit": "/audio/sfx/sfx_monster_cave_troll_hit.ogg",
     "monster_black-knight_hit": "/audio/sfx/sfx_monster_black_knight_hit.ogg",
-    "monster_night-lady_hit": "/audio/sfx/sfx_monster_night_lady_hit.ogg",
     "melee_swing_twohand": "/audio/sfx/sfx_melee_swing_twohand.ogg",
     "melee_swing_dual": "/audio/sfx/sfx_melee_swing_dual.ogg",
     "monster_kobold-scavenger_attack": "/audio/sfx/sfx_monster_kobold_scavenger_attack.ogg",
@@ -102,7 +101,8 @@
       "/audio/sfx/sfx_dungeon_ambient_01.ogg",
       "/audio/sfx/sfx_dungeon_ambient_02.ogg",
       "/audio/sfx/sfx_dungeon_ambient_03.ogg"
-    ]
+    ],
+    "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -114,7 +114,9 @@
     "monster_labyrinth-minotaur_crit": 1,
     "combat": 1.56,
     "campfire": 1.91,
-    "melee_swing_twohand": 0.95
+    "melee_swing_twohand": 0.95,
+    "ui_typewriter": 0.25,
+    "ui_dialogue_typewriter": 0.25
   },
   "sources": {
     "ui_click": {
@@ -130,8 +132,8 @@
       "hash": "83325481015bc277c730"
     },
     "step_stone": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Два шага 3 .wav",
-      "hash": "4a7c49c4cb7c33d0bee9"
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Два шага 2 .wav",
+      "hash": "7ee5da29cea1dcb7f965"
     },
     "combat": {
       "inbox": "Багровая Башня - Бой в подземелье 2 (с компрессией) .wav",
@@ -290,6 +292,10 @@
       "hash": "3d7a2ef846e63e383f4c"
     },
     "ui_typewriter": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - 1 Запись текста пером .wav",
+      "hash": "46d1db020aca7866574c"
+    },
+    "ui_dialogue_typewriter": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Печать текста машинкой .wav",
       "hash": "7ccfbcc568528d9b866e"
     },
@@ -318,10 +324,6 @@
       "hash": "6b06339b8b3729b19e1a"
     },
     "monster_black-knight_hit": {
-      "inbox": "Шоты/Попадания/ББ Звуки - Попадание по доспеху и плоти.wav",
-      "hash": "0df4ed7f25190be60b8d"
-    },
-    "monster_night-lady_hit": {
       "inbox": "Шоты/Попадания/ББ Звуки - Попадание по доспеху и плоти.wav",
       "hash": "0df4ed7f25190be60b8d"
     },
@@ -408,6 +410,10 @@
     "dungeon_ambient": {
       "inbox": "Пространственный Пак/ББ Звуки - Упало нечто в подземелье.wav",
       "hash": "520f8aeb34672bf9b8be"
+    },
+    "ui_menu_select": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (бутылка).wav",
+      "hash": "3d7a2ef846e63e383f4c"
     }
   }
 }

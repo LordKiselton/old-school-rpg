@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
-import { playSfx } from '../engine/audio';
+import { playSfx, startDialogueTypewriterSfx, stopDialogueTypewriterSfx } from '../engine/audio';
 import { NPCS } from '../data/npcs';
 import { DIALOGUES, condMet } from '../data/dialogues';
 import type { ItemId } from '../data/items';
@@ -40,9 +40,14 @@ export function DialogueOverlay() {
 
   // Restart typing whenever a new line lands (player picks → npc replies).
   useEffect(() => {
-    if (typingTarget == null) { setDone(true); return; }
+    if (typingTarget == null) {
+      setDone(true);
+      stopDialogueTypewriterSfx();
+      return;
+    }
     setTyped(0);
     setDone(false);
+    startDialogueTypewriterSfx();
     let i = 0;
     const id = setInterval(() => {
       i += 1;
@@ -50,9 +55,13 @@ export function DialogueOverlay() {
       if (i >= typingTarget.length) {
         clearInterval(id);
         setDone(true);
+        stopDialogueTypewriterSfx();
       }
     }, TYPE_MS);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      stopDialogueTypewriterSfx();
+    };
     // Keyed on the conversation position, not the text, so identical repeated
     // lines still re-type.
   }, [dialogue?.npcId, dialogue?.nodeId, history.length, typingTarget]);
@@ -86,6 +95,7 @@ export function DialogueOverlay() {
     if (!done) {
       setTyped(typingTarget ? typingTarget.length : 0);
       setDone(true);
+      stopDialogueTypewriterSfx();
     }
   };
 

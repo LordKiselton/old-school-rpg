@@ -13,6 +13,7 @@ export type SfxId =
   | 'ui_open'
   | 'ui_hover'
   | 'ui_typewriter'
+  | 'ui_dialogue_typewriter'
   | 'door_open'
   | 'door_locked'
   | 'chest_open'
@@ -51,6 +52,8 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   ui_open: '/audio/sfx/sfx_ui_open.ogg',
   ui_hover: '',
   ui_typewriter: '',
+  /** NPC dialogue typewriter — separate from cutscene so it can be rebound. */
+  ui_dialogue_typewriter: '',
   door_open: '/audio/sfx/sfx_door_open.ogg',
   door_locked: '/audio/sfx/sfx_door_locked.ogg',
   chest_open: '/audio/sfx/sfx_chest_open.ogg',
@@ -522,6 +525,7 @@ function categorySfxVolume(id: string): number {
     || id === 'ui_menu_select'
     || id === 'ui_hover'
     || id === 'ui_typewriter'
+    || id === 'ui_dialogue_typewriter'
   ) return UI_VOLUME;
   if (id === 'step_stone') return STEP_VOLUME;
   if (id === 'dungeon_ambient') return SFX_VOLUME * 0.55;
@@ -787,8 +791,17 @@ export function stopTypewriterSfx() {
   stopLoopSfx('ui_typewriter');
 }
 
-/** Impact SFX when a hero (or effect) hits an enemy. Crit: hit now, monster scream ~300ms later. */
-const CRIT_SCREAM_DELAY_MS = 300;
+/** NPC dialogue typewriter (Bayun etc.) — own slot, rebindable in Sound Tool. */
+export function startDialogueTypewriterSfx() {
+  return startLoopSfx('ui_dialogue_typewriter');
+}
+
+export function stopDialogueTypewriterSfx() {
+  stopLoopSfx('ui_dialogue_typewriter');
+}
+
+/** Impact SFX when a hero (or effect) hits an enemy. Crit: hit now, monster scream ~150ms later. */
+const CRIT_SCREAM_DELAY_MS = 150;
 
 export function playEnemyHurtSfx(enemyType: string, crit: boolean) {
   playMonsterHitSfx(enemyType);
