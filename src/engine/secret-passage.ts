@@ -4,8 +4,10 @@
  * an adjacent secret-wall pocket (for toast / future VFX).
  */
 import type { GameMap } from '../world/map';
+import type { MapId } from '../world/maps';
 import type { Enemy } from '../world/enemy';
 import type { Npc } from '../world/npc';
+import type { MapLeverLink } from '../editor/map-meta';
 
 export type SlideDir = 'N' | 'E' | 'S' | 'W';
 
@@ -85,10 +87,10 @@ export function cellOccupied(
  */
 export function syncLeverWallDecals(
   map: GameMap,
-  mapId: string,
+  mapId: MapId,
   openedSecrets: ReadonlySet<string>,
   props: ReadonlyArray<{ type: string; x: number; y: number }>,
-  resolveLink: (mapId: string, x: number, y: number) => { wallX: number; wallY: number } | null,
+  resolveLink: (mapId: MapId, x: number, y: number) => MapLeverLink | null,
 ): void {
   for (const p of props) {
     if (p.type !== 'lever') continue;
