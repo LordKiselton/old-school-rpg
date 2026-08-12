@@ -161,14 +161,9 @@ and the same shoulder/collar gear identical in cut.
 
 ## Сохранение
 
-- `vk-rpg/public/sprites/portraits/knight-m-0.png` (anchor)
-- `vk-rpg/public/sprites/portraits/knight-m-1.png`
-- `vk-rpg/public/sprites/portraits/knight-m-2.png`
-- `vk-rpg/public/sprites/portraits/knight-m-3.png`
-- ... и так по всем 8 архетипам, всего **32 PNG**.
-
-В коде `Portrait` будет проверять `/sprites/portraits/<class>-<m|f>-<id>.png` и
-показывать его если есть, иначе fallback на текущий placeholder.
+- `public/sprites/portraits/<class>-<m|f>-<0-7>.png`
+- **240×240 PNG** — top-center crop (верх не режем, бока можно), см. `tools/crop-portraits.py`
+- Всего **64 PNG** (4 класса × 2 пола × 8 вариантов).
 
 ## Если фреймы плывут
 

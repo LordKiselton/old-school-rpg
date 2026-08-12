@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ATTRIBUTE_LABEL, CLASSES, type Attribute, type ClassDef, type ClassId } from '../data/classes';
 import { CLASS_STAT_PRESETS } from '../data/class-stat-presets';
-import { ATTRIBUTE_HINTS } from '../data/attribute-hints';import {
+import { ATTRIBUTE_HINTS } from '../data/attribute-hints';
+import {
+  defaultPortraitId,
+  normalizePortraitId,
+  portraitOptions,
+} from '../data/hero-portraits';
+import {
   makeCharacter,
   withStarterGear,
   STARTER_PARTY_ITEMS,
@@ -19,7 +25,6 @@ import { ClassSkillIcon } from './SkillIcon';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
-const PORTRAIT_COUNT = 8;
 const ROSTER_PORTRAIT = 44;
 const PICKER_PORTRAIT = 52;
 const PARTY_SIZE = 4;
@@ -45,10 +50,11 @@ const PB_MAX = 16;
 
 function freshDraft(): Draft {
   const gender: Gender = Math.random() < 0.5 ? 'm' : 'f';
+  const classId: ClassId = 'knight';
   return {
-    classId: 'knight',
+    classId,
     gender,
-    portraitId: 0,
+    portraitId: defaultPortraitId(classId, gender),
     name: randomName(gender),
     attributes: { str: PB_BASE, int: PB_BASE, dex: PB_BASE, con: PB_BASE, faith: PB_BASE },
   };
@@ -58,7 +64,7 @@ function draftFromCharacter(c: Character): Draft {
   return {
     classId: c.classId,
     gender: c.gender,
-    portraitId: c.portraitId,
+    portraitId: normalizePortraitId(c.classId, c.gender, c.portraitId),
     name: c.name,
     attributes: { ...c.attributes },
   };
@@ -108,7 +114,11 @@ export function CharacterCreation() {
   const selectClass = (cid: ClassId) => {
     playSfx('ui_click');
     if (cid !== draft.classId) setPortraitFade((n) => n + 1);
-    setDraft({ ...draft, classId: cid });
+    setDraft({
+      ...draft,
+      classId: cid,
+      portraitId: normalizePortraitId(cid, draft.gender, draft.portraitId),
+    });
   };
 
   const applyPreset = () => {
@@ -309,7 +319,12 @@ export function CharacterCreation() {
                       className={`btn ${g === draft.gender ? 'on' : ''}`}
                       onClick={() => {
                         playSfx('ui_click');
-                        setDraft({ ...draft, gender: g, name: randomName(g) });
+                        setDraft({
+                          ...draft,
+                          gender: g,
+                          name: randomName(g),
+                          portraitId: normalizePortraitId(draft.classId, g, draft.portraitId),
+                        });
                       }}
                     >
                       {g === 'm' ? '♂' : '♀'}
@@ -339,18 +354,18 @@ export function CharacterCreation() {
                 </div>
               </div>
               <div className="appearance-portraits">
-                {Array.from({ length: PORTRAIT_COUNT }, (_, n) => (
+                {portraitOptions(draft.classId, draft.gender).map((fileId) => (
                   <button
-                    key={n}
+                    key={fileId}
                     type="button"
-                    className={`portrait-btn ${n === draft.portraitId ? 'on' : ''}`}
+                    className={`portrait-btn ${fileId === draft.portraitId ? 'on' : ''}`}
                     onClick={() => {
                       playSfx('ui_click');
-                      setDraft({ ...draft, portraitId: n });
+                      setDraft({ ...draft, portraitId: fileId });
                     }}
-                    aria-label={`Портрет ${n + 1}`}
+                    aria-label={`Портрет ${fileId + 1}`}
                   >
-                    <Portrait classId={draft.classId} gender={draft.gender} portraitId={n} size={PICKER_PORTRAIT} />
+                    <Portrait classId={draft.classId} gender={draft.gender} portraitId={fileId} size={PICKER_PORTRAIT} />
                   </button>
                 ))}
               </div>
