@@ -14,6 +14,7 @@ import { DungeonPicker } from './ui/DungeonPicker';
 import { LevelUpModal } from './ui/LevelUpModal';
 import { LootHaulModal } from './ui/LootHaulModal';
 import { DialogueOverlay } from './ui/DialogueOverlay';
+import { ShopOverlay } from './ui/ShopOverlay';
 import { DamageOverlay } from './ui/DamageOverlay';
 import { FloatersOverlay } from './ui/FloatersOverlay';
 import { CutsceneOverlay } from './ui/CutsceneOverlay';
@@ -164,6 +165,7 @@ export function App() {
         <DoorPrompt />
         <ChestPrompt />
         <DialogueOverlay />
+        <ShopOverlay />
         {scene === 'dungeon' && <LootHaulModal />}
         {/* Keep mounted through combat so victory → level-up gets a real pop-in
             (fresh remount on dungeon-only gate can skip the enter beat). */}

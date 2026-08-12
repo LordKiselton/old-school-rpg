@@ -1,9 +1,8 @@
 /**
- * Friends playtest telemetry — JSON event log in localStorage + export.
+ * Friends playtest telemetry — localStorage log, JSON export, Vercel API upload.
  *
- * Master switch: `PLAYTEST_TELEMETRY_ON` (default false). Flip to `true` before
- * a playtest cohort, or set `VITE_PLAYTEST_TELEMETRY=true` in `.env` when the
- * constant is on. URL `?playtest_telemetry=1` also forces collection (dev).
+ * Master switch: `PLAYTEST_TELEMETRY_ON` (default false). URL `?playtest_telemetry=1`
+ * also forces collection (dev). Auto-upload POST /api/playtest on session end.
  */
 import type { Character } from '../party/character';
 import type { ChestTier } from '../data/props';
@@ -14,6 +13,7 @@ import type { EnemyType } from '../data/enemies';
 export const PLAYTEST_TELEMETRY_ON = false;
 
 const STORAGE_KEY = 'vk-rpg:playtest-log';
+const PLAYER_ID_KEY = 'vk-rpg:playtest-player-id';
 const MAX_EVENTS = 2000;
 
 export type PlaytestEventType =
@@ -26,7 +26,13 @@ export type PlaytestEventType =
   | 'campfire_rest'
   | 'quest_update'
   | 'chest_open'
-  | 'demo_complete';
+  | 'demo_complete'
+  | 'shop_open'
+  | 'shop_close'
+  | 'shop_deal'
+  | 'equip'
+  | 'unequip'
+  | 'level_up';
 
 export interface PlaytestPartySnap {
   name: string;
@@ -47,6 +53,8 @@ export interface PlaytestEvent {
 
 export interface PlaytestSession {
   sessionId: string;
+  /** Stable browser-local id — links multiple sessions from one device. */
+  playerId: string;
   startedAt: number;
   endedAt?: number;
   endReason?: string;
@@ -58,7 +66,12 @@ export interface PlaytestSession {
 export interface PlaytestExport {
   schema: 1;
   exportedAt: number;
+  playerId: string;
   session: PlaytestSession;
+}
+
+interface PlaytestUploadPayload extends PlaytestExport {
+  secret?: string;
 }
 
 function readUrlForce(): boolean {
@@ -74,6 +87,51 @@ export function isPlaytestTelemetryActive(): boolean {
   if (!PLAYTEST_TELEMETRY_ON && !readUrlForce()) return false;
   if (import.meta.env.VITE_PLAYTEST_TELEMETRY === 'false') return false;
   return true;
+}
+
+function buildExport(session: PlaytestSession): PlaytestExport {
+  return {
+    schema: 1,
+    exportedAt: Date.now(),
+    playerId: session.playerId,
+    session,
+  };
+}
+
+function uploadUrl(): string {
+  const custom = import.meta.env.VITE_PLAYTEST_UPLOAD_URL;
+  if (typeof custom === 'string' && custom.length > 0) return custom;
+  return '/api/playtest';
+}
+
+/** Fire-and-forget upload of a finished session to Vercel API. */
+export function uploadPlaytestSession(session: PlaytestSession): void {
+  if (!isPlaytestTelemetryActive()) return;
+  if (!session.endedAt) return;
+
+  const payload: PlaytestUploadPayload = buildExport(session);
+  const secret = import.meta.env.VITE_PLAYTEST_UPLOAD_SECRET;
+  if (typeof secret === 'string' && secret.length > 0) payload.secret = secret;
+
+  const body = JSON.stringify(payload);
+  const url = uploadUrl();
+
+  try {
+    if (body.length < 60000 && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      const blob = new Blob([body], { type: 'application/json' });
+      if (navigator.sendBeacon(url, blob)) return;
+    }
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: body.length < 60000,
+    }).catch(() => {
+      /* offline / blocked */
+    });
+  } catch {
+    /* ignore */
+  }
 }
 
 function buildLabel(): string {
@@ -103,6 +161,7 @@ function readSession(): PlaytestSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PlaytestSession;
     if (!parsed?.sessionId || !Array.isArray(parsed.events)) return null;
+    if (!parsed.playerId) parsed.playerId = getPlaytestPlayerId();
     return parsed;
   } catch {
     return null;
@@ -118,6 +177,19 @@ function writeSession(session: PlaytestSession) {
 }
 
 let active = false;
+
+/** Persistent anonymous id for this browser (survives new runs). */
+export function getPlaytestPlayerId(): string {
+  try {
+    const existing = localStorage.getItem(PLAYER_ID_KEY);
+    if (existing) return existing;
+    const id = `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(PLAYER_ID_KEY, id);
+    return id;
+  } catch {
+    return 'unknown';
+  }
+}
 
 function pushEvent(session: PlaytestSession, type: PlaytestEventType, data?: Record<string, unknown>) {
   const now = Date.now();
@@ -142,9 +214,11 @@ export function beginPlaytestSession(party: Character[]): void {
     prev.endReason = 'replaced';
     pushEvent(prev, 'session_end', { reason: 'replaced' });
     writeSession(prev);
+    uploadPlaytestSession(prev);
   }
   const session: PlaytestSession = {
     sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    playerId: getPlaytestPlayerId(),
     startedAt: Date.now(),
     build: buildLabel(),
     partyStart: partySnapshot(party),
@@ -152,7 +226,7 @@ export function beginPlaytestSession(party: Character[]): void {
   };
   active = true;
   writeSession(session);
-  pushEvent(session, 'session_start', { party: session.partyStart });
+  pushEvent(session, 'session_start', { party: session.partyStart, playerId: session.playerId });
 }
 
 /** Close the active session (menu, tab close, new game). */
@@ -171,6 +245,7 @@ export function endPlaytestSession(reason: string): void {
   });
   writeSession(session);
   active = false;
+  uploadPlaytestSession(session);
 }
 
 /** Low-level event — no-op when telemetry is off. */
@@ -249,6 +324,53 @@ export function logPlaytestDemoComplete(): void {
   logPlaytest('demo_complete', {});
 }
 
+export function logPlaytestShopOpen(
+  vendorId: string,
+  zone: string,
+  gold: number,
+): void {
+  logPlaytest('shop_open', { vendorId, zone, gold });
+}
+
+export function logPlaytestShopClose(vendorId: string, zone: string): void {
+  logPlaytest('shop_close', { vendorId, zone });
+}
+
+export function logPlaytestShopDeal(data: {
+  vendorId: string;
+  zone: string;
+  sell: { itemId: string; count: number }[];
+  buy: { itemId: string; count: number }[];
+  sellGold: number;
+  buyGold: number;
+  netCost: number;
+  goldAfter: number;
+}): void {
+  logPlaytest('shop_deal', data);
+}
+
+export function logPlaytestEquip(
+  heroId: string,
+  heroName: string,
+  itemId: string,
+  slot: string,
+): void {
+  logPlaytest('equip', { heroId, heroName, itemId, slot });
+}
+
+export function logPlaytestUnequip(
+  heroId: string,
+  heroName: string,
+  itemId: string,
+  slot: string,
+): void {
+  logPlaytest('unequip', { heroId, heroName, itemId, slot });
+}
+
+export function logPlaytestLevelUp(heroName: string, level: number, zone: string): void {
+  logPlaytest('level_up', { heroName, level, zone });
+}
+
 export function hasPlaytestLog(): boolean {
   const s = readSession();
   return !!s && s.events.length > 0;
@@ -257,11 +379,7 @@ export function hasPlaytestLog(): boolean {
 export function getPlaytestExport(): PlaytestExport | null {
   const session = readSession();
   if (!session) return null;
-  return {
-    schema: 1,
-    exportedAt: Date.now(),
-    session,
-  };
+  return buildExport(session);
 }
 
 /** Download JSON file for Google Form / offline analysis. */
@@ -273,7 +391,7 @@ export function downloadPlaytestLog(): boolean {
   const a = document.createElement('a');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   a.href = url;
-  a.download = `playtest-${stamp}-${payload.session.sessionId}.json`;
+  a.download = `playtest-${stamp}-${payload.playerId}-${payload.session.sessionId}.json`;
   a.click();
   URL.revokeObjectURL(url);
   return true;

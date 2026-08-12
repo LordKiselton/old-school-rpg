@@ -73,6 +73,10 @@ export function initInput(): () => void {
       if (action === 'cancel') state.closeCampfirePrompt();
       return;
     }
+    if (state.shopVendorId) {
+      if (action === 'cancel') state.closeShop();
+      return;
+    }
     // A conversation is an interrupt too — Esc ends it, everything else waits.
     if (state.dialogue) {
       if (action === 'cancel') state.closeDialogue();
@@ -104,13 +108,15 @@ export function initInput(): () => void {
     if (action === 'cancel') {
       // Esc: close an open window first; otherwise open the pause menu —
       // but never pause mid-combat.
-      if (state.overlay) state.setOverlay(null);
+      if (state.shopVendorId) state.closeShop();
+      else if (state.overlay) state.setOverlay(null);
       else if (!state.combat) state.setOverlay('settings');
       return;
     }
     // Movement blocked while any overlay is open, door prompt is up, or
     // combat is active.
     if (state.overlay) return;
+    if (state.shopVendorId) return;
     if (state.doorPropId) return;
     if (state.combat) return;
     // Unspent level-up points → resolve the choice before moving on.

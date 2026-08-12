@@ -5,6 +5,7 @@ import type { Prop } from '../world/prop';
 import type { Facing } from './state';
 import type { InventoryStack } from '../data/items';
 import type { QuestProgress } from '../data/quests';
+import type { ShopOffer } from '../data/shop';
 
 /** Version-agnostic key so a newer build can still READ an older save and
  *  migrate it (the version lives inside the payload, not the key). Old builds
@@ -12,7 +13,7 @@ import type { QuestProgress } from '../data/quests';
  *  test save isn't silently orphaned by this change. */
 const STORAGE_KEY = 'vk-rpg:save';
 const LEGACY_KEYS = ['vk-rpg:save:v3'];
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** Step migrations: entry `N` upgrades a v`N` payload to v`N+1`. A MISSING entry
  *  for some version below SCHEMA_VERSION = a breaking bump (no path) → the save
@@ -20,7 +21,9 @@ const SCHEMA_VERSION = 3;
  *    3: (s) => ({ ...s, version: 4, town: { unlocked: false } }),
  */
 type Migration = (s: Record<string, unknown>) => Record<string, unknown>;
-const MIGRATIONS: Record<number, Migration> = {};
+const MIGRATIONS: Record<number, Migration> = {
+  3: (s) => ({ ...s, version: 4, shopRestockCount: 0 }),
+};
 
 /** One-shot notice for the UI: a save existed but couldn't be loaded as-is. */
 export type SaveNotice = 'outdated' | null;
@@ -70,6 +73,9 @@ export interface SavedGame {
   flags?: string[];
   /** Mage Inspect unlocks per enemy type (field ids). Optional — old saves omit. */
   bestiary?: Record<string, string[]>;
+  /** Bayun vendor stock snapshot (refreshed on campfire rest). */
+  bayunShop?: ShopOffer[];
+  shopRestockCount?: number;
 }
 
 /** Read the raw save string from the current key, falling back once to any

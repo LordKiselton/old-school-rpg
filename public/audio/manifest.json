@@ -104,7 +104,12 @@
     ],
     "ui_menu_select": "/audio/sfx/sfx_ui_menu_select.ogg",
     "lever_open": "/audio/sfx/sfx_lever_open.ogg",
-    "lever_close": "/audio/sfx/sfx_lever_close.ogg"
+    "lever_close": "/audio/sfx/sfx_lever_close.ogg",
+    "shop_stage": "/audio/sfx/sfx_shop_stage.ogg",
+    "shop_unstage": "/audio/sfx/sfx_shop_unstage.ogg",
+    "shop_deal": "/audio/sfx/sfx_shop_deal.ogg",
+    "shop_error": "/audio/sfx/sfx_shop_error.ogg",
+    "ui_error": "/audio/sfx/sfx_ui_error.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -424,6 +429,26 @@
     "lever_close": {
       "inbox": "Шоты/Архивные звуки и исходники/С ОПЗэдки/Багровая башня - Дверь 4 (тайник в каменной стене).wav",
       "hash": "021a17a7e7f767748abc"
+    },
+    "shop_stage": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Снять-одеть вещь .wav",
+      "hash": "4141178172e2f6a83b42"
+    },
+    "shop_unstage": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Снять-одеть вещь 2.wav",
+      "hash": "923656405d72c0a20474"
+    },
+    "shop_deal": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Звон монет- голда - конец боя .wav",
+      "hash": "6446769ef51b84909bb8"
+    },
+    "shop_error": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (банка).wav",
+      "hash": "fac252a54a0182cfd153"
+    },
+    "ui_error": {
+      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (банка).wav",
+      "hash": "fac252a54a0182cfd153"
     }
   }
 }

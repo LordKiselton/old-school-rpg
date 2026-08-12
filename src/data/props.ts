@@ -84,130 +84,170 @@ export interface ChestLoot {
  *  boss) maps to a tangible payoff. */
 export type ChestTier = 'common' | 'fine' | 'great';
 
-/** Cheap chests — curiosity over pantry: scrolls, light gear, rare supply. */
-const COMMON_LOOT: ChestLoot[] = [
-  // ── Scrolls (tier 1) ───────────────────────────────────────────────────
-  { items: [{ itemId: 'scroll-fireball', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [10, 18] },
-  { items: [{ itemId: 'scroll-smite', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [10, 18] },
-  { items: [{ itemId: 'scroll-smite', count: 1 }, { itemId: 'oak-wand', count: 1 }], gold: [12, 20] },
-  { items: [{ itemId: 'scroll-venom-bolt', count: 1 }, { itemId: 'dagger', count: 1 }], gold: [12, 22] },
-  { items: [{ itemId: 'scroll-fireball', count: 1 }], gold: [14, 24] },
-  { items: [{ itemId: 'scroll-holy-bolt', count: 1 }], gold: [14, 24] },
-  // ── Light gear / keys ──────────────────────────────────────────────────
-  { items: [{ itemId: 'oak-wand', count: 1 }, { itemId: 'scroll-venom-bolt', count: 1 }], gold: [12, 20] },
-  { items: [{ itemId: 'silver-key', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [10, 18] },
-  { items: [{ itemId: 'leather-armor', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [12, 22] },
-  { items: [{ itemId: 'mage-robe', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [12, 22] },
-  // ── Sparse supplies (not the default payoff) ───────────────────────────
-  { items: [{ itemId: 'potion-health', count: 1 }, { itemId: 'scroll-smite', count: 1 }], gold: [8, 16] },
-  { items: [{ itemId: 'rations', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [8, 14] },
+// ── Weighted loot pools (one primary item per chest; fewer scroll dupes) ───
+
+const SCROLL_T1: ItemId[] = [
+  'scroll-fireball',
+  'scroll-frost-shard',
+  'scroll-smite',
+  'scroll-bless',
+  'scroll-venom-bolt',
+  'scroll-holy-bolt',
 ];
 
-/** Guarded / locked / trapped — fine gear + mid scrolls; supplies as garnish. */
-const FINE_LOOT: ChestLoot[] = [
-  { items: [{ itemId: 'steel-sword', count: 1 }, { itemId: 'scroll-smite', count: 1 }], gold: [22, 40] },
-  { items: [{ itemId: 'kris-knife', count: 1 }, { itemId: 'rapier', count: 1 }], gold: [20, 36] },
-  { items: [{ itemId: 'temple-mace', count: 1 }, { itemId: 'scroll-cure-wounds', count: 1 }], gold: [22, 40] },
-  { items: [{ itemId: 'runed-staff', count: 1 }, { itemId: 'arcane-tome', count: 1 }], gold: [24, 42] },
-  { items: [{ itemId: 'greatsword', count: 1 }, { itemId: 'scroll-holy-bolt', count: 1 }], gold: [24, 44] },
-  { items: [{ itemId: 'axe', count: 1 }, { itemId: 'scroll-shield-of-faith', count: 1 }], gold: [22, 40] },
-  { items: [{ itemId: 'chainmail', count: 1 }, { itemId: 'scroll-bless', count: 1 }], gold: [28, 48] },
-  { items: [{ itemId: 'iron-shield', count: 1 }, { itemId: 'scroll-cure-wounds', count: 1 }], gold: [24, 42] },
-  { items: [{ itemId: 'ring-of-might', count: 1 }, { itemId: 'scroll-lightning', count: 1 }], gold: [25, 45] },
-  { items: [{ itemId: 'amulet-of-focus', count: 1 }, { itemId: 'scroll-frost-shard', count: 1 }], gold: [25, 45] },
-  { items: [{ itemId: 'cloak-of-evasion', count: 1 }, { itemId: 'scroll-ice-nova', count: 1 }], gold: [25, 45] },
-  { items: [{ itemId: 'scroll-lightning', count: 1 }, { itemId: 'silver-key', count: 1 }], gold: [20, 36] },
-  { items: [{ itemId: 'scroll-frost-shard', count: 1 }, { itemId: 'scroll-venom-bolt', count: 1 }], gold: [18, 34] },
-  { items: [{ itemId: 'scroll-cure-wounds', count: 1 }, { itemId: 'scroll-prayer-of-healing', count: 1 }], gold: [18, 34] },
-  { items: [{ itemId: 'scroll-shield-of-faith', count: 1 }, { itemId: 'scroll-arcane-blast', count: 1 }], gold: [20, 38] },
-  { items: [{ itemId: 'scroll-fireball', count: 1 }, { itemId: 'potion-mana', count: 1 }], gold: [20, 36] },
+const SCROLL_T2: ItemId[] = [
+  'scroll-lightning',
+  'scroll-ice-nova',
+  'scroll-cure-wounds',
+  'scroll-shield-of-faith',
+  'scroll-arcane-blast',
+  'scroll-prayer-of-healing',
 ];
 
-/** Boss-tier hoard — rare/unique; one supply stack max, more scrolls. */
-const GREAT_LOOT: ChestLoot[] = [
-  {
-    items: [
-      { itemId: 'plate-armor', count: 1 },
-      { itemId: 'scroll-sanctuary', count: 1 },
-    ],
-    gold: [60, 100],
-  },
-  {
-    items: [
-      { itemId: 'archmage-staff', count: 1 },
-      { itemId: 'scroll-meteor', count: 1 },
-    ],
-    gold: [60, 100],
-  },
-  {
-    items: [
-      { itemId: 'warhammer', count: 1 },
-      { itemId: 'amulet-of-vigor', count: 1 },
-      { itemId: 'scroll-holy-bolt', count: 1 },
-    ],
-    gold: [60, 100],
-  },
-  {
-    items: [
-      { itemId: 'bone-crusher', count: 1 },
-      { itemId: 'elixir-revive', count: 1 },
-      { itemId: 'scroll-greater-heal', count: 1 },
-    ],
-    gold: [70, 110],
-  },
-  {
-    items: [
-      { itemId: 'void-staff', count: 1 },
-      { itemId: 'scroll-disintegrate', count: 1 },
-    ],
-    gold: [70, 110],
-  },
-  {
-    items: [
-      { itemId: 'dawnbreaker', count: 1 },
-      { itemId: 'pendant-of-faith', count: 1 },
-      { itemId: 'scroll-resurrection', count: 1 },
-    ],
-    gold: [70, 110],
-  },
-  {
-    items: [
-      { itemId: 'serpent-fang', count: 1 },
-      { itemId: 'cloak-of-evasion', count: 1 },
-      { itemId: 'scroll-venom-bolt', count: 1 },
-    ],
-    gold: [65, 100],
-  },
-  {
-    items: [
-      { itemId: 'bloodletter', count: 1 },
-      { itemId: 'ring-of-might', count: 1 },
-      { itemId: 'scroll-chain-lightning', count: 1 },
-    ],
-    gold: [65, 100],
-  },
-  {
-    items: [
-      { itemId: 'scroll-meteor', count: 1 },
-      { itemId: 'scroll-greater-heal', count: 1 },
-      { itemId: 'scroll-sanctuary', count: 1 },
-    ],
-    gold: [60, 100],
-  },
+const SCROLL_T3: ItemId[] = [
+  'scroll-chain-lightning',
+  'scroll-meteor',
+  'scroll-greater-heal',
+  'scroll-sanctuary',
+  'scroll-disintegrate',
+  'scroll-resurrection',
 ];
 
-const TIER_TABLES: Record<ChestTier, ChestLoot[]> = {
-  common: COMMON_LOOT,
-  fine: FINE_LOOT,
-  great: GREAT_LOOT,
-};
+const CURIOS: ItemId[] = [
+  'curio-antique-coin',
+  'curio-carved-idol',
+  'curio-silver-chalice',
+  'curio-emerald-cluster',
+  'curio-rune-tablet',
+];
+
+const FINE_GEAR: ItemId[] = [
+  'steel-sword',
+  'kris-knife',
+  'rapier',
+  'temple-mace',
+  'runed-staff',
+  'arcane-tome',
+  'greatsword',
+  'axe',
+  'chainmail',
+  'iron-flail',
+  'brigandine',
+  'crystal-wand',
+  'silk-vestments',
+  'shadow-dagger',
+  'studded-leather',
+  'sun-mace',
+  'blessed-chain',
+  'ring-of-might',
+  'amulet-of-focus',
+  'cloak-of-evasion',
+];
+
+const GREAT_CHASE: ItemId[] = [
+  'plate-armor',
+  'archmage-staff',
+  'warhammer',
+  'bone-crusher',
+  'void-staff',
+  'dawnbreaker',
+  'serpent-fang',
+  'bloodletter',
+  'amulet-of-vigor',
+  'pendant-of-faith',
+  'circlet-of-intellect',
+];
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pickOne<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function rollCommonLoot(): ChestLoot {
+  const gold: [number, number] = [randInt(12, 26), 0];
+  const roll = Math.random();
+  const items: { itemId: ItemId; count: number }[] = [];
+  if (roll < 0.34) {
+    const c = Math.random();
+    if (c < 0.44) items.push({ itemId: 'potion-health', count: 1 + (Math.random() < 0.35 ? 1 : 0) });
+    else if (c < 0.74) items.push({ itemId: 'potion-mana', count: 1 + (Math.random() < 0.3 ? 1 : 0) });
+    else if (c < 0.88) items.push({ itemId: 'rations', count: 1 + (Math.random() < 0.5 ? 1 : 0) });
+    else items.push({ itemId: 'potion-health-greater', count: 1 });
+  } else if (roll < 0.48) {
+    items.push({ itemId: pickOne(SCROLL_T1), count: 1 });
+  } else if (roll < 0.64) {
+    items.push({ itemId: pickOne(CURIOS), count: 1 });
+    if (Math.random() < 0.25) items.push({ itemId: pickOne(SCROLL_T1), count: 1 });
+  } else if (roll < 0.9) {
+    items.push({ itemId: pickOne(FINE_GEAR), count: 1 });
+  } else {
+    items.push({ itemId: 'silver-key', count: 1 });
+    if (Math.random() < 0.3) items.push({ itemId: pickOne(CURIOS), count: 1 });
+  }
+  return {
+    items: filterStarterSpellScrolls(items),
+    gold,
+  };
+}
+
+function rollFineLoot(): ChestLoot {
+  const gold: [number, number] = [randInt(28, 56), 0];
+  const roll = Math.random();
+  const items: { itemId: ItemId; count: number }[] = [];
+  if (roll < 0.42) {
+    items.push({ itemId: pickOne(FINE_GEAR), count: 1 });
+    if (Math.random() < 0.18) items.push({ itemId: pickOne(CURIOS), count: 1 });
+  } else if (roll < 0.68) {
+    items.push({ itemId: pickOne(SCROLL_T2), count: 1 });
+    if (Math.random() < 0.22) items.push({ itemId: pickOne(SCROLL_T1), count: 1 });
+  } else if (roll < 0.8) {
+    const p = Math.random();
+    items.push({
+      itemId: p < 0.55 ? 'potion-health-greater' : 'potion-mana-greater',
+      count: 1 + (Math.random() < 0.25 ? 1 : 0),
+    });
+  } else if (roll < 0.9) {
+    items.push({ itemId: pickOne(CURIOS), count: 1 });
+    items.push({ itemId: pickOne(CURIOS), count: 1 });
+  } else {
+    items.push({ itemId: 'silver-key', count: 1 });
+    if (Math.random() < 0.5) items.push({ itemId: pickOne(SCROLL_T2), count: 1 });
+  }
+  return {
+    items: filterStarterSpellScrolls(items),
+    gold,
+  };
+}
+
+function rollGreatLoot(): ChestLoot {
+  const gold: [number, number] = [randInt(65, 110), 0];
+  const items: { itemId: ItemId; count: number }[] = [
+    { itemId: pickOne(GREAT_CHASE), count: 1 },
+  ];
+  if (Math.random() < 0.65) {
+    items.push({ itemId: pickOne(SCROLL_T3), count: 1 });
+  } else if (Math.random() < 0.5) {
+    items.push({ itemId: 'elixir-revive', count: 1 });
+  } else {
+    items.push({ itemId: 'potion-health-greater', count: 1 });
+    items.push({ itemId: 'potion-mana-greater', count: 1 });
+  }
+  return {
+    items: filterStarterSpellScrolls(items),
+    gold,
+  };
+}
 
 export function rollChestLoot(tier: ChestTier = 'common'): ChestLoot {
-  const tables = TIER_TABLES[tier] ?? COMMON_LOOT;
-  const t = tables[Math.floor(Math.random() * tables.length)];
-  const [min, max] = t.gold;
-  return {
-    items: filterStarterSpellScrolls(t.items.map((i) => ({ ...i }))),
-    gold: [Math.floor(Math.random() * (max - min + 1)) + min, 0],
-  };
+  switch (tier) {
+    case 'fine':
+      return rollFineLoot();
+    case 'great':
+      return rollGreatLoot();
+    default:
+      return rollCommonLoot();
+  }
 }

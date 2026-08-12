@@ -152,7 +152,7 @@ export function SpellsSheet() {
 
         <div className="sheet-future">
           <span>Свитки изучения · инвентарь</span>
-          <span>Школы магии · позже</span>
+          <span>Школа и тир — в карточке заклинания</span>
         </div>
       </div>
 

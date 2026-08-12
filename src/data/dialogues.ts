@@ -153,6 +153,7 @@ export const DIALOGUES: Record<string, Dialogue> = {
             effects: [{ kind: 'quest-start', quest: 'cat-bargain' }],
             to: 'accept',
           },
+          { text: 'Что у тебя продаётся?', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
           { text: 'Кто ты?', to: 'about-self' },
           { text: '(Отойти)', to: 'end' },
@@ -164,6 +165,7 @@ export const DIALOGUES: Record<string, Dialogue> = {
           'На юге Залы Чешуйчатых: там тайник и Тихая Ниша.',
         options: [
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
+          { text: 'Торговать.', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: 'Иду.', to: 'end' },
         ],
       },
@@ -172,6 +174,7 @@ export const DIALOGUES: Record<string, Dialogue> = {
         options: [
           { text: 'Напомни про Яму.', to: 'remind-horn' },
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
+          { text: 'Торговать.', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: '(Отойти)', to: 'end' },
         ],
       },
@@ -181,6 +184,7 @@ export const DIALOGUES: Record<string, Dialogue> = {
           'На юге Залы Чешуйчатых, там вас ждет добыча.',
         options: [
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
+          { text: 'Торговать.', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: 'Иду.', to: 'end' },
         ],
       },
@@ -296,6 +300,7 @@ export const DIALOGUES: Record<string, Dialogue> = {
         text: 'Ключ у вас. Чертог Колдуна за клыкастой дверью на востоке.',
         options: [
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
+          { text: 'Торговать.', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: 'Иду.', to: 'end' },
         ],
       },
@@ -311,9 +316,10 @@ export const DIALOGUES: Record<string, Dialogue> = {
         ],
       },
       'after-demo': {
-        text: 'Спите у костра. Следующие этажи скоро откроются.',
+        text: 'Спите у костра. Дальше путь уходит в нижние пределы башни.',
         options: [
           { text: 'Что ты ещё знаешь, Кот?', to: 'sides-menu' },
+          { text: 'Торговать.', effects: [{ kind: 'open-trade' }], to: 'end' },
           { text: '(Отойти)', to: 'end' },
         ],
       },

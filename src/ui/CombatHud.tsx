@@ -849,7 +849,7 @@ export function CombatHud() {
                     Начать заново
                   </button>
                 )}
-                <button type="button" onClick={() => { playSfx('ui_click'); returnToMenu(); }}>
+                <button type="button" onClick={() => { playSfx('ui_click'); returnToMenu('wipe'); }}>
                   Главное меню
                 </button>
               </div>

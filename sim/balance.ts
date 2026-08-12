@@ -16,7 +16,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ENEMIES, rollEnemyLoot, type EnemyType } from '../src/data/enemies';
+import { ENEMIES, type EnemyType } from '../src/data/enemies';
 import { makeEnemy, type Enemy } from '../src/world/enemy';
 import { CLASSES, type Attribute } from '../src/data/classes';
 import {
@@ -31,8 +31,7 @@ import {
   type Character,
 } from '../src/party/character';
 import { buildReferenceParty } from '../src/data/reference-party';
-import { rollChestLoot } from '../src/data/props';
-import { ITEMS, type ItemId } from '../src/data/items';
+import { ITEMS, type ItemId, type InventoryStack } from '../src/data/items';
 import {
   buildTurnOrder,
   rollAttack,
@@ -52,6 +51,26 @@ import {
   type GoldCampaign,
   type QuestReturnLeg,
 } from './route';
+import {
+  emptyFarm,
+  cloneFarm,
+  emptyBag,
+  cloneBag,
+  mergeInv,
+  syncBagFromInv,
+  syncInvFromBag,
+  stacksFromEnemyLoot,
+  stacksFromChest,
+  recordFarmStacks,
+  campfireEconomy,
+  pullHpHeal,
+  pullManaHeal,
+  learnSpellsFromInv,
+  totalGold,
+  addGold,
+  type FarmEconomy,
+  type SimConsumables,
+} from './economy-sim';
 
 /** Resisted damage to an enemy (mirrors damageEnemyTyped). */
 function applyToEnemy(e: Enemy, raw: number, dtype: DamageType, meleeAttacker?: Character, allEnemies: Enemy[] = []) {
@@ -136,8 +155,6 @@ const RUNS = Math.max(1, Number(process.env.SIM_RUNS ?? 120) || 120);
 const ROUND_CAP = 60;
 /** When true, wipe restores the last campfire snapshot and the run continues. */
 const CAMPFIRE_REVIVE = true;
-const POTION_HP_HEAL = ITEMS['potion-health'].consumeEffect?.amount ?? 15;
-const POTION_MANA_HEAL = ITEMS['potion-mana'].consumeEffect?.amount ?? 10;
 
 // ----------------------------------------------------------------------------
 // Party — the canonical reference roster (shared with the game's "recommended
@@ -155,30 +172,23 @@ const hpPct = (c: Character) => c.hp / c.hpMax;
 const aliveHeroes = (p: Character[]) => p.filter((c) => c.status === 'ok');
 
 // ----------------------------------------------------------------------------
-// Consumables (Tier 1 — potions actually get used)
+// Consumables — synced with inventory (Tier 1 + greater potions)
 // ----------------------------------------------------------------------------
-interface Consumables {
-  rations: number;
-  potionsHp: number;
-  potionsMana: number;
-}
-
-function cloneBag(b: Consumables): Consumables {
-  return { ...b };
-}
 
 /** Between fights: top off wounded / dry casters. */
-function usePotionsBetweenFights(party: Character[], bag: Consumables) {
+function usePotionsBetweenFights(party: Character[], bag: SimConsumables) {
   for (const h of party) {
     if (h.status !== 'ok') continue;
-    while (hpPct(h) < 0.55 && bag.potionsHp > 0) {
-      h.hp = Math.min(h.hpMax, h.hp + POTION_HP_HEAL);
-      bag.potionsHp--;
+    while (hpPct(h) < 0.55) {
+      const heal = pullHpHeal(bag);
+      if (!heal) break;
+      h.hp = Math.min(h.hpMax, h.hp + heal);
     }
     if (h.manaMax > 0) {
-      while (h.mana / h.manaMax < 0.4 && bag.potionsMana > 0) {
-        h.mana = Math.min(h.manaMax, h.mana + POTION_MANA_HEAL);
-        bag.potionsMana--;
+      while (h.mana / h.manaMax < 0.4) {
+        const mana = pullManaHeal(bag);
+        if (!mana) break;
+        h.mana = Math.min(h.manaMax, h.mana + mana);
       }
     }
   }
@@ -188,27 +198,33 @@ function usePotionsBetweenFights(party: Character[], bag: Consumables) {
 function tryCombatPotion(
   hero: Character,
   party: Character[],
-  bag: Consumables,
+  bag: SimConsumables,
   mistake: number,
 ): boolean {
   if (mistake > 0 && Math.random() < mistake * 0.4) return false;
-  if (hpPct(hero) < 0.35 && bag.potionsHp > 0) {
-    hero.hp = Math.min(hero.hpMax, hero.hp + POTION_HP_HEAL);
-    bag.potionsHp--;
-    return true;
+  if (hpPct(hero) < 0.35) {
+    const heal = pullHpHeal(bag);
+    if (heal) {
+      hero.hp = Math.min(hero.hpMax, hero.hp + heal);
+      return true;
+    }
   }
   const ally = aliveHeroes(party)
     .filter((a) => a.id !== hero.id && hpPct(a) < 0.25)
     .sort((a, b) => hpPct(a) - hpPct(b))[0];
-  if (ally && bag.potionsHp > 0 && hpPct(hero) > 0.45) {
-    ally.hp = Math.min(ally.hpMax, ally.hp + POTION_HP_HEAL);
-    bag.potionsHp--;
-    return true;
+  if (ally && hpPct(hero) > 0.45) {
+    const heal = pullHpHeal(bag);
+    if (heal) {
+      ally.hp = Math.min(ally.hpMax, ally.hp + heal);
+      return true;
+    }
   }
-  if (hero.manaMax > 0 && hero.mana / hero.manaMax < 0.2 && bag.potionsMana > 0) {
-    hero.mana = Math.min(hero.manaMax, hero.mana + POTION_MANA_HEAL);
-    bag.potionsMana--;
-    return true;
+  if (hero.manaMax > 0 && hero.mana / hero.manaMax < 0.2) {
+    const mana = pullManaHeal(bag);
+    if (mana) {
+      hero.mana = Math.min(hero.manaMax, hero.mana + mana);
+      return true;
+    }
   }
   return false;
 }
@@ -267,7 +283,7 @@ function heroAct(
   track: { mana: number },
   mistake = 0,
   allEnemies: Enemy[] = enemies,
-  bag: Consumables | null = null,
+  bag: SimConsumables | null = null,
 ) {
   const aliveE = enemies.filter((e) => e.hp > 0);
   if (!aliveE.length) return;
@@ -510,7 +526,7 @@ function simulateFight(
   party: Character[],
   enemyTypes: EnemyType[],
   opts: { waitingAttack: boolean; mistake: number; hasLoot?: boolean },
-  bag: Consumables | null = null,
+  bag: SimConsumables | null = null,
 ): FightResult {
   const all: Enemy[] = enemyTypes.map((t) => makeEnemy(t, 0, 0));
   // Active = the ≤3 enemies in the front slots (the only ones heroes may
@@ -679,69 +695,32 @@ function tryEquipUpgrades(party: Character[], items: ItemId[]) {
   }
 }
 
-/** Roll a chest's loot → equippable item ids + consumable counts. */
-function lootChest(site: ChestSite): {
-  items: ItemId[];
-  rations: number;
-  potionsHp: number;
-  potionsMana: number;
-  gold: number;
-} {
-  const loot = rollChestLoot(site.tier);
-  const items: ItemId[] = [];
-  let rations = 0;
-  let potionsHp = 0;
-  let potionsMana = 0;
-  for (const it of loot.items) {
-    if (it.itemId === 'rations') rations += it.count;
-    else if (it.itemId === 'potion-health') potionsHp += it.count;
-    else if (it.itemId === 'potion-mana') potionsMana += it.count;
-    else for (let k = 0; k < it.count; k++) items.push(it.itemId);
-  }
-  const gold = Array.isArray(loot.gold) ? loot.gold[0] : 0;
-  return { items, rations, potionsHp, potionsMana, gold };
+function cloneInv(inv: InventoryStack[]): InventoryStack[] {
+  return inv.map((s) => ({ ...s }));
 }
 
-function lootEnemies(types: EnemyType[]): {
-  items: ItemId[];
-  rations: number;
-  potionsHp: number;
-  potionsMana: number;
-  gold: number;
-  xp: number;
-} {
-  const items: ItemId[] = [];
-  let rations = 0;
-  let potionsHp = 0;
-  let potionsMana = 0;
-  let gold = 0;
-  let xp = 0;
-  for (const t of types) {
-    const def = ENEMIES[t];
-    xp += def.xpReward;
-    const [g0, g1] = def.goldDrop;
-    gold += g0 + Math.floor(Math.random() * (g1 - g0 + 1));
-    for (const it of rollEnemyLoot(def)) {
-      if (it.itemId === 'rations') rations += it.count;
-      else if (it.itemId === 'potion-health') potionsHp += it.count;
-      else if (it.itemId === 'potion-mana') potionsMana += it.count;
-      else for (let k = 0; k < it.count; k++) items.push(it.itemId);
+function applyLoot(
+  party: Character[],
+  inv: InventoryStack[],
+  bag: SimConsumables,
+  farm: FarmEconomy,
+  stacks: InventoryStack[],
+  gold: number,
+): InventoryStack[] {
+  farm.goldLoot += gold;
+  let next = addGold(inv, gold);
+  next = mergeInv(next, stacks);
+  recordFarmStacks(farm, stacks);
+  next = learnSpellsFromInv(party, next);
+  const equipIds: ItemId[] = [];
+  for (const st of next) {
+    if (ITEMS[st.itemId]?.slot) {
+      for (let k = 0; k < st.count; k++) equipIds.push(st.itemId);
     }
   }
-  return { items, rations, potionsHp, potionsMana, gold, xp };
-}
-
-/** Learn spells from looted scrolls (eligible caster who doesn't know it). */
-function learnScrolls(party: Character[], items: ItemId[]) {
-  for (const id of items) {
-    const teaches = ITEMS[id].teachesSpell;
-    if (!teaches) continue;
-    const need = SPELLS[teaches].school === 'mage' ? 'arcana' : 'divine';
-    const caster = party.find(
-      (c) => c.status !== 'dead' && c.skills.includes(need) && !c.spells.includes(teaches),
-    );
-    if (caster) caster.spells = [...caster.spells, teaches];
-  }
+  tryEquipUpgrades(party, equipIds);
+  syncBagFromInv(next, bag);
+  return next;
 }
 
 // ----------------------------------------------------------------------------
@@ -784,10 +763,7 @@ interface RunAgg {
   timeInter: number[];
   /** Economy sampled when a run first clears each encounter (no double-count on retry). */
   farmXp: number[];
-  farmGold: number[];
-  farmRations: number[];
-  farmPotHp: number[];
-  farmPotMana: number[];
+  farmEco: FarmEconomy[];
   /** Avg party level when first leaving each zone (keyed later in JSON). */
   levelAtZoneEnd: Record<string, number[]>;
 }
@@ -863,10 +839,7 @@ function run(
     timeWalk: [],
     timeInter: [],
     farmXp: [],
-    farmGold: [],
-    farmRations: [],
-    farmPotHp: [],
-    farmPotMana: [],
+    farmEco: [],
     levelAtZoneEnd: {},
   };
 
@@ -877,23 +850,27 @@ function run(
 
   for (let r = 0; r < RUNS; r++) {
     const party = freshParty().map(clone);
-    const bag: Consumables = { rations: 3, potionsHp: 0, potionsMana: 0 };
+    const bag = emptyBag();
+    let inv: InventoryStack[] = mergeInv([], [{ itemId: 'rations', count: 3 }]);
+    syncBagFromInv(inv, bag);
+    let farm = emptyFarm();
+    const flags = new Set<string>();
     let heroA = 0, enemyA = 0, chestsOpened = 0, restsTaken = 0;
     let walkTiles = 0, portals = 0, dialogueSec = TIME.dialogueIntro;
     let wipeEvents = 0;
     let runHadWipe = false;
     let questReturnDone = false;
     const cleared = new Set<number>();
-    const lootedChests = new Set<string>(); // "x,y" — chests stay open after wipe in real save
-    let farmXp = 0, farmGold = 0, farmRations = 0, farmPotHp = 0, farmPotMana = 0;
+    const lootedChests = new Set<string>();
+    let farmXp = 0;
     const zoneDone = new Set<string>();
 
-    // Start checkpoint = fresh party at dungeon entry (implicit first "wake").
     let checkParty = snapshotParty(party);
-    let checkBag = cloneBag(bag);
+    let checkInv = cloneInv(inv);
     let checkCleared = new Set<number>();
     let checkLootedChests = new Set<string>();
-    let checkFarm = { xp: 0, gold: 0, rations: 0, potHp: 0, potMana: 0 };
+    let checkFarm = emptyFarm();
+    let checkFarmXp = 0;
     let checkTime = {
       heroA: 0,
       enemyA: 0,
@@ -909,10 +886,11 @@ function run(
 
     const saveCheckpoint = (idx: number) => {
       checkParty = snapshotParty(party);
-      checkBag = cloneBag(bag);
+      checkInv = cloneInv(inv);
       checkCleared = new Set(cleared);
       checkLootedChests = new Set(lootedChests);
-      checkFarm = { xp: farmXp, gold: farmGold, rations: farmRations, potHp: farmPotHp, potMana: farmPotMana };
+      checkFarm = cloneFarm(farm);
+      checkFarmXp = farmXp;
       checkTime = {
         heroA,
         enemyA,
@@ -929,13 +907,22 @@ function run(
     const maybeRestAndCheckpoint = (idx: number, forceRest = false) => {
       const avgHp = party.reduce((s, c) => s + hpPct(c), 0) / party.length;
       const anyKO = party.some((c) => c.status !== 'ok');
+      let rested = false;
       if ((forceRest || avgHp < 0.75 || anyKO) && bag.rations > 0) {
         rest(party);
         bag.rations--;
         restsTaken++;
+        rested = true;
       } else if (forceRest) {
         rest(party);
         restsTaken++;
+        rested = true;
+      }
+      if (rested) {
+        syncInvFromBag(inv, bag);
+        const econ = campfireEconomy(party, inv, flags, farm);
+        inv = econ.inv;
+        syncBagFromInv(inv, bag);
       }
       saveCheckpoint(idx);
     };
@@ -985,7 +972,9 @@ function run(
       }
 
       walkTiles += encounters[i].walkFromPrev + TIME.explorePad;
+      if (encounters[i].zone === 'bayun') flags.add('met-bayun');
       usePotionsBetweenFights(party, bag);
+      inv = syncInvFromBag(inv, bag);
 
       const totalMax = party.reduce((s, c) => s + c.hpMax, 0);
       const lvlBefore = party.reduce((s, c) => s + c.level, 0) / party.length;
@@ -1020,33 +1009,19 @@ function run(
         awardXp(party, res.xp);
         cleared.add(i);
 
-        const el = lootEnemies(encounters[i].enemies);
+        const el = stacksFromEnemyLoot(encounters[i].enemies);
         farmXp += el.xp;
-        farmGold += el.gold;
-        farmRations += el.rations;
-        farmPotHp += el.potionsHp;
-        farmPotMana += el.potionsMana;
-        bag.rations += el.rations;
-        bag.potionsHp += el.potionsHp;
-        bag.potionsMana += el.potionsMana;
-        learnScrolls(party, el.items);
-        tryEquipUpgrades(party, el.items);
+        inv = applyLoot(party, inv, bag, farm, el.stacks, el.gold);
+        if (encounters[i].enemies.includes('labyrinth-minotaur')) flags.add('minotaur-slain');
+        if (encounters[i].enemies.includes('crimson-sorcerer')) flags.add('crimson-slain');
 
         for (const site of chestSites.get(i) ?? []) {
           const key = `${site.x},${site.y}`;
           if (lootedChests.has(key)) continue;
           lootedChests.add(key);
-          const ch = lootChest(site);
-          bag.rations += ch.rations;
-          bag.potionsHp += ch.potionsHp;
-          bag.potionsMana += ch.potionsMana;
-          farmRations += ch.rations;
-          farmPotHp += ch.potionsHp;
-          farmPotMana += ch.potionsMana;
-          farmGold += ch.gold;
+          const ch = stacksFromChest(site);
+          inv = applyLoot(party, inv, bag, farm, ch.stacks, ch.gold);
           chestsOpened++;
-          learnScrolls(party, ch.items);
-          tryEquipUpgrades(party, ch.items);
         }
 
         // Zone-end level sample: when all fights in this zone are cleared.
@@ -1074,16 +1049,14 @@ function run(
 
       restoreParty(party, checkParty);
       rest(party);
-      Object.assign(bag, cloneBag(checkBag));
+      inv = cloneInv(checkInv);
+      syncBagFromInv(inv, bag);
       cleared.clear();
       for (const id of checkCleared) cleared.add(id);
       lootedChests.clear();
       for (const k of checkLootedChests) lootedChests.add(k);
-      farmXp = checkFarm.xp;
-      farmGold = checkFarm.gold;
-      farmRations = checkFarm.rations;
-      farmPotHp = checkFarm.potHp;
-      farmPotMana = checkFarm.potMana;
+      farm = cloneFarm(checkFarm);
+      farmXp = checkFarmXp;
       // Keep heroA/enemyA — failed fights still cost real time.
       chestsOpened = checkTime.chestsOpened;
       restsTaken = checkTime.restsTaken;
@@ -1099,10 +1072,7 @@ function run(
 
     // Always record farm at furthest progress (even partial clears).
     agg.farmXp.push(farmXp);
-    agg.farmGold.push(farmGold);
-    agg.farmRations.push(farmRations);
-    agg.farmPotHp.push(farmPotHp);
-    agg.farmPotMana.push(farmPotMana);
+    agg.farmEco.push(cloneFarm(farm));
 
     const finished = encounters.every((_, idx) => cleared.has(idx));
     if (finished) {
@@ -1138,6 +1108,16 @@ function run(
 // ----------------------------------------------------------------------------
 const avg = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+function avgFarmEconomy(eco: FarmEconomy[]): FarmEconomy {
+  if (!eco.length) return emptyFarm();
+  const sum = emptyFarm();
+  for (const f of eco) {
+    for (const k of Object.keys(sum) as (keyof FarmEconomy)[]) sum[k] += f[k];
+  }
+  for (const k of Object.keys(sum) as (keyof FarmEconomy)[]) sum[k] /= eco.length;
+  return sum;
+}
 
 function report(encounters: Encounter[], agg: RunAgg, title: string) {
   console.log(`\n=== БАЛАНС · ${RUNS} прогонов · ${title} ===`);
@@ -1176,11 +1156,18 @@ function report(encounters: Encounter[], agg: RunAgg, title: string) {
   console.log(`Средний уровень к концу:           ${avg(agg.endLevels).toFixed(2)}`);
   console.log(`Пайков осталось:                   ${avg(agg.rationsLeft).toFixed(2)}`);
   console.log(`\n--- Фарм (накопленный к стопу/клиру) ---`);
+  const fe = avgFarmEconomy(agg.farmEco);
   console.log(`  XP (сумма врагов):               ${avg(agg.farmXp).toFixed(0)}`);
   console.log(`  → на героя (÷4):                 ${(avg(agg.farmXp) / 4).toFixed(0)}  (L2=10, L3=30, L4=80, L5=200, L6=500 cum)`);
-  console.log(`  Золото:                          ${avg(agg.farmGold).toFixed(0)}`);
-  console.log(`  Пайки найдено:                   ${avg(agg.farmRations).toFixed(1)}`);
-  console.log(`  Зелья HP / маны:                 ${avg(agg.farmPotHp).toFixed(1)} / ${avg(agg.farmPotMana).toFixed(1)}`);
+  console.log(`  Золото (лут):                    ${fe.goldLoot.toFixed(0)}`);
+  console.log(`  Золото (торговля):               ${fe.goldVendor.toFixed(0)}`);
+  console.log(`  Покупки в лавке:                 ${fe.goldShopSpend.toFixed(0)}`);
+  console.log(`  Нетто золото:                    ${totalGold(fe).toFixed(0)}`);
+  console.log(`  Пайки найдено:                   ${fe.rations.toFixed(1)}`);
+  console.log(`  Зелья HP (мал/вел):              ${fe.potHp.toFixed(1)} / ${fe.potHpGreater.toFixed(1)}`);
+  console.log(`  Зелья маны (мал/вел):            ${fe.potMana.toFixed(1)} / ${fe.potManaGreater.toFixed(1)}`);
+  console.log(`  Курьёзы найдено / продано:       ${fe.curios.toFixed(1)} / ${fe.curiosSold.toFixed(1)}`);
+  console.log(`  Свитки лут / продано:            ${fe.scrollsLooted.toFixed(1)} / ${fe.scrollsSold.toFixed(1)}`);
   for (const [z, arr] of Object.entries(agg.levelAtZoneEnd)) {
     if (arr.length) console.log(`  Уровень после ${z}:`.padEnd(34) + `L${avg(arr).toFixed(2)} (n=${arr.length})`);
   }
@@ -1241,6 +1228,7 @@ function toJsonReport(encounters: Encounter[], agg: RunAgg, skill: string) {
   for (const [z, arr] of Object.entries(agg.levelAtZoneEnd)) {
     if (arr.length) levelAtZoneEnd[z] = avg(arr);
   }
+  const fe = avgFarmEconomy(agg.farmEco);
   return {
     skill,
     runs: RUNS,
@@ -1256,10 +1244,19 @@ function toJsonReport(encounters: Encounter[], agg: RunAgg, skill: string) {
     farm: {
       xpTotal: avg(agg.farmXp),
       xpPerHero: avg(agg.farmXp) / 4,
-      gold: avg(agg.farmGold),
-      rations: avg(agg.farmRations),
-      potionsHp: avg(agg.farmPotHp),
-      potionsMana: avg(agg.farmPotMana),
+      goldLoot: fe.goldLoot,
+      goldVendor: fe.goldVendor,
+      goldShopSpend: fe.goldShopSpend,
+      goldNet: totalGold(fe),
+      rations: fe.rations,
+      potionsHp: fe.potHp,
+      potionsHpGreater: fe.potHpGreater,
+      potionsMana: fe.potMana,
+      potionsManaGreater: fe.potManaGreater,
+      curios: fe.curios,
+      curiosSold: fe.curiosSold,
+      scrollsLooted: fe.scrollsLooted,
+      scrollsSold: fe.scrollsSold,
     },
     levelAtZoneEnd,
     xpCurve: { L2: 10, L3: 30, L4: 80, L5: 200, L6: 500, L7: 1100 },
@@ -1307,7 +1304,9 @@ function reportFirstSlice() {
     let wins = 0, rounds = 0, damage = 0, kos = 0, threat = 0;
     for (let i = 0; i < RUNS; i++) {
       const party = buildReferenceParty();
-      const bag: Consumables = { rations: 0, potionsHp: 1, potionsMana: 1 };
+      const bag = emptyBag();
+      bag.potionsHp = 1;
+      bag.potionsMana = 1;
       const hpMax = party.reduce((sum, hero) => sum + hero.hpMax, 0);
       const result = simulateFight(
         party,

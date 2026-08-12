@@ -965,11 +965,6 @@ body {
 .quest-track-btn:hover { color: var(--ui-muted); border-color: var(--ui-bevel-hi); }
 .quest-track-btn.on { border-color: var(--accent-gold); color: var(--accent-gold-bright); }
 
-.journal-body::-webkit-scrollbar { width: 8px; }
-.journal-body::-webkit-scrollbar-track { background: var(--ui-bg); }
-.journal-body::-webkit-scrollbar-thumb { background: var(--ui-border-soft); }
-.journal-body::-webkit-scrollbar-thumb:hover { background: var(--ui-border); }
-
 /* Tracked-quest readout — sits left of the minimap inside .hud. */
 .quest-tracker {
   position: static;
@@ -1246,11 +1241,6 @@ body {
 .tt-deltas .down { color: var(--danger); }
 .tt-replaces { color: var(--ui-muted); font-size: 16px; margin-top: 5px; }
 
-.bag-grid::-webkit-scrollbar { width: 8px; }
-.bag-grid::-webkit-scrollbar-track { background: var(--ui-bg); }
-.bag-grid::-webkit-scrollbar-thumb { background: var(--ui-border-soft); }
-.bag-grid::-webkit-scrollbar-thumb:hover { background: var(--ui-border); }
-
 /* New-item highlight (crisp gold framing until first inspected) */
 .bag-item.is-new {
   border-color: var(--accent-gold);
@@ -1377,6 +1367,7 @@ body {
 .creation-form,
 .menu-body,
 .settings-body,
+.journal-body,
 .inventory-list ul,
 .sheet-spellbook,
 .equip-panel,
@@ -1385,7 +1376,13 @@ body {
 .sheet-portrait-col,
 .sheet-attrs-col,
 .sheet-derived-col,
-.levelup-heroes,
+.spells-scroll,
+.cast-spell-list,
+.cast-target-list,
+.combat-log,
+.dialogue-scroll,
+.dialogue-options,
+.shop-bag-grid,
 .spell-lab-list {
   scrollbar-width: thin;
   scrollbar-color: var(--ui-border) var(--ui-bg);
@@ -1396,6 +1393,7 @@ body {
 .creation-form::-webkit-scrollbar,
 .menu-body::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar,
+.journal-body::-webkit-scrollbar,
 .inventory-list ul::-webkit-scrollbar,
 .sheet-spellbook::-webkit-scrollbar,
 .equip-panel::-webkit-scrollbar,
@@ -1404,7 +1402,13 @@ body {
 .sheet-portrait-col::-webkit-scrollbar,
 .sheet-attrs-col::-webkit-scrollbar,
 .sheet-derived-col::-webkit-scrollbar,
-.levelup-heroes::-webkit-scrollbar,
+.spells-scroll::-webkit-scrollbar,
+.cast-spell-list::-webkit-scrollbar,
+.cast-target-list::-webkit-scrollbar,
+.combat-log::-webkit-scrollbar,
+.dialogue-scroll::-webkit-scrollbar,
+.dialogue-options::-webkit-scrollbar,
+.shop-bag-grid::-webkit-scrollbar,
 .spell-lab-list::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -1415,6 +1419,7 @@ body {
 .creation-form::-webkit-scrollbar-track,
 .menu-body::-webkit-scrollbar-track,
 .settings-body::-webkit-scrollbar-track,
+.journal-body::-webkit-scrollbar-track,
 .inventory-list ul::-webkit-scrollbar-track,
 .sheet-spellbook::-webkit-scrollbar-track,
 .equip-panel::-webkit-scrollbar-track,
@@ -1423,7 +1428,13 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-track,
 .sheet-attrs-col::-webkit-scrollbar-track,
 .sheet-derived-col::-webkit-scrollbar-track,
-.levelup-heroes::-webkit-scrollbar-track,
+.spells-scroll::-webkit-scrollbar-track,
+.cast-spell-list::-webkit-scrollbar-track,
+.cast-target-list::-webkit-scrollbar-track,
+.combat-log::-webkit-scrollbar-track,
+.dialogue-scroll::-webkit-scrollbar-track,
+.dialogue-options::-webkit-scrollbar-track,
+.shop-bag-grid::-webkit-scrollbar-track,
 .spell-lab-list::-webkit-scrollbar-track {
   background: var(--ui-bg);
   border-left: 1px solid var(--ui-border-soft);
@@ -1434,6 +1445,7 @@ body {
 .creation-form::-webkit-scrollbar-thumb,
 .menu-body::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb,
+.journal-body::-webkit-scrollbar-thumb,
 .inventory-list ul::-webkit-scrollbar-thumb,
 .sheet-spellbook::-webkit-scrollbar-thumb,
 .equip-panel::-webkit-scrollbar-thumb,
@@ -1442,7 +1454,13 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-thumb,
 .sheet-attrs-col::-webkit-scrollbar-thumb,
 .sheet-derived-col::-webkit-scrollbar-thumb,
-.levelup-heroes::-webkit-scrollbar-thumb,
+.spells-scroll::-webkit-scrollbar-thumb,
+.cast-spell-list::-webkit-scrollbar-thumb,
+.cast-target-list::-webkit-scrollbar-thumb,
+.combat-log::-webkit-scrollbar-thumb,
+.dialogue-scroll::-webkit-scrollbar-thumb,
+.dialogue-options::-webkit-scrollbar-thumb,
+.shop-bag-grid::-webkit-scrollbar-thumb,
 .spell-lab-list::-webkit-scrollbar-thumb {
   background: var(--ui-border);
   border-left: 1px solid var(--ui-bevel-hi);
@@ -1454,6 +1472,7 @@ body {
 .creation-form::-webkit-scrollbar-thumb:hover,
 .menu-body::-webkit-scrollbar-thumb:hover,
 .settings-body::-webkit-scrollbar-thumb:hover,
+.journal-body::-webkit-scrollbar-thumb:hover,
 .inventory-list ul::-webkit-scrollbar-thumb:hover,
 .sheet-spellbook::-webkit-scrollbar-thumb:hover,
 .equip-panel::-webkit-scrollbar-thumb:hover,
@@ -1462,7 +1481,13 @@ body {
 .sheet-portrait-col::-webkit-scrollbar-thumb:hover,
 .sheet-attrs-col::-webkit-scrollbar-thumb:hover,
 .sheet-derived-col::-webkit-scrollbar-thumb:hover,
-.levelup-heroes::-webkit-scrollbar-thumb:hover,
+.spells-scroll::-webkit-scrollbar-thumb:hover,
+.cast-spell-list::-webkit-scrollbar-thumb:hover,
+.cast-target-list::-webkit-scrollbar-thumb:hover,
+.combat-log::-webkit-scrollbar-thumb:hover,
+.dialogue-scroll::-webkit-scrollbar-thumb:hover,
+.dialogue-options::-webkit-scrollbar-thumb:hover,
+.shop-bag-grid::-webkit-scrollbar-thumb:hover,
 .spell-lab-list::-webkit-scrollbar-thumb:hover {
   background: var(--ui-bevel-hi);
 }
@@ -2106,23 +2131,6 @@ body {
   min-height: 0;
   overflow-y: auto;
   padding-right: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-dim) var(--ui-bg);
-}
-.spells-scroll::-webkit-scrollbar {
-  width: 10px;
-}
-.spells-scroll::-webkit-scrollbar-track {
-  background: var(--ui-bg);
-  border: 1px solid var(--ui-border-soft);
-}
-.spells-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(var(--gold-dim), var(--accent-dim));
-  border: 1px solid var(--ui-border-soft);
-  border-radius: 2px;
-}
-.spells-scroll::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(#9a7a30, var(--accent-dim));
 }
 
 .spells-grid {
@@ -2566,17 +2574,7 @@ body {
   margin-bottom: 6px;
   max-height: 58vh;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-border) var(--ui-bg);
 }
-.cast-spell-list::-webkit-scrollbar,
-.cast-target-list::-webkit-scrollbar { width: 8px; }
-.cast-spell-list::-webkit-scrollbar-track,
-.cast-target-list::-webkit-scrollbar-track { background: var(--ui-bg); border-left: 1px solid var(--ui-border-soft); }
-.cast-spell-list::-webkit-scrollbar-thumb,
-.cast-target-list::-webkit-scrollbar-thumb { background: var(--ui-border); border-left: 1px solid var(--ui-bevel-hi); border-right: 1px solid var(--ui-border-soft); }
-.cast-spell-list::-webkit-scrollbar-thumb:hover,
-.cast-target-list::-webkit-scrollbar-thumb:hover { background: var(--ui-bevel-hi); }
 
 /* Highlight the action button whose fly-out is currently open. */
 .action-buttons .act-btn.open {
@@ -4049,13 +4047,7 @@ body {
   flex-direction: column;
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-border) var(--ui-bg);
 }
-.combat-log::-webkit-scrollbar { width: 8px; }
-.combat-log::-webkit-scrollbar-track { background: var(--ui-bg); border-left: 1px solid var(--ui-border-soft); }
-.combat-log::-webkit-scrollbar-thumb { background: var(--ui-border); border-left: 1px solid var(--ui-bevel-hi); border-right: 1px solid var(--ui-border-soft); }
-.combat-log::-webkit-scrollbar-thumb:hover { background: var(--ui-bevel-hi); }
 
 .log-entry { color: var(--ui-text); }
 .log-info { color: var(--ui-muted); }
@@ -4970,8 +4962,14 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   border-top: 1px solid var(--ui-border-soft);
-  padding-right: 4px;
+  padding-right: 0;
+}
+.levelup-heroes::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 .levelup-hero {
   border-bottom: 1px solid var(--ui-border-soft);
@@ -5133,14 +5131,6 @@ body {
   overflow-y: auto;
   position: relative;       /* child offsetTop is measured against this box */
   padding: 12px 14px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-dim) var(--ui-bg);
-}
-.dialogue-scroll::-webkit-scrollbar { width: 10px; }
-.dialogue-scroll::-webkit-scrollbar-track { background: var(--ui-bg); border: 1px solid var(--ui-border-soft); }
-.dialogue-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(var(--gold-dim), var(--accent-dim));
-  border: 1px solid var(--ui-border-soft);
 }
 .dialogue-line { margin: 0 0 10px; line-height: 1.5; font-size: 18px; transition: opacity 0.25s; }
 .dialogue-line.npc { color: #e3d4a6; }
@@ -5165,11 +5155,7 @@ body {
   padding: 10px 14px;
   border-top: 1px solid var(--ui-border-soft);
   background: var(--ui-bg);
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-dim) var(--ui-bg);
 }
-.dialogue-options::-webkit-scrollbar { width: 8px; }
-.dialogue-options::-webkit-scrollbar-thumb { background: var(--accent-dim); }
 .dialogue-option {
   text-align: left;
   background: var(--ui-bg);
@@ -7256,4 +7242,306 @@ html.demo-record .record-cursor {
 .enemy-lab-focus {
   margin: 8px 0 0;
   font-size: 12px;
+}
+
+/* ── Bayun shop overlay (BG-style four columns) ─────────────────────────── */
+.shop-panel.inventory-v3 {
+  display: flex;
+  flex-direction: column;
+  width: min(1220px, 96%);
+  height: min(640px, 92vh);
+  min-height: 0;
+  max-height: min(640px, 92vh);
+  padding: 0;
+  overflow: hidden;
+}
+
+.shop-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-bag-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.shop-col-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+  font-size: 16px;
+  font-style: italic;
+  text-align: center;
+  padding: 12px 8px;
+}
+
+.shop-header {
+  flex-shrink: 0;
+}
+
+.shop-gold {
+  color: var(--accent-bright);
+  font-weight: bold;
+}
+
+.shop-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 16px;
+  color: var(--ui-muted);
+  line-height: 1.35;
+  border-bottom: 1px solid var(--ui-border-soft);
+  background: var(--ui-bg-sunken);
+  flex-shrink: 0;
+}
+
+.shop-toast {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 17px;
+  color: var(--accent-bright);
+  background: var(--ui-bg-raised);
+  border-bottom: 1px solid var(--ui-border-soft);
+  flex-shrink: 0;
+}
+
+.shop-gold-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-bright);
+  font-weight: bold;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.shop-header .shop-gold-amount {
+  font-size: 22px;
+}
+
+.shop-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  flex: 1;
+  min-height: 0;
+  gap: 1px;
+  background: var(--ui-border-soft);
+}
+
+.shop-body--three .shop-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--ui-bg-sunken);
+  padding: 8px 10px;
+}
+
+.shop-col-title {
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.shop-bag-item {
+  cursor: pointer;
+}
+
+.shop-item-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+
+.shop-item-price.sell .shop-gold-amount {
+  color: var(--ok);
+}
+
+.shop-col--deal {
+  background: var(--ui-bg);
+}
+
+.shop-deal-sections {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--ui-border-soft);
+}
+
+.shop-deal-section {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-bg-sunken);
+  padding: 6px 4px 4px;
+}
+
+.shop-col--deal .bag-item {
+  padding: 6px 8px;
+}
+
+.shop-col--deal .bag-item-name {
+  font-size: 18px;
+}
+
+.shop-deal-label {
+  flex-shrink: 0;
+  padding: 0 6px 4px;
+  font-size: 15px;
+  color: var(--ui-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.shop-deal-bar {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 10px 8px 4px;
+  border-top: 1px solid var(--ui-border-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.shop-deal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: 16px;
+  color: var(--ui-muted);
+}
+
+.shop-deal-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shop-deal-line.sell .shop-gold-amount {
+  color: var(--ok);
+}
+
+.shop-deal-line.buy .shop-gold-amount,
+.shop-deal-line.net .shop-gold-amount {
+  color: var(--danger);
+}
+
+.shop-deal-even {
+  color: var(--ui-text);
+  font-style: italic;
+}
+
+.shop-action-btn {
+  min-width: 160px;
+  padding: 10px 28px;
+  font-family: inherit;
+  font-size: 19px;
+  letter-spacing: 1px;
+  font-weight: bold;
+  color: var(--ui-text);
+  background: linear-gradient(180deg, var(--ui-bg-raised) 0%, var(--ui-bg) 100%);
+  border: 2px solid var(--accent);
+  box-shadow:
+    inset 0 1px 0 var(--ui-bevel-hi),
+    2px 2px 0 rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+.shop-action-btn:hover:not(:disabled) {
+  border-color: var(--accent-bright);
+  color: var(--accent-bright);
+  background: #211d12;
+}
+
+.shop-action-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.shop-confirm {
+  max-width: 420px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shop-confirm-text {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.shop-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  flex-shrink: 0;
+}
+
+.shop-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.shop-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  color: var(--ui-muted);
+}
+
+.shop-net.gain,
+.shop-net.gain .shop-gold-amount {
+  color: var(--ok);
+}
+
+.shop-net.loss,
+.shop-net.loss .shop-gold-amount {
+  color: var(--danger);
+}
+
+.shop-net-even {
+  color: var(--ui-text);
+  font-style: italic;
+}
+
+.shop-action-btn {
+  border-radius: 2px;
+  transition: background-color 80ms steps(2, jump-end), color 80ms steps(2, jump-end), border-color 80ms steps(2, jump-end);
+}
+
+.shop-action-btn--secondary {
+  min-width: 132px;
+  padding: 9px 20px;
+  font-size: 17px;
 }

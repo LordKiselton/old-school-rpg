@@ -92,7 +92,7 @@ export function Settings() {
               <button
                 type="button"
                 className="settings-item settings-item--back"
-                onClick={() => { playSfx('ui_click'); returnToMenu(); }}
+                onClick={() => { playSfx('ui_click'); returnToMenu('quit_pause'); }}
               >
                 {t('pause.quitLeave')}
               </button>

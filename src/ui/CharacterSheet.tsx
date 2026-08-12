@@ -247,15 +247,13 @@ export function CharacterSheet() {
               <div className="class-skill-name">{cls.skill.name}</div>
               <div className="class-skill-class">Класс-скилл · {cls.name}</div>
             </div>
-            <div className="class-skill-todo">— Phase C.10 —</div>
           </div>
           <div className="class-skill-desc">{cls.skill.description}</div>
         </div>
 
-        {/* Future-section placeholder */}
         <div className="sheet-future">
-          <span>Статусы · позже</span>
-          <span>Достижения · позже</span>
+          <span>Сводка сопротивлений — выше</span>
+          <span>Классовый навык — активен</span>
         </div>
       </div>
 

@@ -16,7 +16,7 @@ if (files.length === 0) {
 function load(path) {
   const raw = JSON.parse(readFileSync(path, 'utf8'));
   const session = raw.session ?? raw;
-  return { path, session };
+  return { path, raw, session };
 }
 
 function fmtMin(ms) {
@@ -63,7 +63,7 @@ function hardestCombats(session, n = 5) {
 
 console.log(`\n=== Playtest summary (${files.length} file(s)) ===\n`);
 
-for (const { path, session } of files.map(load)) {
+for (const { path, raw, session } of files.map(load)) {
   const dur = session.endedAt
     ? session.endedAt - session.startedAt
     : lastEvent(session, 'session_end')?.t ?? lastEvent(session, 'combat_end')?.t;
@@ -71,6 +71,7 @@ for (const { path, session } of files.map(load)) {
   const party = session.partyStart?.map((p) => p.classId).join(', ') ?? '—';
 
   console.log(`── ${basename(path)}`);
+  console.log(`  player:    ${session.playerId ?? raw.playerId ?? '—'}`);
   console.log(`  session:   ${session.sessionId}`);
   console.log(`  build:     ${session.build ?? '—'}`);
   console.log(`  party:     ${party}`);

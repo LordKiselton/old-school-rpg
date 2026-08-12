@@ -16,6 +16,8 @@ import { DIALOGUES, condMet } from '../data/dialogues';
 import type { InventoryStack, ItemId, EquipSlot } from '../data/items';
 import { ITEMS, ASPECT_LABEL, goldCount, mergeLegacyGold, rollGoldTheft } from '../data/items';
 import { rollChestLoot } from '../data/props';
+import { rollBayunShop, type ShopOffer } from '../data/shop';
+import { canSellToVendor, partyBuyPrice, partySellPrice } from '../data/economy';
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
@@ -41,6 +43,12 @@ import {
   logPlaytestQuest,
   logPlaytestChest,
   logPlaytestDemoComplete,
+  logPlaytestShopOpen,
+  logPlaytestShopClose,
+  logPlaytestShopDeal,
+  logPlaytestEquip,
+  logPlaytestUnequip,
+  logPlaytestLevelUp,
   isPlaytestTelemetryActive,
   hasPlaytestLog,
 } from '../playtest';
@@ -328,6 +336,24 @@ export interface GameState extends UiSlice {
   /** Pick option `idx` of the current dialogue node (original index). */
   chooseDialogueOption: (idx: number) => void;
   closeDialogue: () => void;
+  /** Bayun vendor UI (null = closed). */
+  shopVendorId: string | null;
+  bayunShop: ShopOffer[];
+  shopRestockCount: number;
+  openShop: (vendorId: string) => void;
+  closeShop: () => void;
+  buyFromShop: (itemId: ItemId) => { ok: boolean; text: string };
+  sellToVendor: (itemId: ItemId) => { ok: boolean; text: string };
+  /** Batch sell staged stacks at vendor rates. */
+  commitShopSell: (staged: Partial<Record<ItemId, number>>) => { ok: boolean; text: string };
+  /** Batch buy staged stacks from current vendor stock. */
+  commitShopBuy: (staged: Partial<Record<ItemId, number>>) => { ok: boolean; text: string };
+  /** Atomic sell + buy staged stacks (BG-style deal). */
+  commitShopDeal: (
+    stagedSell: Partial<Record<ItemId, number>>,
+    stagedBuy: Partial<Record<ItemId, number>>,
+  ) => { ok: boolean; text: string };
+  refreshBayunShop: () => void;
 
   setParty: (party: Character[]) => void;
   setMap: (map: GameMap) => void;
@@ -386,7 +412,7 @@ export interface GameState extends UiSlice {
   /** Frozen combat to preview enemies (sprites, attacks, ability/hit/crit SFX). */
   startEnemyLab: () => void;
   endCombat: () => void;
-  returnToMenu: () => void;
+  returnToMenu: (reason?: string) => void;
   setHoveredEnemy: (id: string | null) => void;
   /** Spend one banked free characteristic point on `attr`. */
   spendCharacteristicPoint: (heroId: string, attr: Attribute) => void;
@@ -728,6 +754,18 @@ export const useGame = create<GameState>((set, get) => {
     });
   }
 
+  function spendGold(amount: number): boolean {
+    const purse = goldCount(get().inventory);
+    if (purse < amount) return false;
+    set({
+      inventory: get().inventory
+        .map((st) => (st.itemId === 'gold' ? { ...st, count: st.count - amount } : st))
+        .filter((st) => st.count > 0),
+      gold: purse - amount,
+    });
+    return true;
+  }
+
   /** Remove one unit of an item from the inventory (for spent keys). */
   function consumeOneItem(itemId: ItemId) {
     set((s) => ({
@@ -739,6 +777,23 @@ export const useGame = create<GameState>((set, get) => {
 
   function inventoryCount(itemId: ItemId): number {
     return get().inventory.find((st) => st.itemId === itemId)?.count ?? 0;
+  }
+
+  function equippedItemCounts(): Map<ItemId, number> {
+    const m = new Map<ItemId, number>();
+    const party = get().party;
+    if (!party) return m;
+    for (const hero of party) {
+      for (const id of Object.values(hero.equipment)) {
+        if (id) m.set(id, (m.get(id) ?? 0) + 1);
+      }
+    }
+    return m;
+  }
+
+  function sellableInventoryCount(itemId: ItemId): number {
+    const worn = equippedItemCounts().get(itemId) ?? 0;
+    return Math.max(0, inventoryCount(itemId) - worn);
   }
 
   /** Purse size = gold stack in the bag (kept mirrored on `state.gold`). */
@@ -829,7 +884,8 @@ export const useGame = create<GameState>((set, get) => {
           break;
         }
         case 'open-trade':
-          // Phase 3 — trading UI. For now a no-op hook.
+          set({ dialogue: null, shopVendorId: 'bayun' });
+          logPlaytestShopOpen('bayun', get().currentMapId, goldCount(get().inventory));
           break;
       }
     }
@@ -1379,6 +1435,9 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpLevel: lastPromo?.level ?? s.lastLevelUpLevel,
       };
     });
+    for (const p of promotions) {
+      logPlaytestLevelUp(p.name, p.level, get().currentMapId);
+    }
     return { totalXp, promotions, levelUps };
   }
 
@@ -3350,6 +3409,9 @@ export const useGame = create<GameState>((set, get) => {
     npcs: [],
     worldFlags: new Set<string>(),
     dialogue: null,
+    shopVendorId: null,
+    bayunShop: rollBayunShop(new Set()),
+    shopRestockCount: 0,
 
     setParty: (party) => {
       set({ party });
@@ -3459,6 +3521,8 @@ export const useGame = create<GameState>((set, get) => {
       }
       set({ party: nextParty, inventory: returnedInv });
       playSfx('item_equip');
+      const slot = targetHand ?? def.slot ?? 'hand';
+      logPlaytestEquip(heroId, hero.name, itemId, slot);
       return true;
     },
 
@@ -3484,6 +3548,7 @@ export const useGame = create<GameState>((set, get) => {
       seen.add(itemId);
       set({ party: nextParty, inventory: nextInv, seenItems: seen });
       playSfx('item_unequip');
+      logPlaytestUnequip(heroId, hero.name, itemId, slot);
       return true;
     },
 
@@ -3559,6 +3624,223 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     closeDialogue: () => set({ dialogue: null }),
+
+    openShop: (vendorId) => {
+      if (vendorId !== 'bayun') return;
+      set({ shopVendorId: vendorId, dialogue: null });
+      playSfx('ui_open');
+      logPlaytestShopOpen(vendorId, get().currentMapId, goldCount(get().inventory));
+    },
+    closeShop: () => {
+      const vendorId = get().shopVendorId;
+      if (!vendorId) return;
+      playSfx('ui_click');
+      set({ shopVendorId: null });
+      logPlaytestShopClose(vendorId, get().currentMapId);
+    },
+    refreshBayunShop: () => {
+      set({
+        bayunShop: rollBayunShop(get().worldFlags),
+        shopRestockCount: get().shopRestockCount + 1,
+      });
+    },
+    buyFromShop: (itemId) => {
+      const s = get();
+      if (!s.shopVendorId) return { ok: false, text: 'Торговля недоступна.' };
+      const offer = s.bayunShop.find((o) => o.itemId === itemId);
+      if (!offer || offer.stock <= 0) return { ok: false, text: 'Товар закончился.' };
+      const def = ITEMS[itemId];
+      if (!def) return { ok: false, text: 'Неизвестный предмет.' };
+      const price = partyBuyPrice(def);
+      if (goldCount(s.inventory) < price) return { ok: false, text: 'Недостаточно золота.' };
+      if (!spendGold(price)) return { ok: false, text: 'Недостаточно золота.' };
+      get().addItems([{ itemId, count: 1 }], { silent: true });
+      const nextShop = s.bayunShop.map((o) =>
+        o.itemId === itemId ? { ...o, stock: o.stock - 1 } : o,
+      );
+      set({ bayunShop: nextShop.filter((o) => o.stock > 0) });
+      playSfx('loot_gain');
+      return { ok: true, text: `Куплено: ${def.name} (−${price} золота).` };
+    },
+    sellToVendor: (itemId) => {
+      const s = get();
+      if (!s.shopVendorId) return { ok: false, text: 'Торговля недоступна.' };
+      if (!canSellToVendor(itemId)) return { ok: false, text: 'Это не продать.' };
+      const stack = s.inventory.find((st) => st.itemId === itemId);
+      if (!stack || stack.count <= 0) return { ok: false, text: 'Предмета нет.' };
+      const def = ITEMS[itemId];
+      const price = partySellPrice(def);
+      consumeOneItem(itemId);
+      get().addItems([{ itemId: 'gold', count: price }], { silent: true });
+      playSfx('loot_gain');
+      return { ok: true, text: `Продано: ${def.name} (+${price} золота).` };
+    },
+    commitShopSell: (staged) => {
+      const s = get();
+      if (!s.shopVendorId) return { ok: false, text: 'Торговля недоступна.' };
+      const entries = Object.entries(staged).filter(([, c]) => (c ?? 0) > 0) as [ItemId, number][];
+      if (entries.length === 0) return { ok: false, text: 'Выберите, что продать.' };
+      let totalGold = 0;
+      for (const [itemId, count] of entries) {
+        if (!canSellToVendor(itemId)) return { ok: false, text: 'Это не продать.' };
+        const def = ITEMS[itemId];
+        if (!def) return { ok: false, text: 'Неизвестный предмет.' };
+        const have = sellableInventoryCount(itemId);
+        if (have < count) return { ok: false, text: `Недостаточно: ${def.name}.` };
+        totalGold += partySellPrice(def) * count;
+      }
+      let inv = [...s.inventory];
+      for (const [itemId, count] of entries) {
+        const idx = inv.findIndex((st) => st.itemId === itemId);
+        if (idx < 0) return { ok: false, text: 'Предмета нет.' };
+        const next = inv[idx].count - count;
+        inv = inv
+          .map((st, i) => (i === idx ? { ...st, count: next } : st))
+          .filter((st) => st.count > 0);
+      }
+      set({ inventory: inv });
+      get().addItems([{ itemId: 'gold', count: totalGold }], { silent: true });
+      syncGoldFromInventory();
+      playSfx('loot_gain');
+      return { ok: true, text: `Продано за ${totalGold} золота.` };
+    },
+    commitShopBuy: (staged) => {
+      const s = get();
+      if (!s.shopVendorId) return { ok: false, text: 'Торговля недоступна.' };
+      const entries = Object.entries(staged).filter(([, c]) => (c ?? 0) > 0) as [ItemId, number][];
+      if (entries.length === 0) return { ok: false, text: 'Выберите, что купить.' };
+      const stockById = new Map<ItemId, number>();
+      for (const offer of s.bayunShop) {
+        stockById.set(offer.itemId, (stockById.get(offer.itemId) ?? 0) + offer.stock);
+      }
+      let totalCost = 0;
+      for (const [itemId, count] of entries) {
+        const def = ITEMS[itemId];
+        if (!def) return { ok: false, text: 'Товар недоступен.' };
+        if ((stockById.get(itemId) ?? 0) < count) return { ok: false, text: `Мало на прилавке: ${def.name}.` };
+        totalCost += partyBuyPrice(def) * count;
+      }
+      if (goldCount(s.inventory) < totalCost) return { ok: false, text: 'Недостаточно золота.' };
+      if (!spendGold(totalCost)) return { ok: false, text: 'Недостаточно золота.' };
+      const toAdd: InventoryStack[] = entries.map(([itemId, count]) => ({ itemId, count }));
+      get().addItems(toAdd, { silent: true });
+      const buyLeft = new Map<ItemId, number>();
+      for (const [itemId, count] of entries) buyLeft.set(itemId, count);
+      const nextShop = s.bayunShop.map((o) => {
+        const need = buyLeft.get(o.itemId) ?? 0;
+        if (need <= 0) return o;
+        const take = Math.min(o.stock, need);
+        buyLeft.set(o.itemId, need - take);
+        return { ...o, stock: o.stock - take };
+      }).filter((o) => o.stock > 0);
+      set({ bayunShop: nextShop });
+      playSfx('loot_gain');
+      return { ok: true, text: `Куплено за ${totalCost} золота.` };
+    },
+    commitShopDeal: (stagedSell, stagedBuy) => {
+      const s = get();
+      if (!s.shopVendorId) return { ok: false, text: 'Торговля недоступна.' };
+      const sellEntries = Object.entries(stagedSell).filter(([, c]) => (c ?? 0) > 0) as [ItemId, number][];
+      const buyEntries = Object.entries(stagedBuy).filter(([, c]) => (c ?? 0) > 0) as [ItemId, number][];
+      if (sellEntries.length === 0 && buyEntries.length === 0) {
+        return { ok: false, text: 'Выберите обмен.' };
+      }
+
+      let sellGold = 0;
+      for (const [itemId, count] of sellEntries) {
+        if (!canSellToVendor(itemId)) return { ok: false, text: 'Это не продать.' };
+        const def = ITEMS[itemId];
+        if (!def) return { ok: false, text: 'Неизвестный предмет.' };
+        const have = sellableInventoryCount(itemId);
+        if (have < count) {
+          return { ok: false, text: `Не хватает для обмена: ${def.name}.` };
+        }
+        sellGold += partySellPrice(def) * count;
+      }
+
+      let buyGold = 0;
+      const stockById = new Map<ItemId, number>();
+      for (const offer of s.bayunShop) {
+        stockById.set(offer.itemId, (stockById.get(offer.itemId) ?? 0) + offer.stock);
+      }
+      for (const [itemId, count] of buyEntries) {
+        const def = ITEMS[itemId];
+        if (!def) return { ok: false, text: 'Товар недоступен.' };
+        if ((stockById.get(itemId) ?? 0) < count) return { ok: false, text: `Мало на прилавке: ${def.name}.` };
+        buyGold += partyBuyPrice(def) * count;
+      }
+
+      const netCost = buyGold - sellGold;
+      if (goldCount(s.inventory) < netCost) {
+        return { ok: false, text: 'Недостаточно золота для сделки.' };
+      }
+
+      let inv = [...s.inventory];
+      for (const [itemId, count] of sellEntries) {
+        const idx = inv.findIndex((st) => st.itemId === itemId);
+        if (idx < 0) return { ok: false, text: 'Предмета нет.' };
+        const next = inv[idx].count - count;
+        inv = inv
+          .map((st, i) => (i === idx ? { ...st, count: next } : st))
+          .filter((st) => st.count > 0);
+      }
+
+      if (netCost > 0) {
+        const gIdx = inv.findIndex((st) => st.itemId === 'gold');
+        if (gIdx < 0 || inv[gIdx].count < netCost) {
+          return { ok: false, text: 'Недостаточно золота для сделки.' };
+        }
+        const gNext = inv[gIdx].count - netCost;
+        inv = inv
+          .map((st, i) => (i === gIdx ? { ...st, count: gNext } : st))
+          .filter((st) => st.count > 0);
+      } else if (netCost < 0) {
+        const gain = -netCost;
+        const gIdx = inv.findIndex((st) => st.itemId === 'gold');
+        if (gIdx >= 0) {
+          inv = inv.map((st, i) => (i === gIdx ? { ...st, count: st.count + gain } : st));
+        } else {
+          inv.push({ itemId: 'gold', count: gain });
+        }
+      }
+
+      for (const [itemId, count] of buyEntries) {
+        const idx = inv.findIndex((st) => st.itemId === itemId);
+        if (idx >= 0) {
+          inv = inv.map((st, i) => (i === idx ? { ...st, count: st.count + count } : st));
+        } else {
+          inv.push({ itemId, count });
+        }
+      }
+
+      const buyLeft = new Map<ItemId, number>();
+      for (const [itemId, count] of buyEntries) buyLeft.set(itemId, count);
+      const nextShop = s.bayunShop.map((o) => {
+        const need = buyLeft.get(o.itemId) ?? 0;
+        if (need <= 0) return o;
+        const take = Math.min(o.stock, need);
+        buyLeft.set(o.itemId, need - take);
+        return { ...o, stock: o.stock - take };
+      }).filter((o) => o.stock > 0);
+
+      set({ inventory: inv, bayunShop: nextShop });
+      syncGoldFromInventory();
+      playSfx('loot_gain');
+      logPlaytestShopDeal({
+        vendorId: s.shopVendorId,
+        zone: s.currentMapId,
+        sell: sellEntries.map(([itemId, count]) => ({ itemId, count })),
+        buy: buyEntries.map(([itemId, count]) => ({ itemId, count })),
+        sellGold,
+        buyGold,
+        netCost,
+        goldAfter: goldCount(inv),
+      });
+      const parts: string[] = [];
+      if (sellGold > 0) parts.push(`продано +${sellGold}`);
+      if (buyGold > 0) parts.push(`куплено −${buyGold}`);
+      return { ok: true, text: parts.length ? `Сделка: ${parts.join(', ')}.` : 'Сделка совершена.' };
+    },
 
     promptDoor: (propId) => {
       const prop = get().props.find((p) => p.id === propId);
@@ -3927,6 +4209,9 @@ export const useGame = create<GameState>((set, get) => {
         questToasts: [],
         pendingCutscene: null,
         pendingDemoComplete: false,
+        shopVendorId: null,
+        bayunShop: rollBayunShop(new Set()),
+        shopRestockCount: 0,
       });
       // Starter quest queues after intro cutscene; cat-bargain starts at Bayun.
       runTriggers({ kind: 'game-start' });
@@ -3934,7 +4219,7 @@ export const useGame = create<GameState>((set, get) => {
 
     enemyAggroStep: (tickWeight = 1) => {
       const s = get();
-      if (s.combat || s.pendingEngage || s.pendingNpcTalk || s.dialogue || !s.map || !s.party) return;
+      if (s.combat || s.pendingEngage || s.pendingNpcTalk || s.dialogue || s.shopVendorId || !s.map || !s.party) return;
       const map = s.map;
       const px = s.logical.x;
       const py = s.logical.y;
@@ -4260,6 +4545,9 @@ export const useGame = create<GameState>((set, get) => {
         lastLevelUpLevel: 0,
         doorPropId: null,
         pendingCutscene: null,
+        shopVendorId: null,
+        bayunShop: save.bayunShop ?? rollBayunShop(new Set(save.flags ?? [])),
+        shopRestockCount: save.shopRestockCount ?? 0,
       });
       return true;
     },
@@ -4345,6 +4633,9 @@ export const useGame = create<GameState>((set, get) => {
         trackedQuestId: null,
         questToasts: [],
         pendingCutscene: null,
+        shopVendorId: null,
+        bayunShop: rollBayunShop(new Set()),
+        shopRestockCount: 0,
         scene: 'dungeon',
       });
       runTriggers({ kind: 'game-start' });
@@ -4407,6 +4698,7 @@ export const useGame = create<GameState>((set, get) => {
         enemies: nextEnemies,
         lastRestAt: performance.now(),
       });
+      get().refreshBayunShop();
       playSfx('campfire_rest');
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
@@ -4441,6 +4733,8 @@ export const useGame = create<GameState>((set, get) => {
         quests: get().quests,
         flags: Array.from(get().worldFlags),
         bestiary: serializeBestiary(get().bestiaryKnowledge),
+        bayunShop: get().bayunShop,
+        shopRestockCount: get().shopRestockCount,
       });
       const rationsLeft = nextInv.find((s) => s.itemId === 'rations')?.count ?? 0;
       logPlaytestCampfire(currentMapId, nextParty, rationsLeft);
@@ -4788,8 +5082,8 @@ export const useGame = create<GameState>((set, get) => {
     /** Abandon the current run and return to the main menu (used after a
      *  party wipe). Combat state is cleared; the save on disk is untouched so
      *  the player can continue from their last campfire rest. */
-    returnToMenu: () => {
-      endPlaytestSession('menu');
+    returnToMenu: (reason = 'menu') => {
+      endPlaytestSession(reason);
       window.clearTimeout(chestHaulTimer);
       set({
         scene: 'start',

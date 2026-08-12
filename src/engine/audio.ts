@@ -14,6 +14,11 @@ export type SfxId =
   | 'ui_hover'
   | 'ui_typewriter'
   | 'ui_dialogue_typewriter'
+  | 'shop_stage'
+  | 'shop_unstage'
+  | 'shop_deal'
+  | 'shop_close'
+  | 'shop_error'
   | 'door_open'
   | 'door_locked'
   | 'chest_open'
@@ -56,6 +61,11 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   ui_typewriter: '',
   /** NPC dialogue typewriter — separate from cutscene so it can be rebound. */
   ui_dialogue_typewriter: '',
+  shop_stage: '',
+  shop_unstage: '',
+  shop_deal: '',
+  shop_close: '',
+  shop_error: '',
   door_open: '/audio/sfx/sfx_door_open.ogg',
   door_locked: '/audio/sfx/sfx_door_locked.ogg',
   chest_open: '/audio/sfx/sfx_chest_open.ogg',
@@ -530,6 +540,11 @@ function categorySfxVolume(id: string): number {
     || id === 'ui_hover'
     || id === 'ui_typewriter'
     || id === 'ui_dialogue_typewriter'
+    || id === 'shop_stage'
+    || id === 'shop_unstage'
+    || id === 'shop_deal'
+    || id === 'shop_close'
+    || id === 'shop_error'
   ) return UI_VOLUME;
   if (id === 'step_stone') return STEP_VOLUME;
   if (id === 'dungeon_ambient') return SFX_VOLUME * 0.55;

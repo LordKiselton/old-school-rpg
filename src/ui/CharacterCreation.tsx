@@ -19,7 +19,7 @@ import { ClassSkillIcon } from './SkillIcon';
 
 const CLASS_LIST: ClassId[] = ['knight', 'mage', 'rogue', 'cleric'];
 const ATTR_LIST: Attribute[] = ['str', 'int', 'dex', 'con', 'faith'];
-const PORTRAIT_COUNT = 4;
+const PORTRAIT_COUNT = 8;
 const ROSTER_PORTRAIT = 44;
 const PICKER_PORTRAIT = 52;
 const PARTY_SIZE = 4;

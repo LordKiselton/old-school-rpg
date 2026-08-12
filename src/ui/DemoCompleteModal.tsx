@@ -15,7 +15,7 @@ export function DemoCompleteModal() {
   const exitToMenu = () => {
     playSfx('ui_click');
     finish();
-    returnToMenu();
+    returnToMenu('demo_done');
   };
 
   const saveAndExit = () => {

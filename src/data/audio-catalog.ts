@@ -121,6 +121,11 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'ui_hover', kind: 'sfx', label: 'Hover (предмет / характеристика)', fileStem: 'sfx_ui_hover', group: 'UI' },
   { id: 'ui_typewriter', kind: 'sfx', label: 'Печать текста (катсцена)', fileStem: 'sfx_ui_typewriter', group: 'UI' },
   { id: 'ui_dialogue_typewriter', kind: 'sfx', label: 'Печать диалога (NPC)', fileStem: 'sfx_ui_dialogue_typewriter', group: 'UI' },
+  { id: 'shop_stage', kind: 'sfx', label: 'Торговля: выложить предмет', fileStem: 'sfx_shop_stage', group: 'UI' },
+  { id: 'shop_unstage', kind: 'sfx', label: 'Торговля: вернуть предмет', fileStem: 'sfx_shop_unstage', group: 'UI' },
+  { id: 'shop_deal', kind: 'sfx', label: 'Торговля: сделка', fileStem: 'sfx_shop_deal', group: 'UI' },
+  { id: 'shop_close', kind: 'sfx', label: 'Торговля: закрыть окно', fileStem: 'sfx_shop_close', group: 'UI' },
+  { id: 'shop_error', kind: 'sfx', label: 'Торговля: нельзя действие', fileStem: 'sfx_shop_error', group: 'UI', planned: true },
 
   // World
   { id: 'door_open', kind: 'sfx', label: 'Дверь открылась', fileStem: 'sfx_door_open', group: 'Мир' },
