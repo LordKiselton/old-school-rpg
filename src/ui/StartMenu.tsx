@@ -174,12 +174,14 @@ export function StartMenu() {
                         {save && <span className="settings-sub">{t('menu.savedAt')} {formatSavedAt(save.savedAt)}</span>}
                       </span>
                     </button>
+                    {!import.meta.env.PROD && (
                     <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('main:tools')} onFocus={() => playMenuSelect('main:tools')} onClick={() => switchPanel('tools')}>
                       <span className="settings-item-stack">
                         <span>{t('menu.tools')}</span>
                         <span className="settings-sub">{t('menu.tools.sub')}</span>
                       </span>
                     </button>
+                    )}
                     <button type="button" className="settings-item" onMouseEnter={() => playMenuSelect('main:settings')} onFocus={() => playMenuSelect('main:settings')} onClick={() => switchPanel('settings')}>
                       {t('menu.settings')}
                     </button>
@@ -209,7 +211,7 @@ export function StartMenu() {
                   </>
                 )}
 
-                {panel === 'tools' && (
+                {panel === 'tools' && !import.meta.env.PROD && (
                   <>
                     <button type="button" className="settings-item settings-item--test" onMouseEnter={() => playMenuSelect('tools:test')} onFocus={() => playMenuSelect('tools:test')} onClick={onTestRoom}>
                       <span className="settings-item-stack">
