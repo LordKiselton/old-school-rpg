@@ -22,6 +22,7 @@ import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, 
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
 import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
+import { beginVictoryStinger, beginWipeStinger, playVictoryLootGain, resetAudioFlow } from './audio-flow';
 import { startHitKick, startSecretSlideFeel } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
@@ -1796,12 +1797,12 @@ export const useGame = create<GameState>((set, get) => {
       set({ combat: { ...get().combat!, ended } });
       if (ended === 'victory') {
         appendLog({ kind: 'death', text: 'Победа.' });
-        playSfx('stinger_victory');
+        beginVictoryStinger();
         const haul = get().combat?.loot;
-        if (haul && (haul.gold > 0 || haul.items.length > 0)) playSfx('loot_gain');
+        if (haul && (haul.gold > 0 || haul.items.length > 0)) playVictoryLootGain();
       } else {
         appendLog({ kind: 'death', text: 'Партия пала.' });
-        playSfx('stinger_wipe');
+        beginWipeStinger();
       }
       return;
     }
@@ -4699,7 +4700,6 @@ export const useGame = create<GameState>((set, get) => {
         lastRestAt: performance.now(),
       });
       get().refreshBayunShop();
-      playSfx('campfire_rest');
       const { currentMapId, mapStates } = get();
       // Persist every visited room: the cached snapshots plus the live current
       // room (which isn't cached until the party leaves it).
@@ -5084,6 +5084,7 @@ export const useGame = create<GameState>((set, get) => {
      *  the player can continue from their last campfire rest. */
     returnToMenu: (reason = 'menu') => {
       endPlaytestSession(reason);
+      resetAudioFlow();
       window.clearTimeout(chestHaulTimer);
       set({
         scene: 'start',
@@ -5586,9 +5587,13 @@ export const useGame = create<GameState>((set, get) => {
       const target = s.party.find((c) => c.id === heroId);
       if (!target || target.status === 'dead') return false;
       const { kind, amount } = def.consumeEffect;
-      // Don't let the player waste a charge on a full bar.
-      if (kind === 'heal-hp' && target.hp >= target.hpMax) return false;
-      if (kind === 'heal-mana' && (target.manaMax === 0 || target.mana >= target.manaMax)) return false;
+      if (kind === 'heal-hp') {
+        if (target.status !== 'ok' || target.hp >= target.hpMax) return false;
+      } else if (kind === 'heal-mana') {
+        if (target.status !== 'ok' || target.manaMax === 0 || target.mana >= target.manaMax) return false;
+      } else if (kind === 'revive') {
+        if (target.status !== 'unconscious') return false;
+      }
       playSfx('item_potion_drink');
       if (kind === 'heal-hp') playSfx('spell_heal');
       set((cur) => ({
@@ -5597,9 +5602,18 @@ export const useGame = create<GameState>((set, get) => {
           .filter((st) => st.count > 0),
         party: cur.party!.map((c) => {
           if (c.id !== heroId) return c;
-          return kind === 'heal-hp'
-            ? { ...c, hp: Math.min(c.hpMax, c.hp + amount) }
-            : { ...c, mana: Math.min(c.manaMax, c.mana + amount) };
+          if (kind === 'heal-hp') {
+            return { ...c, hp: Math.min(c.hpMax, c.hp + amount) };
+          }
+          if (kind === 'heal-mana') {
+            return { ...c, mana: Math.min(c.manaMax, c.mana + amount) };
+          }
+          return {
+            ...c,
+            status: 'ok' as const,
+            hp: Math.min(c.hpMax, amount),
+            stunned: 0,
+          };
         }),
       }));
       return true;
@@ -5645,7 +5659,12 @@ export const useGame = create<GameState>((set, get) => {
       const target = s.party.find((c) => c.id === targetHeroId);
       if (!target || target.status === 'dead') return;
 
-      // Consume item from inventory immediately
+      const { kind, amount } = itemDef.consumeEffect;
+      if (kind === 'heal-hp' && (target.status !== 'ok' || target.hp >= target.hpMax)) return;
+      if (kind === 'heal-mana' && (target.status !== 'ok' || target.manaMax === 0 || target.mana >= target.manaMax)) return;
+      if (kind === 'revive' && target.status !== 'unconscious') return;
+
+      // Consume item from inventory after validation
       set((cur) => ({
         inventory: cur.inventory
           .map((st) => st.itemId === itemId ? { ...st, count: st.count - 1 } : st)
@@ -5653,7 +5672,6 @@ export const useGame = create<GameState>((set, get) => {
       }));
 
       // Apply effect
-      const { kind, amount } = itemDef.consumeEffect;
       const now = performance.now();
       playSfx('item_potion_drink');
       if (kind === 'heal-hp') {
@@ -5670,15 +5688,13 @@ export const useGame = create<GameState>((set, get) => {
         appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name} на ${target.name}: +${amount} маны.` });
         pushFloater({ kind: 'mana', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
       } else if (kind === 'revive') {
-        if (target.status === 'unconscious') {
-          set((cur) => ({
-            party: cur.party!.map((c) =>
-              c.id === targetHeroId ? { ...c, status: 'ok' as const, hp: Math.min(c.hpMax, amount), stunned: 0 } : c,
-            ),
-          }));
-          appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name}: ${target.name} возвращается в строй (+${amount} HP).` });
-          pushFloater({ kind: 'heal', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
-        }
+        set((cur) => ({
+          party: cur.party!.map((c) =>
+            c.id === targetHeroId ? { ...c, status: 'ok' as const, hp: Math.min(c.hpMax, amount), stunned: 0 } : c,
+          ),
+        }));
+        appendLog({ kind: 'heal', text: `${hero.name} применяет ${itemDef.name}: ${target.name} возвращается в строй (+${amount} HP).` });
+        pushFloater({ kind: 'heal', text: `+${amount}`, target: { kind: 'hero', partyIdx: s.party.findIndex((c) => c.id === targetHeroId) }, t0: now });
       }
 
       // Item use costs the turn (instant, no animation)

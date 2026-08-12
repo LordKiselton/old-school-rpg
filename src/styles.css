@@ -5186,25 +5186,18 @@ body {
 .member-class, .member-meta, .sheet-skills li, .tt-type, .start-tagline,
 .spells-hero-meta, .quest-tracker-objective { font-size: 17px; }
 
-/* ─── Game feel: no web-style text selection (+ future custom cursor) ──────── */
+/* ─── Game feel: no web-style text selection (+ custom cursor WIP in public/ui/cursors/) */
 
-/* CUSTOM PIXEL CURSOR — DISABLED until we have cursor art (using the normal web
-   cursor for now). To re-enable: uncomment the block below. `* { cursor: inherit }`
-   forces the root cursor everywhere (overriding scattered cursor:pointer/help),
-   then interactive selectors re-assert a brighter variant. The SVG versions need
-   no asset; or swap to the wizard-hand PNG (see art/menu.md):
-     cursor: url("/ui/cursor.png") <Hx> <Hy>, default;   (hotspot at fingertip)
-*/
-/*
+/* Custom cursor disabled — assets & preview: public/ui/cursors/, cursor-preview.html
 html {
-  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'><polygon points='2,2 2,18 7,14 10,21 13,20 10,13 17,13' fill='%23e8e0c8' stroke='%23000000' stroke-width='1.5'/></svg>") 2 2, default;
+  cursor: url("/ui/cursors/gauntlet.png") 8 8, default;
 }
 * { cursor: inherit; }
 button, a, summary, [role="button"],
 .confirm, .bag-item, .equip-slot, .member-frame, .hero-tab, .settings-item,
 .cutscene-root, .cutscene-skip, .pb-btn, .bag-sort-btn,
 .cast-spell-row, .cast-target-row, .action-btn, .nav-btn {
-  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'><polygon points='2,2 2,18 7,14 10,21 13,20 10,13 17,13' fill='%23ffd76b' stroke='%23000000' stroke-width='1.5'/></svg>") 2 2, pointer;
+  cursor: url("/ui/cursors/gauntlet-pointer.png") 8 8, pointer;
 }
 */
 

@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
+import { runCampfireRestSound } from '../engine/audio-flow';
 import { PROPS } from '../data/props';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
@@ -50,8 +51,11 @@ export function CampfirePrompt() {
               disabled={rations <= 0}
               onClick={() => {
                 playSfx('ui_click');
-                restParty();
-                close();
+                if (!restParty()) return;
+                void (async () => {
+                  await runCampfireRestSound();
+                  close();
+                })();
               }}
             >
               Отдохнуть (−1 паёк)

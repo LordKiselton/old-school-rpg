@@ -8,6 +8,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { useGame } from '../engine/state';
 import type { LevelUpDiff } from '../combat/types';
 import { playSfx } from '../engine/audio';
+import { runLevelUpSound } from '../engine/audio-flow';
 import { CLASSES, ATTRIBUTE_LABEL, type Attribute } from '../data/classes';
 import { STAT_HARD_CAP } from '../party/character';
 import { Portrait } from '../party/portraits';
@@ -105,7 +106,7 @@ export function LevelUpModal() {
       .join(';') || pendingIds.join(';');
     if (!sig || levelUpSoundKey.current === sig) return;
     levelUpSoundKey.current = sig;
-    playSfx('level_up');
+    void runLevelUpSound();
   }, [want, phase, offer, pendingIds]);
 
   const allSpent = pendingHeroes.length === 0;

@@ -171,7 +171,9 @@ export function Inventory() {
       const r = learnSpell(confirmItemId, heroId);
       if (r.ok) spawnFx(`.hero-strip [data-hero-id="${heroId}"]`, HEAL_MANA_COLORS);
     } else if (useConsumable(confirmItemId, heroId) && def.consumeEffect) {
-      const colors = def.consumeEffect.kind === 'heal-mana' ? HEAL_MANA_COLORS : HEAL_HP_COLORS;
+      const colors = def.consumeEffect.kind === 'heal-mana'
+        ? HEAL_MANA_COLORS
+        : HEAL_HP_COLORS;
       spawnFx(`.hero-strip [data-hero-id="${heroId}"]`, colors);
     }
     setConfirmItemId(null);
@@ -413,7 +415,9 @@ export function Inventory() {
           ? 'изучить · кому?'
           : eff?.kind === 'heal-mana'
             ? `+${eff.amount} маны · кому?`
-            : eff ? `+${eff.amount} HP · кому?` : 'кому?';
+            : eff?.kind === 'revive'
+              ? 'воскресить · кому?'
+              : eff ? `+${eff.amount} HP · кому?` : 'кому?';
         // Scrolls: only eligible casters who don't already know the spell.
         const candidates = party.filter((c) => {
           if (c.status === 'dead') return false;
@@ -421,6 +425,9 @@ export function Inventory() {
             const sp = SPELLS[scroll];
             return sp.classes.includes(c.classId) && !c.spells.includes(scroll);
           }
+          if (eff?.kind === 'revive') return c.status === 'unconscious';
+          if (eff?.kind === 'heal-hp') return c.status === 'ok' && c.hp < c.hpMax;
+          if (eff?.kind === 'heal-mana') return c.status === 'ok' && c.manaMax > 0 && c.mana < c.manaMax;
           return true;
         });
         return (
@@ -438,7 +445,13 @@ export function Inventory() {
                   <button key={c.id} className="cast-target-row ally" onClick={() => onConfirmUse(c.id)}>
                     <span>{c.name}</span>
                     <span className="target-hp">
-                      {scroll ? CLASSES[c.classId].name : eff?.kind === 'heal-mana' ? `${c.mana}/${c.manaMax}` : `${c.hp}/${c.hpMax}`}
+                      {scroll
+                        ? CLASSES[c.classId].name
+                        : eff?.kind === 'revive'
+                          ? 'без сознания'
+                          : eff?.kind === 'heal-mana'
+                            ? `${c.mana}/${c.manaMax}`
+                            : `${c.hp}/${c.hpMax}`}
                     </span>
                   </button>
                 ))}

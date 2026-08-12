@@ -151,6 +151,9 @@ export function ItemTooltip({
         {item.consumeEffect?.kind === 'heal-mana' && (
           <li><span>Мана</span><span className="v">+{item.consumeEffect.amount}</span></li>
         )}
+        {item.consumeEffect?.kind === 'revive' && (
+          <li><span>Воскрешение</span><span className="v">+{item.consumeEffect.amount} HP</span></li>
+        )}
         {item.resists && (Object.entries(item.resists) as [DamageType, number][]).map(([k, v]) => (
           <li key={k}>
             <span>Сопр. {DTYPE_LABEL[k]}</span>

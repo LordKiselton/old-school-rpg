@@ -1,0 +1,53 @@
+[
+  {
+    "id": "crystal",
+    "label": "Crystal",
+    "hotspot": [
+      3,
+      3
+    ],
+    "normal": "/ui/cursors/crystal.png",
+    "pointer": "/ui/cursors/crystal-pointer.png"
+  },
+  {
+    "id": "dagger",
+    "label": "Dagger",
+    "hotspot": [
+      3,
+      3
+    ],
+    "normal": "/ui/cursors/dagger.png",
+    "pointer": "/ui/cursors/dagger-pointer.png"
+  },
+  {
+    "id": "gauntlet",
+    "label": "Gauntlet",
+    "hotspot": [
+      8,
+      8
+    ],
+    "size": 96,
+    "normal": "/ui/cursors/gauntlet.png",
+    "pointer": "/ui/cursors/gauntlet-pointer.png"
+  },
+  {
+    "id": "rune-arrow",
+    "label": "Rune Arrow",
+    "hotspot": [
+      3,
+      3
+    ],
+    "normal": "/ui/cursors/rune-arrow.png",
+    "pointer": "/ui/cursors/rune-arrow-pointer.png"
+  },
+  {
+    "id": "wizard-hand",
+    "label": "Wizard Hand",
+    "hotspot": [
+      3,
+      3
+    ],
+    "normal": "/ui/cursors/wizard-hand.png",
+    "pointer": "/ui/cursors/wizard-hand-pointer.png"
+  }
+]

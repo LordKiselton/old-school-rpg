@@ -1,7 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useReducer } from 'react';
 import { useGame } from '../engine/state';
 import { useSettings } from '../engine/settings';
-import { musicTrackForScene, scheduleMusicAfterStinger, setMusic, setMusicEnabled, type MusicId } from '../engine/audio';
+import {
+  isMusicFlowBlocked,
+  musicTrackForScene,
+  setMusic,
+  setMusicEnabled,
+  setMusicSceneGuard,
+  subscribeMusicFlow,
+  type MusicId,
+} from '../engine/audio';
+import { interruptAudioFlow } from '../engine/audio-flow';
 
 /** Keeps the music bus in sync with scene + settings. Mount once at app root. */
 export function MusicDirector() {
@@ -9,31 +18,47 @@ export function MusicDirector() {
   const combatEnded = useGame((s) => s.combat?.ended ?? null);
   const campfireOpen = useGame((s) => s.campfirePromptId != null);
   const music = useSettings((s) => s.music);
+  const [, resync] = useReducer((n: number) => n + 1, 0);
+
+  useEffect(() => {
+    setMusicSceneGuard(() => useGame.getState().scene);
+  }, []);
 
   useEffect(() => {
     setMusicEnabled(music);
   }, [music]);
 
+  useEffect(() => subscribeMusicFlow(resync), []);
+
   useEffect(() => {
+    const activeCombat = scene === 'combat' && combatEnded == null;
+    const menuLike = scene === 'start' || scene === 'creation' || scene === 'map-editor';
+
+    // New fight or menu — abort stale victory/rest handoffs so they can't
+    // override combat/menu beds after the player moved on.
+    if (activeCombat) {
+      interruptAudioFlow({ fadeStingerMs: 100 });
+    } else if (menuLike) {
+      interruptAudioFlow({ fadeStingerMs: 60 });
+    }
+
     if (campfireOpen && scene === 'dungeon') {
       setMusic('campfire');
       return;
     }
 
     let track: MusicId | null = musicTrackForScene(scene);
-    if (scene === 'combat' && combatEnded === 'victory') {
-      // Stinger plays in combat state — silence combat bed, resume dungeon near stinger end.
-      track = null;
-    } else if (scene === 'combat' && combatEnded === 'wipe') {
-      track = 'dungeon';
-    }
-    setMusic(track);
-  }, [scene, combatEnded, campfireOpen]);
 
-  useEffect(() => {
-    if (scene !== 'combat' || combatEnded !== 'victory') return;
-    return scheduleMusicAfterStinger('stinger_victory', 'dungeon');
-  }, [scene, combatEnded]);
+    if (scene === 'combat' && (combatEnded === 'victory' || combatEnded === 'wipe')) {
+      track = null;
+    }
+
+    if (scene === 'dungeon' && !campfireOpen && isMusicFlowBlocked()) {
+      return;
+    }
+
+    setMusic(track);
+  }, [scene, combatEnded, campfireOpen, resync]);
 
   return null;
 }

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Курсоры — Багровая Башня</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;700&family=Forum&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050508;
+      color: #c8c8d0;
+      font: 16px/1.45 'Alegreya', Georgia, serif;
+      padding: 24px;
+      min-height: 100vh;
+    }
+    h1.page {
+      font-family: Forum, serif;
+      color: #e4e8f2;
+      font-size: 28px;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+    .note {
+      color: #8b93a8;
+      font-size: 15px;
+      margin-bottom: 24px;
+      max-width: 900px;
+    }
+    .note code { color: #b58cff; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+      align-items: center;
+    }
+    .toolbar label { color: #8b93a8; font-size: 14px; }
+    .toolbar select, .toolbar button {
+      font: inherit;
+      font-size: 15px;
+      padding: 8px 14px;
+      background: #161a26;
+      border: 1px solid #3a4258;
+      color: #e4e8f2;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .toolbar button:hover { border-color: #b58cff; color: #d4b8ff; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 18px;
+      margin-bottom: 32px;
+    }
+    .card {
+      background: #0e1018;
+      border: 1px solid #3a4258;
+      padding: 16px;
+      position: relative;
+    }
+    .card.active { border-color: #b58cff; box-shadow: 0 0 0 1px #6e4fa8 inset; }
+    .card h2 {
+      font-family: Forum, serif;
+      font-size: 20px;
+      color: #d4b8ff;
+      margin-bottom: 6px;
+    }
+    .card .meta { font-size: 13px; color: #8b93a8; margin-bottom: 12px; }
+    .swatches {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .swatch {
+      height: 120px;
+      border: 1px solid #2a3144;
+      position: relative;
+      overflow: hidden;
+    }
+    .swatch.dark { background: #0e1018; }
+    .swatch.light { background: #c5cedd; }
+    .swatch span {
+      position: absolute;
+      bottom: 6px;
+      left: 8px;
+      font-size: 11px;
+      color: #8b93a8;
+      pointer-events: none;
+    }
+    .swatch.light span { color: #3a4258; }
+    .pick {
+      width: 100%;
+      padding: 10px;
+      font: inherit;
+      font-size: 15px;
+      background: #161a26;
+      border: 1px solid #3a4258;
+      color: #e4e8f2;
+      cursor: pointer;
+    }
+    .pick:hover { border-color: #b58cff; }
+    .pick.on { border-color: #f0c14a; color: #ffe08a; }
+
+    /* Demo zones */
+    .demo-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    @media (max-width: 720px) { .demo-row { grid-template-columns: 1fr; } }
+    .demo-panel {
+      min-height: 220px;
+      border: 1px solid #3a4258;
+      padding: 20px;
+      position: relative;
+    }
+    .demo-panel h3 {
+      font-family: Forum, serif;
+      font-size: 17px;
+      color: #8b93a8;
+      margin-bottom: 14px;
+    }
+    .demo-panel.dark-ui {
+      background: linear-gradient(180deg, #0e1018, #161a26);
+    }
+    .demo-panel.dungeon {
+      background: linear-gradient(135deg, #2a1f14 0%, #1a1208 50%, #0e0a06 100%);
+    }
+    .demo-btn, .demo-link {
+      display: inline-block;
+      margin: 6px 8px 6px 0;
+      padding: 10px 18px;
+      background: #161a26;
+      border: 1px solid #3a4258;
+      color: #e4e8f2;
+      text-decoration: none;
+      font-size: 15px;
+    }
+    .demo-btn:hover, .demo-link:hover {
+      border-color: #b58cff;
+      color: #d4b8ff;
+    }
+    .css-snippet {
+      background: #080a10;
+      border: 1px solid #2a3144;
+      padding: 14px 16px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 13px;
+      color: #8fe05a;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-width: 960px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      margin-left: 8px;
+      border: 1px solid #3a4258;
+      color: #8b93a8;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="page">Фэнтези-курсоры</h1>
+  <p class="note">
+    Пять вариантов в пиксель-арте для замены системного курсора. Наведи мышь на карточки и кнопки ниже —
+    активный курсор (pointer) подсвечивается золотом/амethyst. Хотспот = кончик (верхний левый угол).
+    Выбери вариант → внизу появится CSS для <code>styles.css</code>.
+  </p>
+
+  <div class="toolbar">
+    <label for="global-cursor">Применить ко всей странице:</label>
+    <select id="global-cursor"></select>
+    <button type="button" id="reset-cursor">Сбросить (системный)</button>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <div class="demo-row">
+    <div class="demo-panel dark-ui" id="demo-ui">
+      <h3>UI Arcane Steel</h3>
+      <button type="button" class="demo-btn">Начать игру</button>
+      <button type="button" class="demo-btn">Настройки</button>
+      <a href="#" class="demo-link" onclick="return false">Ссылка</a>
+    </div>
+    <div class="demo-panel dungeon" id="demo-dungeon">
+      <h3>Подземелье (тёплый фон)</h3>
+      <button type="button" class="demo-btn">Открыть дверь</button>
+      <button type="button" class="demo-btn">Атака</button>
+    </div>
+  </div>
+
+  <h2 style="font-family:Forum,serif;color:#d4b8ff;margin-bottom:10px;font-size:20px;">CSS для выбранного</h2>
+  <pre class="css-snippet" id="css-out">Выбери курсор на карточке…</pre>
+
+  <script>
+    let manifest = [];
+    let selected = null;
+
+    function cursorCss(entry, pointer = false) {
+      const file = pointer ? entry.pointer : entry.normal;
+      const [hx, hy] = entry.hotspot;
+      return `url("${file}") ${hx} ${hy}, ${pointer ? 'pointer' : 'default'}`;
+    }
+
+    function applyCursor(entry) {
+      selected = entry;
+      document.documentElement.style.cursor = cursorCss(entry, false);
+      const styleId = 'cursor-pointer-override';
+      let el = document.getElementById(styleId);
+      if (!el) {
+        el = document.createElement('style');
+        el.id = styleId;
+        document.head.appendChild(el);
+      }
+      el.textContent = `
+        button, a, .pick, .demo-btn, .demo-link, select {
+          cursor: ${cursorCss(entry, true)} !important;
+        }
+      `;
+      document.querySelectorAll('.card').forEach(c => {
+        c.classList.toggle('active', c.dataset.id === entry.id);
+      });
+      document.querySelectorAll('.pick').forEach(b => {
+        b.classList.toggle('on', b.dataset.id === entry.id);
+      });
+      const sel = document.getElementById('global-cursor');
+      if (sel) sel.value = entry.id;
+      document.getElementById('css-out').textContent = `/* ${entry.label} — раскомментировать блок в styles.css */
+html {
+  cursor: ${cursorCss(entry, false)};
+}
+* { cursor: inherit; }
+button, a, summary, [role="button"],
+.confirm, .bag-item, .equip-slot, .member-frame, .hero-tab, .settings-item,
+.cutscene-root, .cutscene-skip, .pb-btn, .bag-sort-btn,
+.cast-spell-row, .cast-target-row, .action-btn, .nav-btn {
+  cursor: ${cursorCss(entry, true)};
+}
+input, textarea, [contenteditable="true"] {
+  cursor: text;
+}`;
+    }
+
+    function resetCursor() {
+      selected = null;
+      document.documentElement.style.cursor = '';
+      const el = document.getElementById('cursor-pointer-override');
+      if (el) el.textContent = '';
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('.pick').forEach(b => b.classList.remove('on'));
+      document.getElementById('css-out').textContent = 'Системный курсор.';
+    }
+
+    function renderCards() {
+      const grid = document.getElementById('cards');
+      const sel = document.getElementById('global-cursor');
+      grid.innerHTML = '';
+      sel.innerHTML = '<option value="">— выбрать —</option>';
+      manifest.forEach(entry => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.dataset.id = entry.id;
+        card.style.cursor = cursorCss(entry, false);
+        const [hx, hy] = entry.hotspot;
+        card.innerHTML = `
+          <h2>${entry.label}<span class="badge">hotspot ${hx},${hy}</span></h2>
+          <p class="meta">${entry.id}.png + ${entry.id}-pointer.png</p>
+          <div class="swatches">
+            <div class="swatch dark"><span>тёмный UI</span></div>
+            <div class="swatch light"><span>светлый фон</span></div>
+          </div>
+          <button type="button" class="pick" data-id="${entry.id}">Выбрать этот</button>
+        `;
+        card.querySelector('.pick').style.cursor = cursorCss(entry, true);
+        card.addEventListener('click', () => applyCursor(entry));
+        grid.appendChild(card);
+
+        const opt = document.createElement('option');
+        opt.value = entry.id;
+        opt.textContent = entry.label;
+        sel.appendChild(opt);
+      });
+      document.querySelectorAll('.pick').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          applyCursor(manifest.find(m => m.id === b.dataset.id));
+        });
+      });
+    }
+
+    fetch('/ui/cursors/manifest.json')
+      .then(r => r.json())
+      .then(data => {
+        manifest = data;
+        renderCards();
+        if (manifest.length) {
+          const gauntlet = manifest.find(m => m.id === 'gauntlet') ?? manifest[0];
+          applyCursor(gauntlet);
+        }
+      })
+      .catch(err => {
+        document.getElementById('css-out').textContent = 'manifest.json не найден: ' + err;
+      });
+
+    document.getElementById('global-cursor').addEventListener('change', (e) => {
+      const entry = manifest.find(m => m.id === e.target.value);
+      if (entry) applyCursor(entry);
+      else resetCursor();
+    });
+    document.getElementById('reset-cursor').addEventListener('click', resetCursor);
+  </script>
+</body>
+</html>

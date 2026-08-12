@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
+import { onVictoryHaulDismissed } from '../engine/audio-flow';
 import { useCombatUi } from '../engine/combatUi';
 import { VfxOverlay } from './VfxOverlay';
 import { GameBanner } from './GameBanner';
@@ -193,8 +194,12 @@ export function CombatHud() {
 
   const onVictoryContinue = useCallback(() => {
     playSfx('ui_click');
+    const levelUps = combat?.loot.levelUps ?? [];
+    const prevOffer = useGame.getState().pendingLevelUpOffer ?? [];
+    const hasLevelUp = levelUps.length > 0 || prevOffer.length > 0;
+    onVictoryHaulDismissed(hasLevelUp);
     endCombat();
-  }, [endCombat]);
+  }, [combat?.loot.levelUps, endCombat]);
 
   useEnterConfirm(
     onVictoryContinue,
@@ -716,19 +721,28 @@ export function CombatHud() {
         </div>
       )}
 
-      {castFlow?.phase === 'item-target' && activeHero && (
+      {castFlow?.phase === 'item-target' && activeHero && (() => {
+        const eff = ITEMS[castFlow.itemId]?.consumeEffect;
+        const itemTargets = party.filter((c) => {
+          if (c.status === 'dead') return false;
+          if (!eff) return c.status === 'ok';
+          if (eff.kind === 'revive') return c.status === 'unconscious';
+          if (eff.kind === 'heal-hp') return c.status === 'ok' && c.hp < c.hpMax;
+          if (eff.kind === 'heal-mana') return c.status === 'ok' && c.manaMax > 0 && c.mana < c.manaMax;
+          return c.status === 'ok';
+        });
+        return (
         <div className="action-menu cast-menu">
           <div className="action-active">
             {ITEMS[castFlow.itemId]?.name ?? castFlow.itemId}: <b>цель?</b>
           </div>
           <div className="cast-target-list">
-            {aliveAllies.map((c) => {
-              // Show the resource the item actually affects: mana for mana
-              // potions, else HP.
-              const eff = ITEMS[castFlow.itemId]?.consumeEffect;
-              const stat = eff?.kind === 'heal-mana'
-                ? `${c.mana}/${c.manaMax}`
-                : `${c.hp}/${c.hpMax}`;
+            {itemTargets.map((c) => {
+              const stat = eff?.kind === 'revive'
+                ? 'без сознания'
+                : eff?.kind === 'heal-mana'
+                  ? `${c.mana}/${c.manaMax}`
+                  : `${c.hp}/${c.hpMax}`;
               return (
                 <button
                   key={c.id}
@@ -743,12 +757,16 @@ export function CombatHud() {
                 </button>
               );
             })}
+            {itemTargets.length === 0 && (
+              <div className="cast-target-empty">Некого выбрать.</div>
+            )}
           </div>
           <button type="button" className="settings-item settings-item--back" onClick={() => { playSfx('ui_click'); setCastFlow({ phase: 'item-list' }); }}>
             ← Назад
           </button>
         </div>
-      )}
+        );
+      })()}
 
       {castFlow?.phase === 'pick-target' && activeHero && (() => {
         const sp = SPELLS[castFlow.spellId];

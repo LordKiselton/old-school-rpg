@@ -124,9 +124,33 @@ const STEP_VOLUME = 0.32;
 const STINGER_VOLUME = 0.62;
 /** Soft boost ceiling for quiet assets (Web Audio Gain when > 1). */
 export const SLOT_VOLUME_MAX = 2;
-/** Dungeon bed fades in this many ms before the victory stinger ends. */
+/** Dungeon bed fades in this many ms before the victory stinger ends. @deprecated use audio-flow */
 const VICTORY_STINGER_LEAD_MS = 1000;
+const SFX_FADE_TICK_MS = 50;
 const TICK_MS = 50;
+
+export type SfxFlowTag = 'stinger' | 'celebration' | 'rest';
+
+const trackedByTag = new Map<SfxFlowTag, Set<HTMLAudioElement>>();
+let musicFlowBlocked = false;
+let pendingMusicId: MusicId | null = null;
+let pendingMusicCancel: (() => void) | null = null;
+let musicSceneGuard: (() => string) | null = null;
+
+/** MusicDirector sets this so flow handoffs skip dungeon when scene moved on. */
+export function setMusicSceneGuard(fn: () => string) {
+  musicSceneGuard = fn;
+}
+
+function sceneAllowsMusic(id: MusicId): boolean {
+  if (id !== 'dungeon') return true;
+  return !musicSceneGuard || musicSceneGuard() === 'dungeon';
+}
+
+/** Drop a deferred dungeon resume (combat started, menu, etc.). */
+export function clearPendingFlowMusic() {
+  pendingMusicId = null;
+}
 
 let unlocked = false;
 let enabled = true;
@@ -385,6 +409,145 @@ function getEl(id: MusicId): HTMLAudioElement {
   return el;
 }
 
+function fadeElementTo(
+  el: HTMLAudioElement,
+  targetVol: number,
+  ms: number,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const start = el.volume;
+    const t0 = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - t0) / ms);
+      el.volume = start + (targetVol - start) * t;
+      if (t < 1) {
+        window.setTimeout(step, SFX_FADE_TICK_MS);
+      } else {
+        el.volume = targetVol;
+        resolve();
+      }
+    };
+    step();
+  });
+}
+
+function untrackSfx(el: HTMLAudioElement, tag: SfxFlowTag) {
+  trackedByTag.get(tag)?.delete(el);
+}
+
+/** Block auto dungeon resume while a narrated SFX flow runs. */
+export function setMusicFlowBlocked(blocked: boolean) {
+  musicFlowBlocked = blocked;
+  if (!blocked && pendingMusicId !== null) {
+    const id = pendingMusicId;
+    pendingMusicId = null;
+    if (sceneAllowsMusic(id)) setMusic(id);
+  }
+  notifyMusicFlowListeners();
+}
+
+const musicFlowListeners = new Set<() => void>();
+
+/** Subscribe to flow-block changes (MusicDirector re-sync). */
+export function subscribeMusicFlow(listener: () => void): () => void {
+  musicFlowListeners.add(listener);
+  return () => musicFlowListeners.delete(listener);
+}
+
+function notifyMusicFlowListeners() {
+  for (const listener of musicFlowListeners) listener();
+}
+
+/** Request looping music once flow is idle (stores if blocked). */
+export function requestMusicWhenFlowReady(id: MusicId) {
+  if (!sceneAllowsMusic(id)) {
+    pendingMusicId = null;
+    return;
+  }
+  if (musicFlowBlocked) {
+    pendingMusicId = id;
+    return;
+  }
+  pendingMusicId = null;
+  setMusic(id);
+}
+
+export function isMusicFlowBlocked(): boolean {
+  return musicFlowBlocked;
+}
+
+/** Play a one-shot and track it for fade / wait (stingers, level up, rest). */
+export function playTrackedSfx(id: SfxId | string, tag: SfxFlowTag): HTMLAudioElement | null {
+  ensureUnlockListeners();
+  ensureAudioManifest();
+  const path = pickPath(sfxTable[id]);
+  if (!path) return null;
+  warmPath(path);
+  const el = new Audio(path);
+  const vol = sfxVolumeFor(id);
+  if (vol <= 1) {
+    el.volume = vol;
+    void el.play().catch(() => {});
+  } else {
+    playElementAtGain(el, vol);
+  }
+  let set = trackedByTag.get(tag);
+  if (!set) {
+    set = new Set();
+    trackedByTag.set(tag, set);
+  }
+  set.add(el);
+  const drop = () => untrackSfx(el, tag);
+  el.addEventListener('ended', drop, { once: true });
+  el.addEventListener('error', drop, { once: true });
+  return el;
+}
+
+export function whenSfxEnds(el: HTMLAudioElement): Promise<void> {
+  if (el.ended) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => resolve();
+    el.addEventListener('ended', done, { once: true });
+    el.addEventListener('error', done, { once: true });
+  });
+}
+
+/** Fade out and stop all tracked SFX for a tag. */
+export async function fadeOutSfxTag(tag: SfxFlowTag, ms = 250): Promise<void> {
+  const set = trackedByTag.get(tag);
+  if (!set || set.size === 0) return;
+  const els = [...set];
+  await Promise.all(
+    els.map(async (el) => {
+      try {
+        await fadeElementTo(el, 0, ms);
+        el.pause();
+      } catch {
+        /* ignore */
+      }
+      untrackSfx(el, tag);
+    }),
+  );
+  trackedByTag.delete(tag);
+}
+
+/** Wait until every tracked element for a tag has ended. */
+export async function waitForSfxTagEnd(tag: SfxFlowTag, timeoutMs = 12000): Promise<void> {
+  const set = trackedByTag.get(tag);
+  if (!set || set.size === 0) return;
+  const els = [...set];
+  await Promise.race([
+    Promise.all(els.map(whenSfxEnds)),
+    new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+/** Cancel a pending `scheduleMusicAfterStinger` timer. */
+export function cancelPendingMusicResume() {
+  pendingMusicCancel?.();
+  pendingMusicCancel = null;
+}
+
 function fadeTo(
   el: HTMLAudioElement,
   targetVol: number,
@@ -579,7 +742,7 @@ export function scheduleMusicAfterStinger(
     if (cancelled) return;
     const delay = Math.max(0, durationSec * 1000 - leadMs);
     timer = window.setTimeout(() => {
-      if (!cancelled) setMusic(musicId);
+      if (!cancelled) requestMusicWhenFlowReady(musicId);
     }, delay);
   };
 
@@ -600,10 +763,13 @@ export function scheduleMusicAfterStinger(
   );
   probe.load();
 
-  return () => {
+  pendingMusicCancel?.();
+  pendingMusicCancel = () => {
     cancelled = true;
     if (timer !== undefined) window.clearTimeout(timer);
   };
+
+  return pendingMusicCancel;
 }
 
 const previewOneShots = new Set<HTMLAudioElement>();
@@ -673,6 +839,13 @@ function trackPreview(el: HTMLAudioElement) {
 /** Stop music bed + all sound-tool / path previews. */
 export function stopAllSounds() {
   stopLoopSfx();
+  cancelPendingMusicResume();
+  clearPendingFlowMusic();
+  for (const tag of ['stinger', 'celebration', 'rest'] as SfxFlowTag[]) {
+    void fadeOutSfxTag(tag, 60);
+  }
+  musicFlowBlocked = false;
+  pendingMusicId = null;
   for (const el of previewOneShots) {
     try {
       el.pause();
