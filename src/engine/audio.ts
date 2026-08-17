@@ -5,6 +5,8 @@
  *
  * Paths default here, then overlay `public/audio/manifest.json` (sound tool).
  */
+import type { HeroSwingStyle } from '../party/character';
+
 export type MusicId = 'menu' | 'dungeon' | 'combat' | 'campfire';
 
 export type SfxId =
@@ -26,6 +28,7 @@ export type SfxId =
   | 'melee_swing'
   | 'melee_swing_twohand'
   | 'melee_swing_dual'
+  | 'melee_swing_staff'
   | 'melee_hit'
   | 'enemy_hit_m'
   | 'enemy_hit_f'
@@ -77,6 +80,7 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   melee_swing: '/audio/sfx/sfx_melee_swing.ogg',
   melee_swing_twohand: '',
   melee_swing_dual: '',
+  melee_swing_staff: '',
   /** Universal melee impact (was sfx_melee_crit) — hits on enemies and on heroes. */
   melee_hit: '/audio/sfx/sfx_melee_crit.ogg',
   enemy_hit_m: [
@@ -914,8 +918,12 @@ export function playSfxSlot(id: string) {
   return true;
 }
 
-/** Hero weapon swing by grip style. Falls back to melee_swing if slot unbound. */
-export function playHeroSwingSfx(style: 'onehand' | 'twohand' | 'dual' = 'onehand') {
+/** Hero weapon swing by grip / caster-weapon style. Falls back to melee_swing if slot unbound. */
+export function playHeroSwingSfx(style: HeroSwingStyle = 'onehand') {
+  if (style === 'staff') {
+    if (!playSfx('melee_swing_staff')) playSfx('melee_swing');
+    return;
+  }
   if (style === 'dual') {
     if (!playSfx('melee_swing_dual')) playSfx('melee_swing');
     return;

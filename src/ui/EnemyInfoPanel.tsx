@@ -18,8 +18,12 @@ interface Props {
   knowledge: BestiaryKnowledge;
 }
 
-const TIP_W = 260;
-const TIP_H = 120;
+const TIP_W = 280;
+
+function estimateTipHeight(body: string): number {
+  const lines = body.split('\n').length;
+  return Math.min(40 + lines * 32, Math.max(140, window.innerHeight - 24));
+}
 
 export function EnemyInfoPanel({ enemies, focusId, knowledge }: Props) {
   const [tip, setTip] = useState<{ title: string; body: string; x: number; y: number } | null>(null);
@@ -33,11 +37,12 @@ export function EnemyInfoPanel({ enemies, focusId, knowledge }: Props) {
 
   // Portal + viewport coords — parent has transform (ui-pop), so fixed-in-tree
   // would anchor wrong. Keep the tip to the RIGHT of the cursor.
+  const tipH = tip ? estimateTipHeight(tip.body) : 120;
   const tipLeft = tip
     ? Math.min(tip.x + 18, window.innerWidth - TIP_W - 12)
     : 0;
   const tipTop = tip
-    ? Math.min(Math.max(tip.y - 8, 12), window.innerHeight - TIP_H - 12)
+    ? Math.min(Math.max(tip.y - 8, 12), window.innerHeight - tipH - 12)
     : 0;
 
   return (
@@ -76,7 +81,7 @@ export function EnemyInfoPanel({ enemies, focusId, knowledge }: Props) {
       </ul>
       {tip &&
         createPortal(
-          <div className="stat-tooltip" style={{ left: tipLeft, top: tipTop }}>
+          <div className="stat-tooltip" style={{ left: tipLeft, top: tipTop, width: TIP_W }}>
             <div className="stat-tt-title">{tip.title}</div>
             <div className="stat-tt-body">{tip.body}</div>
           </div>,

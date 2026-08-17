@@ -8,7 +8,7 @@ import type { ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
 import { assetUrl } from '../engine/asset-url';
 
-/** Class exploration skills shown in the character sheet footer. */
+/** Combat class action shown in the character sheet footer. */
 export type ClassSkillIconId = 'athletics' | 'knowledge' | 'locks-traps' | 'healing';
 
 export const CLASS_SKILL_ICON: Record<ClassId, ClassSkillIconId> = {
@@ -105,7 +105,7 @@ export function SkillIcon({
   );
 }
 
-/** Featured class exploration skill (Athletics / Knowledge / …). */
+/** Featured class combat skill (Guard / Inspect / Mark / Prayer). */
 export function ClassSkillIcon({
   classId,
   size = 32,

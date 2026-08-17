@@ -54,11 +54,12 @@ const MUSIC_CASE_RE = /case\s+['"](menu|dungeon|combat|campfire)['"]/g;
 const PATTERN_HELPERS: { name: string; covers: string; test: (id: string) => boolean }[] = [
   {
     name: 'playHeroSwingSfx',
-    covers: 'melee_swing / melee_swing_twohand / melee_swing_dual',
+    covers: 'melee_swing / melee_swing_twohand / melee_swing_dual / melee_swing_staff',
     test: (id) =>
       id === 'melee_swing'
       || id === 'melee_swing_twohand'
-      || id === 'melee_swing_dual',
+      || id === 'melee_swing_dual'
+      || id === 'melee_swing_staff',
   },
   {
     name: 'playMonsterAttackSfx',

@@ -19,6 +19,23 @@ export function heroHasCleanableAilment(c: Character): boolean {
   return false;
 }
 
+/** Apply a curse onto the shared atkBuff slot without wiping a blessing.
+ *  A positive buff is reduced by the curse; leftover blessing keeps its
+ *  duration. If the curse overshoots, the remainder is a debuff for `curseTurns`. */
+export function mergeCurseIntoAtkBuff(
+  existing: { amount: number; turns: number } | null | undefined,
+  curseAmount: number,
+  curseTurns: number,
+): { amount: number; turns: number } | null {
+  if (existing && existing.turns > 0 && existing.amount > 0) {
+    const net = existing.amount + curseAmount;
+    if (net === 0) return null;
+    if (net > 0) return { amount: net, turns: existing.turns };
+    return { amount: net, turns: curseTurns };
+  }
+  return { amount: curseAmount, turns: curseTurns };
+}
+
 /** Strip combat ailments / debuffs. Returns which labels were cleared. */
 export function applyCleanse(c: Character): { next: Character; cleared: string[] } {
   const cleared: string[] = [];

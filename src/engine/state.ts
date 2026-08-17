@@ -116,6 +116,7 @@ import {
   MARK_TURNS,
   applyCleanse,
   heroHasCleanableAilment,
+  mergeCurseIntoAtkBuff,
 } from '../data/combat-skills';
 import {
   BESTIARY_FIELDS,
@@ -1870,33 +1871,14 @@ export const useGame = create<GameState>((set, get) => {
       if (h3 && h3.forcedDefend) {
         appendLog({
           kind: 'info',
-          text: `${h3.name} в ужасе — вынужден защищаться.`,
+          text: `${h3.name} в ужасе и пропускает ход.`,
         });
         set({
           party: get().party!.map((c) =>
             c.id === h3.id ? { ...c, forcedDefend: false } : c,
           ),
         });
-        const next = new Set(get().defending);
-        next.add(h3.id);
-        const now = performance.now();
-        set({
-          defending: next,
-          guarding: { ...get().guarding, [h3.id]: h3.id },
-          combat: {
-            ...get().combat!,
-            awaitingHero: false,
-            pending: {
-              actor: { kind: 'hero', id: h3.id },
-              target: null,
-              action: 'defend',
-              startedAt: now,
-              applyAt: now + 100,
-              endAt: now + 350,
-              resolved: true,
-            },
-          },
-        });
+        advanceTurn();
         return;
       }
       set({ combat: { ...get().combat!, awaitingHero: true } });
@@ -2390,10 +2372,9 @@ export const useGame = create<GameState>((set, get) => {
 
     // Kobold pickpocket — prefers gold (partial purse), else a random bag item.
     if (p.attackKind === 'steal') {
-      announce(`${nm}: КРАЖА`);
       pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.5, t0: now });
       const inv = get().inventory.filter((st) => st.count > 0);
-      if (inv.length === 0 || Math.random() >= 0.65) {
+      if (inv.length === 0) {
         appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} шарит по карманам, но ничего не урвал.` });
         return;
       }
@@ -2408,6 +2389,7 @@ export const useGame = create<GameState>((set, get) => {
           appendLog({ kind: 'info', text: `${ENEMIES[enemy.type].name} шарит по карманам, но ничего не урвал.` });
           return;
         }
+        announce(`${nm}: КРАЖА`);
         set({
           enemies: get().enemies.map((e) =>
             e.id === enemy.id
@@ -2423,6 +2405,7 @@ export const useGame = create<GameState>((set, get) => {
       }
 
       const pick = other[Math.floor(Math.random() * other.length)] ?? inv[Math.floor(Math.random() * inv.length)];
+      announce(`${nm}: КРАЖА`);
       set({
         inventory: get().inventory
           .map((st) => (st.itemId === pick.itemId ? { ...st, count: st.count - 1 } : st))
@@ -2487,14 +2470,24 @@ export const useGame = create<GameState>((set, get) => {
       announce(`${nm}: ${label}`);
       const amount = -(action?.atkDebuff ?? 3);
       const turns = action?.statusTurns ?? 2;
+      const hadBlessing = !!(target.atkBuff && target.atkBuff.turns > 0 && target.atkBuff.amount > 0);
+      const nextBuff = mergeCurseIntoAtkBuff(target.atkBuff, amount, turns);
       set({
         party: get().party!.map((c) =>
-          c.id === target!.id ? { ...c, atkBuff: { amount, turns } } : c,
+          c.id === target!.id ? { ...c, atkBuff: nextBuff } : c,
         ),
       });
+      let curseLog: string;
+      if (hadBlessing && nextBuff && nextBuff.amount > 0) {
+        curseLog = `${ENEMIES[enemy.type].name} ослабляет благословение ${target.name}: ${amount} к атаке (осталось +${nextBuff.amount}, ${nextBuff.turns} р.).`;
+      } else if (hadBlessing && !nextBuff) {
+        curseLog = `${ENEMIES[enemy.type].name} снимает благословение с ${target.name}.`;
+      } else {
+        curseLog = `${ENEMIES[enemy.type].name} насылает ${label.toLowerCase()} на ${target.name}: ${amount} к атаке (${turns} р.).`;
+      }
       appendLog({
         kind: 'crit',
-        text: `${ENEMIES[enemy.type].name} насылает ${label.toLowerCase()} на ${target.name}: ${amount} к атаке (${turns} р.).`,
+        text: curseLog,
       });
       const idx = get().party!.findIndex((c) => c.id === target!.id);
       pushFloater({
@@ -2531,7 +2524,7 @@ export const useGame = create<GameState>((set, get) => {
       });
       appendLog({
         kind: 'crit',
-        text: `${ENEMIES[enemy.type].name} вселяет ужас в ${target.name} — следующее действие станет обороной.`,
+        text: `${ENEMIES[enemy.type].name} вселяет ужас в ${target.name} — пропустит следующий ход.`,
       });
       const idx = get().party!.findIndex((c) => c.id === target!.id);
       pushFloater({
@@ -2631,13 +2624,23 @@ export const useGame = create<GameState>((set, get) => {
         const o = rollAttack(enemy, hero, s.defending.has(hero.id), {
           damageMult: action?.damageMult ?? 0.5,
         });
-        if (!o.miss) {
-          const hpBefore = hero.hp;
-          damageHero(hero.id, o.damage, o.dtype, o.crit, enemy);
-          const after = get().party?.find((c) => c.id === hero.id);
-          const hpDealt = after ? Math.max(0, hpBefore - after.hp) : 0;
-          applyEnemyLifesteal(enemy, hpDealt, 'swing');
+        if (o.miss) {
+          appendLog({ kind: 'miss', text: `  → ${hero.name}: промах.` });
+          continue;
         }
+        const hpBefore = hero.hp;
+        const shieldBefore = hero.shield;
+        const resistPct = damageHero(hero.id, o.damage, o.dtype, o.crit, enemy);
+        const after = get().party?.find((c) => c.id === hero.id);
+        const dealt = after
+          ? hpBefore - after.hp + shieldBefore - after.shield
+          : o.damage;
+        const hpDealt = after ? Math.max(0, hpBefore - after.hp) : 0;
+        appendLog({
+          kind: o.crit ? 'crit' : 'damage',
+          text: `  → ${hero.name}: ${dealt}.${o.crit ? ' КРИТ!' : ''}${resistSuffix(o.dtype, resistPct)}`,
+        });
+        applyEnemyLifesteal(enemy, hpDealt, 'swing');
       }
       return;
     }
@@ -2696,7 +2699,9 @@ export const useGame = create<GameState>((set, get) => {
         });
         appendLog({
           kind: 'info',
-          text: `${ENEMIES[enemy.type].name} теряет равновесие (−${penalty} защиты до следующего хода).`,
+          text: o.miss
+            ? `${ENEMIES[enemy.type].name} промахивается и теряет равновесие (−${penalty} защиты до следующего хода).`
+            : `${ENEMIES[enemy.type].name} бьёт в щит и теряет равновесие (−${penalty} защиты до следующего хода).`,
         });
       }
       return;
@@ -5266,6 +5271,7 @@ export const useGame = create<GameState>((set, get) => {
         playHeroSwingSfx(swing);
         if (swing === 'dual') warmSfxId('melee_swing_dual');
         else if (swing === 'twohand') warmSfxId('melee_swing_twohand');
+        else if (swing === 'staff') warmSfxId('melee_swing_staff');
         else warmSfxId('melee_swing');
       }
       warmSfxId(`monster_${enemy.type}_crit`);

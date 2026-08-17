@@ -35,7 +35,7 @@ function statusEffects(
   if (c.status === 'unconscious') return [{ text: 'Без сознания', bad: true }];
   const fx: { text: string; bad: boolean }[] = [];
   if (markedBy) fx.push({ text: `Под угрозой: ${markedBy}`, bad: true });
-  if (c.forcedDefend) fx.push({ text: 'Ужас: следующее действие — оборона', bad: true });
+  if (c.forcedDefend) fx.push({ text: 'Ужас: пропустит ход', bad: true });
   if (c.stunned > 0) fx.push({ text: `Оглушён: ${c.stunned} ${pluralRounds(c.stunned)}`, bad: true });
   if (c.poison && c.poison.turns > 0) fx.push({ text: `Яд: ${c.poison.power}/ход, ${c.poison.turns} ${pluralRounds(c.poison.turns)}`, bad: true });
   if (c.shield > 0) fx.push({ text: `Щит: ${c.shield}`, bad: false });
@@ -259,7 +259,7 @@ export function PartyHud() {
                   </span>
                 )}
                 {c.forcedDefend && (
-                  <span className="member-badge fear" title="Ужас: следующее действие — оборона">
+                  <span className="member-badge fear" title="Ужас: пропустит ход">
                     ☠
                   </span>
                 )}

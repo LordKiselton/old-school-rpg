@@ -150,6 +150,7 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'melee_swing', kind: 'sfx', label: 'Замах (одноручное)', fileStem: 'sfx_melee_swing', group: 'Бой' },
   { id: 'melee_swing_twohand', kind: 'sfx', label: 'Замах (двуручное)', fileStem: 'sfx_melee_swing_twohand', group: 'Бой' },
   { id: 'melee_swing_dual', kind: 'sfx', label: 'Замах (два оружия)', fileStem: 'sfx_melee_swing_dual', group: 'Бой' },
+  { id: 'melee_swing_staff', kind: 'sfx', label: 'Замах (посох / жезл)', fileStem: 'sfx_melee_swing_staff', group: 'Бой' },
   { id: 'melee_hit', kind: 'sfx', label: 'Попадание', fileStem: 'sfx_melee_hit', group: 'Бой', variants: true },
   { id: 'melee_miss', kind: 'sfx', label: 'Промах', fileStem: 'sfx_melee_miss', group: 'Бой', planned: true },
   { id: 'melee_crit', kind: 'sfx', label: 'Крит (legacy file)', fileStem: 'sfx_melee_crit', group: 'Бой', planned: true },

@@ -64,7 +64,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     castStat: 'str',
     combat: { categories: ['martial', 'blunt', 'shield'], twoHand: true, dualWield: false },
     hint: 'Танк передней линии. Лучшая защита и HP. Носит двуручное оружие и щиты.',
-    skill: { name: 'Атлетика', description: 'Сила вышибает запертые двери, плавание, лазание' },
+    skill: { name: 'Защита', description: 'В бою принимает удар вместо выбранного союзника.' },
   },
   mage: {
     id: 'mage',
@@ -84,7 +84,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     castStat: 'int',
     combat: { categories: ['staff', 'wand', 'tome'], twoHand: true, dualWield: false },
     hint: 'Высокий урон с дистанции, хрупкий. Задний ряд. Посохи, жезлы, книги.',
-    skill: { name: 'Знание', description: 'Идентифицирует магические предметы и слабости врагов' },
+    skill: { name: 'Изучить', description: 'За ход открывает строку бестиария у выбранного врага.' },
   },
   rogue: {
     id: 'rogue',
@@ -104,7 +104,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     castStat: 'dex',
     combat: { categories: ['finesse', 'martial'], twoHand: false, dualWield: true },
     hint: 'Высокая инициатива, парные клинки (2 атаки), открывает запертое.',
-    skill: { name: 'Замки и ловушки', description: 'Открывает замки, обезвреживает ловушки' },
+    skill: { name: 'Метка', description: 'Помечает врага: партия легче попадает и бьёт сильнее (2 раунда). Вне боя открывает замки и ловушки.' },
   },
   cleric: {
     id: 'cleric',
@@ -124,7 +124,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     castStat: 'faith',
     combat: { categories: ['blunt', 'shield', 'staff', 'wand', 'tome'], twoHand: true, dualWield: false },
     hint: 'Поддержка, лечение. Булава+щит или посох/жезл/книга.',
-    skill: { name: 'Лечение', description: 'Ускоренное восстановление HP, диагностика болезней' },
+    skill: { name: 'Молитва', description: 'Снимает яд, оглушение, ужас и ослабления с союзника (ход, без маны).' },
   },
 };
 

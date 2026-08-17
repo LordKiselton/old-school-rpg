@@ -442,9 +442,9 @@ export function CombatHud() {
                   'Ход врага…'
                 ) : activeHero ? (
                   <>
-                    Ход: <b>{activeHero.name}</b>
+                    <span className="action-turn">Ход: <b>{activeHero.name}</b></span>
                     {activeHero.manaMax > 0 && (
-                      <span className="action-mana"> · мана {activeHero.mana}/{activeHero.manaMax}</span>
+                      <span className="action-mana">{activeHero.mana}/{activeHero.manaMax} мана</span>
                     )}
                   </>
                 ) : (

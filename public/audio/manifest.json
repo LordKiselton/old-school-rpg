@@ -31,7 +31,7 @@
     "monster_night-lady_crit": "/audio/sfx/sfx_monster_night_lady_crit.ogg",
     "monster_labyrinth-minotaur_crit": "/audio/sfx/sfx_monster_labyrinth_minotaur_crit.ogg",
     "monster_crimson-sorcerer_crit": "/audio/sfx/sfx_monster_crimson_sorcerer_crit.wav",
-    "monster_snake-man_crit": "/audio/sfx/sfx_monster_snake_man_crit.wav",
+    "monster_snake-man_crit": "/audio/sfx/sfx_monster_snake_man_crit.ogg",
     "monster_kobold-scavenger_ability": "/audio/sfx/sfx_monster_kobold_scavenger_ability.ogg",
     "level_up": "/audio/sfx/sfx_level_up.ogg",
     "hero_ko": "/audio/sfx/sfx_hero_ko.ogg",
@@ -39,7 +39,7 @@
     "quest_start": "/audio/sfx/sfx_quest_start.ogg",
     "quest_complete": "/audio/sfx/sfx_quest_complete.ogg",
     "item_equip": "/audio/sfx/sfx_item_equip_01.ogg",
-    "loot_gain": "/audio/sfx/sfx_loot_gain_01.ogg",
+    "loot_gain": "/audio/sfx/sfx_loot_gain.ogg",
     "campfire_rest": "/audio/sfx/sfx_campfire_rest.ogg",
     "monster_snake-man_ability": "/audio/sfx/sfx_monster_snake_man_ability_01.ogg",
     "monster_gargoyle_ability": "/audio/sfx/sfx_monster_gargoyle_ability_01.ogg",
@@ -109,7 +109,11 @@
     "shop_unstage": "/audio/sfx/sfx_shop_unstage.ogg",
     "shop_deal": "/audio/sfx/sfx_shop_deal.ogg",
     "shop_error": "/audio/sfx/sfx_shop_error.ogg",
-    "ui_error": "/audio/sfx/sfx_ui_error.ogg"
+    "ui_error": "/audio/sfx/sfx_ui_error.ogg",
+    "monster_snake-man_presence": "/audio/sfx/sfx_monster_snake_man_presence.ogg",
+    "monster_gargoyle_presence": "/audio/sfx/sfx_monster_gargoyle_presence.ogg",
+    "monster_night-lady_hit": "/audio/sfx/sfx_monster_night_lady_hit.ogg",
+    "melee_swing_staff": "/audio/sfx/sfx_melee_swing_staff.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -119,11 +123,12 @@
   },
   "volume": {
     "monster_labyrinth-minotaur_crit": 1,
-    "combat": 1.56,
-    "campfire": 1.91,
+    "combat": 1.65,
+    "campfire": 2,
     "melee_swing_twohand": 0.95,
     "ui_typewriter": 0.25,
-    "ui_dialogue_typewriter": 0.25
+    "ui_dialogue_typewriter": 0.25,
+    "melee_swing_staff": 1
   },
   "sources": {
     "ui_click": {
@@ -143,16 +148,16 @@
       "hash": "7ee5da29cea1dcb7f965"
     },
     "combat": {
-      "inbox": "Багровая Башня - Бой в подземелье 2 (с компрессией) .wav",
-      "hash": "bff5f01f7ef3baccbc9c"
+      "inbox": "Правки и дополнения 16.08.26/Багровая Башня - Бой в подземелье 4 (пересведено).wav",
+      "hash": "421857a6185c3f1c6c79"
     },
     "monster_kobold-scavenger_ability": {
-      "inbox": "ББ Звуки - Внезапная кража (мелодия с ехидным смехом) .wav",
-      "hash": "f6a00c94208ce455608e"
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - кража кобальд (смех только).wav",
+      "hash": "ec7a181ba36fc935de47"
     },
     "level_up": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Окно Повышение уровня .wav",
-      "hash": "507b112f12d4d2caf7a7"
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Новый уровень персонажа 2.wav",
+      "hash": "c11573c5d5bf252db2fd"
     },
     "hero_ko": {
       "inbox": "ББ Звуки - Смерть персонажа.wav",
@@ -163,8 +168,8 @@
       "hash": "6d660b4fd5ac14a8637d"
     },
     "quest_start": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая Башня - Получение квеста.wav",
-      "hash": "8efd4e8f2130a4d733f0"
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Получение квеста (усиленное).wav",
+      "hash": "ae7d95b48e48cb18cb43"
     },
     "quest_complete": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая башня - Победа (выполнение квеста).wav",
@@ -175,16 +180,16 @@
       "hash": "4141178172e2f6a83b42"
     },
     "loot_gain": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Звон монет- голда - конец боя .wav",
-      "hash": "6446769ef51b84909bb8"
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Выпали монеты 2 (без синта).wav",
+      "hash": "6574a4fab148af8d6de6"
     },
     "campfire_rest": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Факт отдыха .wav",
       "hash": "61df7b64ba83626ead40"
     },
     "stinger_victory": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/Багровая башня - Победа (выполнение квеста).wav",
-      "hash": "77eafec7ffebc261f4ed"
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Победа в бою (смягчил звучание).wav",
+      "hash": "75147f16739af87a4d71"
     },
     "monster_snake-man_ability": {
       "inbox": "Шоты/Спец способности/ББ Звуки - Ядовитый Укус .wav",
@@ -359,8 +364,8 @@
       "hash": "a61edf654f95c79791d7"
     },
     "monster_labyrinth-minotaur_crit": {
-      "inbox": "Шоты/криты монстров (1)/ББ Звуки - Минотавр крит 2 (корова).wav",
-      "hash": "cf5d8fc157d6a81150db"
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - Крит Минотавр 3.wav",
+      "hash": "c6d131cdf37f54bcf66c"
     },
     "monster_flying-eye_ability": {
       "inbox": "Шоты/Спец способности/ББ Звуки - ужас .wav",
@@ -449,6 +454,26 @@
     "ui_error": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (банка).wav",
       "hash": "fac252a54a0182cfd153"
+    },
+    "monster_snake-man_presence": {
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - змеелюд поблизости.wav",
+      "hash": "d4feb75fd30d37b8d031"
+    },
+    "monster_gargoyle_presence": {
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - гаргулия поблизости 1.wav",
+      "hash": "3d52497db6d5dedd3a60"
+    },
+    "monster_snake-man_crit": {
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - змеелюд крит 3.wav",
+      "hash": "0f61feee946f8f3b6353"
+    },
+    "monster_night-lady_hit": {
+      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - Попадание по ночной леди (шлепок по латексу).wav",
+      "hash": "d4b9607f2396a1f5560e"
+    },
+    "melee_swing_staff": {
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Базовый выстрел из посоха (без взрыва магии).wav",
+      "hash": "61c92261c5091f738231"
     }
   }
 }

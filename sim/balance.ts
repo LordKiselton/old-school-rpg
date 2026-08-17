@@ -30,6 +30,7 @@ import {
   XP_FOR_LEVEL,
   type Character,
 } from '../src/party/character';
+import { mergeCurseIntoAtkBuff } from '../src/data/combat-skills';
 import { buildReferenceParty } from '../src/data/reference-party';
 import { ITEMS, type ItemId, type InventoryStack } from '../src/data/items';
 import {
@@ -465,10 +466,11 @@ function enemyAct(
     if (action.kind === 'curse') {
       const target = pickEnemyTarget(party);
       if (target) {
-        target.atkBuff = {
-          amount: -(action.atkDebuff ?? 3),
-          turns: action.statusTurns ?? 2,
-        };
+        target.atkBuff = mergeCurseIntoAtkBuff(
+          target.atkBuff,
+          -(action.atkDebuff ?? 3),
+          action.statusTurns ?? 2,
+        );
       }
       return;
     }
@@ -578,8 +580,7 @@ function simulateFight(
             if (h.stunned > 0) h.stunned -= 1; // stunned → skip this turn
             else if (h.forcedDefend) {
               h.forcedDefend = false;
-              defending.add(h.id);
-              heroActs++;
+              // Horror: skip the turn (no auto-defend).
             } else {
               const threatened = all.some(
                 (enemy) => enemy.hp > 0 && enemy.windup?.targetId === h.id,

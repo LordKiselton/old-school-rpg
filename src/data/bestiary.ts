@@ -1,6 +1,6 @@
 /** Bestiary knowledge — permanent per EnemyType unlocks from mage Inspect.
  *  Spec: GDD §5 Inspect (2026-08-05). */
-import { ENEMIES, type EnemyDef, type EnemyType } from './enemies';
+import { ENEMIES, type EnemyAction, type EnemyDef, type EnemyMilestone, type EnemyType } from './enemies';
 import { DTYPE_LABEL, type DamageType, type Resists } from '../combat/damage';
 import { formatDice } from '../combat/dice';
 
@@ -155,79 +155,126 @@ const TRAIT_ACTION_LABEL: Record<string, string> = {
   storm: 'Буря',
   fear: 'Ужас',
   'blood-bite': 'Кровавый укус',
+  swing: 'Размах',
 };
 
-/** Short hover body for the unlocked trait row. */
-export function formatTraitHint(def: EnemyDef): { title: string; body: string } | null {
-  const title = formatTraitLine(def);
-  if (title === 'Нет особых') {
-    return { title, body: 'Обычный противник без особых правил.' };
+function usesLabel(maxUses: number | undefined): string | null {
+  if (maxUses == null) return null;
+  if (maxUses === 1) return 'один раз за бой';
+  return `до ${maxUses} раз за бой`;
+}
+
+function formatActionTrait(action: EnemyAction): string {
+  const name = action.telegraph ?? TRAIT_ACTION_LABEL[action.kind] ?? 'Особая атака';
+  const uses = usesLabel(action.maxUses);
+  switch (action.kind) {
+    case 'steal':
+      return uses
+        ? `${name}: крадёт золото или предмет (${uses}; вернётся, если убить вора).`
+        : `${name}: крадёт золото или предмет; может повторять. Украденное вернётся, если убить вора.`;
+    case 'venom':
+      return action.statusChance != null && action.statusChance < 1
+        ? `${name}: с шансом ${Math.round(action.statusChance * 100)}% отравить при попадании.`
+        : `${name}: накладывает яд при попадании.`;
+    case 'stun': {
+      const chance =
+        action.statusChance != null && action.statusChance < 1
+          ? ` (шанс ${Math.round(action.statusChance * 100)}%)`
+          : '';
+      return `${name}: может оглушить — пропуск хода${chance}.`;
+    }
+    case 'summon':
+      return `${name}: призывает союзников.`;
+    case 'guard':
+      return `${name}: выше защита и контрудар на ближний удар.`;
+    case 'heavy-strike':
+      return `${name}: тяжёлый удар с телеграфом на ход.`;
+    case 'charge':
+      return `${name}: мощный удар; потеря равновесия при промахе или ударе в щит.`;
+    case 'curse':
+      return `${name}: штраф к атаке. Ослабляет благословение, не снимает его целиком.`;
+    case 'storm':
+      return `${name}: удар по нескольким героям стихией.`;
+    case 'fear':
+      return uses
+        ? `${name}: герой пропускает следующий ход (${uses}).`
+        : `${name}: герой пропускает следующий ход.`;
+    case 'blood-bite':
+      return `${name}: укус с вампиризмом.`;
+    case 'swing':
+      return `${name}: размашистый удар по всей партии.`;
   }
+}
+
+function formatMilestoneTrait(m: EnemyMilestone): string {
+  const at = `${Math.round(m.hpRatio * 100)}% HP`;
+  if (m.thirst) {
+    return `Жажда (${at}): вампиризм усиливается до ${Math.round(m.thirst.lifesteal * 100)}%.`;
+  }
+  if (m.summon) {
+    return `Призыв (${at}): зовёт подмогу.`;
+  }
+  if (m.phase?.stormEvery) {
+    return `Смена фазы (${at}): панцирь слабеет, затем буря каждые ${m.phase.stormEvery} хода.`;
+  }
+  if (m.phase) {
+    return `Смена фазы (${at}): меняет защиту и резисты.`;
+  }
+  return `Событие (${at}).`;
+}
+
+function collectTraitLines(def: EnemyDef): string[] {
+  const lines: string[] = [];
   if (def.shell) {
-    return {
-      title,
-      body: `Пока панцирь цел — усиленная защита и резисты. Ломается уроном типа «${DTYPE_LABEL[def.shell.breakType]}».`,
-    };
+    lines.push(
+      `Панцирь: пока цел — выше защита и резисты. Ломается уроном «${DTYPE_LABEL[def.shell.breakType]}».`,
+    );
   }
   if (def.regeneration) {
     const block = def.regeneration.blockedBy.map((t) => DTYPE_LABEL[t]).join(', ');
-    return {
-      title,
-      body: `В начале хода восстанавливает HP. Останавливается уроном: ${block || '—'}.`,
-    };
+    lines.push(
+      `Регенерация ${def.regeneration.amount} HP в начале хода. Останавливается: ${block || '—'}.`,
+    );
   }
   if (def.lifesteal && def.lifesteal > 0) {
-    return {
-      title,
-      body: `Часть нанесённого урона возвращается врагу как лечение.`,
-    };
+    lines.push(`Вампиризм: ${Math.round(def.lifesteal * 100)}% нанесённого урона лечит врага.`);
   }
   if (def.manaTax && def.manaTax > 0) {
-    return {
-      title,
-      body: `Пока жив — все заклинания партии дороже на ${def.manaTax} маны (берётся наибольший налог).`,
-    };
+    lines.push(
+      `Налог маны: заклинания партии дороже на ${def.manaTax} (берётся наибольший налог).`,
+    );
   }
   if (def.corrosion) {
-    return {
-      title,
-      body: `Попадания временно снижают защиту героя.`,
-    };
+    lines.push(
+      `Коррозия: попадания временно снижают защиту (−${def.corrosion.defensePenalty} на ${def.corrosion.turns} р.).`,
+    );
   }
   if (def.split) {
-    return {
-      title,
-      body: `При низком HP может разделиться на меньших тварей.`,
-    };
+    lines.push('Деление: при низком HP может разделиться на меньших тварей.');
   }
   if (def.backRank) {
-    return {
-      title,
-      body: `Предпочитает задний ряд: бьёт из глубины, пока есть кто прикрыть спереди.`,
-    };
+    lines.push('Задний ряд: бьёт из глубины, пока есть кто прикрыть спереди.');
   }
-  const special = def.actions?.find((a) => a.kind !== 'swing');
-  if (special) {
-    const bodies: Record<string, string> = {
-      stun: 'Может оглушить героя — пропуск хода.',
-      summon: 'Призывает союзников в бой.',
-      steal: 'Может украсть золото или предмет (вернётся, если убить вора).',
-      venom: 'Атака с шансом отравить цель.',
-      guard: 'Стойка: выше защита и контрудар на ближний удар.',
-      'heavy-strike': 'Тяжёлый удар — часто с телеграфом на ход.',
-      charge: 'Мощный натиск; при промахе может потерять равновесие.',
-      curse: 'Накладывает штраф к атаке на героя.',
-      storm: 'Удар по нескольким героям стихией.',
-      fear: 'Вселяет ужас: следующее действие героя станет обороной.',
-      'blood-bite': 'Укус с вампиризмом / кровопийством.',
-      swing: 'Размашистый удар по партии.',
-    };
-    return {
-      title,
-      body: bodies[special.kind] ?? 'Особая атака — смотри телеграф в бою.',
-    };
+  if (def.ignoreDefense) {
+    lines.push('Обычные удары игнорируют броню.');
   }
-  return { title, body: 'Особая способность этого типа.' };
+  for (const action of def.actions ?? []) {
+    lines.push(formatActionTrait(action));
+  }
+  for (const milestone of def.milestones ?? []) {
+    lines.push(formatMilestoneTrait(milestone));
+  }
+  return lines;
+}
+
+/** Hover body for the unlocked trait row — lists every passive, action and milestone. */
+export function formatTraitHint(def: EnemyDef): { title: string; body: string } | null {
+  const title = formatTraitLine(def);
+  const lines = collectTraitLines(def);
+  if (lines.length === 0) {
+    return { title, body: 'Обычный противник без особых правил.' };
+  }
+  return { title, body: lines.map((line) => `• ${line}`).join('\n') };
 }
 
 export function fieldLabel(field: BestiaryField): string {

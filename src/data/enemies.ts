@@ -73,7 +73,8 @@ export interface EnemyAction {
   counterDamageMult?: number;
   /** Flat attack penalty applied to a hero (curse); stored via atkBuff. */
   atkDebuff?: number;
-  /** Defense lost until the attacker's next turn after a failed charge. */
+  /** Defense lost until the attacker's next turn after a charge miss
+   *  or a charge that hits a defending hero. */
   offBalancePenalty?: number;
   /** Minion type for summon actions. */
   summonType?: EnemyType;
@@ -752,8 +753,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     resists: { slashing: RESIST, piercing: RESIST, lightning: WEAK, poison: IMMUNE },
     meleeType: 'bludgeoning', // massive iron fists
     actions: [
-      { kind: 'swing', chance: 0.35, telegraph: 'РАЗМАХ' },
-      { kind: 'stun', chance: 0.23, telegraph: 'ОГЛУШАЮЩИЙ УДАР' },
+      { kind: 'swing', chance: 0.35, damageMult: 0.5, telegraph: 'РАЗМАХ' },
+      { kind: 'stun', chance: 0.23, statusChance: 0.3, statusTurns: 1, telegraph: 'ОГЛУШАЮЩИЙ УДАР' },
     ],
   },
   necromancer: {

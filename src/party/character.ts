@@ -1,7 +1,7 @@
 import type { Attribute, ClassId } from '../data/classes';
 import { CLASSES } from '../data/classes';
 import type { EquipSlot, ItemId } from '../data/items';
-import { ITEMS, categoryScaling, categoryDamageType } from '../data/items';
+import { ITEMS, categoryScaling, categoryDamageType, type WeaponCategory } from '../data/items';
 import type { DamageType } from '../combat/damage';
 import { type Dice, avgDice, withBonus } from '../combat/dice';
 
@@ -60,7 +60,7 @@ export interface Character {
   atkBuff: { amount: number; turns: number } | null;
   /** Flat defense bonus/penalty for `turns` rounds (blessing / corrosion). */
   defBuff: { amount: number; turns: number } | null;
-  /** Next available action is forced to Defend (flying-eye fear). */
+  /** Horror (flying-eye fear): skip the next turn. */
   forcedDefend: boolean;
   /** Active poison (necromancer venom): `power` damage at the start of the
    *  hero's turn for `turns` more rounds. Null = not poisoned. */
@@ -106,10 +106,23 @@ export function heldTwoHander(eq: Equipment): ItemId | null {
   return r && ITEMS[r].grip === 'two-hand' ? r : null;
 }
 
+const CASTER_SWING_CATEGORIES = new Set<WeaponCategory>(['staff', 'wand', 'tome']);
+
+function isCasterSwingWeapon(id: ItemId | undefined): boolean {
+  if (!id) return false;
+  const cat = ITEMS[id].category;
+  return !!cat && CASTER_SWING_CATEGORIES.has(cat);
+}
+
 /** Swing SFX style from equipped hands (not the same as mechanical dual-wield). */
-export type HeroSwingStyle = 'onehand' | 'twohand' | 'dual';
+export type HeroSwingStyle = 'onehand' | 'twohand' | 'dual' | 'staff';
 
 export function heroSwingStyle(c: Character): HeroSwingStyle {
+  const main = mainWeapon(c.equipment);
+  // Staff / wand / tome — wood-and-arcane whoosh, not steel.
+  if (isCasterSwingWeapon(main) || isCasterSwingWeapon(heldTwoHander(c.equipment) ?? undefined)) {
+    return 'staff';
+  }
   if (heldTwoHander(c.equipment)) return 'twohand';
   const rh = c.equipment.rightHand;
   const lh = c.equipment.leftHand;

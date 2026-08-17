@@ -52,10 +52,9 @@ export function CampfirePrompt() {
               onClick={() => {
                 playSfx('ui_click');
                 if (!restParty()) return;
-                void (async () => {
-                  await runCampfireRestSound();
-                  close();
-                })();
+                // Block BGM before the prompt unmounts, then close immediately.
+                void runCampfireRestSound();
+                close();
               }}
             >
               Отдохнуть (−1 паёк)
