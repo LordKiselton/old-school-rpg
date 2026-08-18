@@ -13,8 +13,12 @@ import type { EnemyType } from '../data/enemies';
 export const PLAYTEST_TELEMETRY_ON = true;
 
 const STORAGE_KEY = 'vk-rpg:playtest-log';
+const PENDING_KEY = 'vk-rpg:playtest-pending';
 const PLAYER_ID_KEY = 'vk-rpg:playtest-player-id';
 const MAX_EVENTS = 2000;
+/** Previous ended session + current. More copies can crowd out the game save. */
+const MAX_PENDING = 2;
+const BEACON_LIMIT = 60000;
 
 export type PlaytestEventType =
   | 'session_start'
@@ -104,34 +108,85 @@ function uploadUrl(): string {
   return '/api/playtest';
 }
 
-/** Fire-and-forget upload of a finished session to Vercel API. */
-export function uploadPlaytestSession(session: PlaytestSession): void {
-  if (!isPlaytestTelemetryActive()) return;
-  if (!session.endedAt) return;
+function readPending(): PlaytestSession[] {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as PlaytestSession[];
+    return Array.isArray(parsed) ? parsed.filter((s) => s?.sessionId && Array.isArray(s.events)) : [];
+  } catch {
+    return [];
+  }
+}
 
+function writePending(sessions: PlaytestSession[]) {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(sessions.slice(-MAX_PENDING)));
+  } catch {
+    /* quota — never throw into game code */
+  }
+}
+
+function queuePending(session: PlaytestSession) {
+  const next = readPending().filter((s) => s.sessionId !== session.sessionId);
+  next.push(session);
+  writePending(next);
+}
+
+function dropPending(sessionId: string) {
+  writePending(readPending().filter((s) => s.sessionId !== sessionId));
+}
+
+function postSession(session: PlaytestSession, opts: { keepalive: boolean }): Promise<boolean> {
   const payload: PlaytestUploadPayload = buildExport(session);
   const secret = import.meta.env.VITE_PLAYTEST_UPLOAD_SECRET;
   if (typeof secret === 'string' && secret.length > 0) payload.secret = secret;
-
   const body = JSON.stringify(payload);
   const url = uploadUrl();
+  const small = body.length < BEACON_LIMIT;
 
-  try {
-    if (body.length < 60000 && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+  if (opts.keepalive && small && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    try {
       const blob = new Blob([body], { type: 'application/json' });
-      if (navigator.sendBeacon(url, blob)) return;
+      if (navigator.sendBeacon(url, blob)) return Promise.resolve(false);
+    } catch {
+      /* fall through */
     }
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      keepalive: body.length < 60000,
-    }).catch(() => {
-      /* offline / blocked */
-    });
-  } catch {
-    /* ignore */
   }
+
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    keepalive: opts.keepalive && small,
+  })
+    .then((res) => res.ok)
+    .catch(() => false);
+}
+
+/** POST to the API. Pending local copy only if the session is ended/unloading, or the POST fails. */
+export function uploadPlaytestSession(session: PlaytestSession, unloading = false): void {
+  if (!isPlaytestTelemetryActive()) return;
+  if (unloading || session.endedAt) queuePending(session);
+  void postSession(session, { keepalive: unloading }).then((ok) => {
+    if (ok) dropPending(session.sessionId);
+    else queuePending(session);
+  });
+}
+
+async function drainPending(): Promise<void> {
+  if (!isPlaytestTelemetryActive()) return;
+  const live = readSession();
+  if (live) queuePending(live);
+  for (const session of readPending()) {
+    const ok = await postSession(session, { keepalive: false });
+    if (ok) dropPending(session.sessionId);
+  }
+}
+
+function flushPlaytestSession(): void {
+  const session = readSession();
+  if (session) uploadPlaytestSession(session);
 }
 
 function buildLabel(): string {
@@ -215,6 +270,9 @@ export function beginPlaytestSession(party: Character[]): void {
     pushEvent(prev, 'session_end', { reason: 'replaced' });
     writeSession(prev);
     uploadPlaytestSession(prev);
+  } else if (prev?.endedAt) {
+    // Retry: tab-close upload often dies on a long demo run.
+    uploadPlaytestSession(prev);
   }
   const session: PlaytestSession = {
     sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -230,7 +288,7 @@ export function beginPlaytestSession(party: Character[]): void {
 }
 
 /** Close the active session (menu, tab close, new game). */
-export function endPlaytestSession(reason: string): void {
+export function endPlaytestSession(reason: string, unloading = false): void {
   if (!active && !readSession()) return;
   const session = readSession();
   if (!session || session.endedAt) {
@@ -245,7 +303,7 @@ export function endPlaytestSession(reason: string): void {
   });
   writeSession(session);
   active = false;
-  uploadPlaytestSession(session);
+  uploadPlaytestSession(session, unloading);
 }
 
 /** Low-level event — no-op when telemetry is off. */
@@ -258,6 +316,7 @@ export function logPlaytest(type: PlaytestEventType, data?: Record<string, unkno
 
 export function logPlaytestMapEnter(from: MapId, to: MapId): void {
   logPlaytest('map_enter', { from, to });
+  flushPlaytestSession();
 }
 
 export function logPlaytestCutsceneEnd(id: string): void {
@@ -301,6 +360,7 @@ export function logPlaytestCombatEnd(
     avgHpPct: avgHpPct(party),
     ko: party.filter((c) => c.status !== 'ok').length,
   });
+  flushPlaytestSession();
 }
 
 export function logPlaytestCampfire(mapId: MapId, party: Character[], rationsLeft: number): void {
@@ -310,6 +370,7 @@ export function logPlaytestCampfire(mapId: MapId, party: Character[], rationsLef
     party: partySnapshot(party),
     avgHpPct: avgHpPct(party),
   });
+  flushPlaytestSession();
 }
 
 export function logPlaytestQuest(questId: string, status: string, stageIdx?: number): void {
@@ -322,6 +383,7 @@ export function logPlaytestChest(mapId: MapId, tier: ChestTier | undefined, item
 
 export function logPlaytestDemoComplete(): void {
   logPlaytest('demo_complete', {});
+  flushPlaytestSession();
 }
 
 export function logPlaytestShopOpen(
@@ -347,6 +409,7 @@ export function logPlaytestShopDeal(data: {
   goldAfter: number;
 }): void {
   logPlaytest('shop_deal', data);
+  flushPlaytestSession();
 }
 
 export function logPlaytestEquip(
@@ -406,10 +469,20 @@ export function clearPlaytestLog(): void {
   active = false;
 }
 
-/** Tab close — best-effort session end. */
+/** Tab close — best-effort end. On next visit we drain pending until the server ACKs. */
 export function installPlaytestLifecycleHooks(): void {
   if (typeof window === 'undefined') return;
-  window.addEventListener('beforeunload', () => {
-    if (isPlaytestTelemetryActive()) endPlaytestSession('close');
+  if (isPlaytestTelemetryActive()) {
+    const existing = readSession();
+    if (existing && !existing.endedAt) active = true;
+    void drainPending();
+  }
+  const onLeave = () => {
+    if (isPlaytestTelemetryActive()) endPlaytestSession('close', true);
+  };
+  window.addEventListener('pagehide', onLeave);
+  window.addEventListener('beforeunload', onLeave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPlaytestSession();
   });
 }

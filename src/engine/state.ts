@@ -4555,6 +4555,7 @@ export const useGame = create<GameState>((set, get) => {
         bayunShop: save.bayunShop ?? rollBayunShop(new Set(save.flags ?? [])),
         shopRestockCount: save.shopRestockCount ?? 0,
       });
+      beginPlaytestSession(restoredParty);
       return true;
     },
 
