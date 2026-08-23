@@ -11,6 +11,8 @@ export type WallDecalId =
   | 'weapons'
   | 'shelf'
   | 'grille'
+  /** Runtime swap for `grille` — scary red eyes (see grille-eyes.ts). */
+  | 'grilleEyes'
   | 'relief'
   /** Wall-mounted lever overlay (alpha on stone). */
   | 'lever'

@@ -1,4 +1,5 @@
 import type { GameMap } from '../world/map';
+import { getGrilleEyeBlend } from '../world/grille-eyes';
 import { getImage, getSpriteAlphaMap, imageHeight, imageReady, imageWidth, type SpriteImage } from './sprites';
 import type { LightSource } from './lighting';
 
@@ -92,6 +93,8 @@ export interface PickResult { kind: PickKind; id: string; }
 
 export interface RaycastInput {
   map: GameMap;
+  /** Current zone id — enables rare grille-eye swaps (see grille-eyes.ts). */
+  mapId?: string;
   px: number;
   py: number;
   angle: number;
@@ -296,7 +299,7 @@ export function getPickSpriteGeom(id: string, kind: PickKind = 'enemy'): PickSpr
 }
 
 export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
-  const { map, px, py, angle, width, height, sprites, tileset, lights, now = 0 } = input;
+  const { map, mapId, px, py, angle, width, height, sprites, tileset, lights, now = 0 } = input;
 
   const dirX = Math.cos(angle);
   const dirY = Math.sin(angle);
@@ -428,6 +431,7 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     bandBotF: number,
     sx: number,
     clipTop = 0,
+    alpha = 1,
   ) => {
     const projH = bandBotF - bandTopF;
     if (projH <= 0) return;
@@ -440,7 +444,13 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     if (h2 <= 0) return;
     const sY = ((y0 - bandTopF) / projH) * texH;
     const sH = ((y1 - y0) / projH) * texH;
-    if (sH > 0) ctx.drawImage(src, texX, sY, 1, sH, sx, y0, 1, h2);
+    if (sH <= 0) return;
+    if (alpha < 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+    }
+    ctx.drawImage(src, texX, sY, 1, sH, sx, y0, 1, h2);
+    if (alpha < 1) ctx.restore();
   };
 
   // Tall-wall texture (used 1:1 over the full height of walls taller than 1).
@@ -535,7 +545,11 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
     // Torch walls / decorative twins render with the biome's wall texture twin.
     // Lever overlays keep the base stone face and draw the lever PNG on top
     // (alpha margins — same pattern as doors).
-    const decalId = hitTile === 'wall' ? map.wallDecals.get(hitIdx) : undefined;
+    const rawDecalId = hitTile === 'wall' ? map.wallDecals.get(hitIdx) : undefined;
+    const eyeBlend =
+      mapId && rawDecalId === 'grille' ? getGrilleEyeBlend(mapId, hitIdx, now) : 0;
+    const eyesImg = eyeBlend > 0.01 ? decalImgs.get('grilleEyes') : undefined;
+    const decalId = rawDecalId;
     const decalImg = decalId ? decalImgs.get(decalId) : undefined;
     const isLeverOverlay = decalId === 'lever' || decalId === 'leverOpen';
     const isTorchWall =
@@ -591,6 +605,18 @@ export function render(ctx: CanvasRenderingContext2D, input: RaycastInput) {
         // Normal height-1 wall — single texture copy over one unit (identical
         // to the original draw).
         drawTexCol(faceImg!, uToTexX(imageWidth(faceImg!)), imageHeight(faceImg!), wallTopF, floorLineF, x, occlTop);
+      }
+      if (eyesImg && eyeBlend > 0.01 && wallHeight <= 1) {
+        drawTexCol(
+          eyesImg,
+          uToTexX(imageWidth(eyesImg)),
+          imageHeight(eyesImg),
+          wallTopF,
+          floorLineF,
+          x,
+          occlTop,
+          eyeBlend,
+        );
       }
     } else if (wallDstH > 0) {
       // Fallback solid fill when biome wall texture isn't ready yet.

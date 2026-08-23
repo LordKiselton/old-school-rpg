@@ -5,7 +5,7 @@ import { ENEMIES, enemySpriteUrl } from '../data/enemies';
 import { NPCS, npcSpriteUrl } from '../data/npcs';
 import { PROPS, propSpriteUrl } from '../data/props';
 import { getImage, getMeta, preload } from '../engine/sprites';
-import { enemyVisualPos } from '../engine/projection';
+import { enemyVisualPos, enemyHoverZ } from '../engine/projection';
 import { DEATH_HOLD_MS, VFX_SHAKE_DURATION, VFX_WORLD_FLASH_DURATION } from '../combat/vfx';
 import { BIOMES, MAP_BIOMES } from '../world/maps';
 import { campfireLight, torchLight, type LightSource } from '../engine/lighting';
@@ -26,9 +26,13 @@ const SHAKE_PIXELS = 14;
 const CAMERA_OVERSCAN = 1.04;
 const PROMOTE_FADE_MS = 350;
 const DEATH_FADE_MS = 500;
+/** Crossfade open chest → empty after loot modal closes. */
+const CHEST_SPRITE_FADE_MS = 400;
 
 export function Viewport() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastPropUrlRef = useRef(new Map<string, string>());
+  const propCrossfadeRef = useRef(new Map<string, { fromUrl: string; toUrl: string; t0: number }>());
 
   useEffect(() => {
     // Preload all biome textures + props + enemy sprites up-front so map
@@ -54,6 +58,7 @@ export function Viewport() {
     for (const def of Object.values(PROPS)) {
       urls.push(def.spritePath);
       if (def.spritePathOpen) urls.push(def.spritePathOpen);
+      if (def.spritePathEmpty) urls.push(def.spritePathEmpty);
       if (def.idle2) urls.push(def.idle2);
     }
     const currentMap = useGame.getState().map;
@@ -176,6 +181,7 @@ export function Viewport() {
           // Visual position = tile-slide tween + attack lunge (shared with the
           // HP bar & floating numbers so they all move together).
           const vp = enemyVisualPos(e, now);
+          const alive = e.hp > 0;
           sprites.push({
             x: vp.x,
             y: vp.y,
@@ -183,11 +189,13 @@ export function Viewport() {
             spriteUrl: url,
             feetFrac: getMeta(url).feetFrac,
             scale: def.spriteScale,
+            // Flyer bob — sprite only; CombatHud / floaters stay anchored.
+            zOffset: enemyHoverZ(e.id, now, def.hoverAmp, alive),
             alpha,
-            highlight: combat != null && e.hp > 0 && e.id === hoveredEnemyId,
+            highlight: combat != null && alive && e.id === hoveredEnemyId,
             // Living enemies are pickable (alpha-accurate hover/click); the
             // consumer (CombatHud) decides which are targetable.
-            pickId: e.hp > 0 ? e.id : undefined,
+            pickId: alive ? e.id : undefined,
             pickKind: 'enemy',
           });
         }
@@ -216,22 +224,50 @@ export function Viewport() {
           const alpha = near ? 1 - hideBlend : 1;
           if (alpha < 0.02) continue; // fully faded out during combat
           const def = PROPS[p.type];
-          const url = propSpriteUrl(def, { propId: p.id, now, opened: p.opened });
-          sprites.push({
-            x: p.x,
-            y: p.y,
-            image: getImage(url),
-            spriteUrl: url,
-            feetFrac: getMeta(url).feetFrac,
-            scale: def.spriteScale,
-            alpha,
-            highlight: !combat && p.id === hoveredPropId,
-            // The campfire is a light source — it lights itself, so it never
-            // reads as a dark blob on the far horizon.
-            minBright: p.type === 'campfire' ? 0.9 : undefined,
-            pickId: p.id,
-            pickKind: 'prop',
+          const url = propSpriteUrl(def, {
+            propId: p.id,
+            now,
+            opened: p.opened,
+            looted: p.looted,
           });
+          const lastUrl = lastPropUrlRef.current.get(p.id);
+          if (
+            p.type === 'chest'
+            && lastUrl
+            && lastUrl !== url
+            && def.spritePathEmpty
+            && url === def.spritePathEmpty
+          ) {
+            propCrossfadeRef.current.set(p.id, { fromUrl: lastUrl, toUrl: url, t0: now });
+          }
+          lastPropUrlRef.current.set(p.id, url);
+
+          const xf = propCrossfadeRef.current.get(p.id);
+          const xfActive = xf && now - xf.t0 < CHEST_SPRITE_FADE_MS;
+          const pushPropSprite = (spriteUrl: string, aMul: number, pick: boolean) => {
+            sprites.push({
+              x: p.x,
+              y: p.y,
+              image: getImage(spriteUrl),
+              spriteUrl,
+              feetFrac: getMeta(spriteUrl).feetFrac,
+              scale: def.spriteScale,
+              alpha: alpha * aMul,
+              highlight: pick && !combat && p.id === hoveredPropId,
+              minBright: p.type === 'campfire' ? 0.9 : undefined,
+              pickId: pick ? p.id : undefined,
+              pickKind: 'prop',
+            });
+          };
+
+          if (xfActive && xf) {
+            const t = Math.min(1, (now - xf.t0) / CHEST_SPRITE_FADE_MS);
+            pushPropSprite(xf.fromUrl, 1 - t, false);
+            pushPropSprite(xf.toUrl, t, true);
+          } else {
+            if (xf) propCrossfadeRef.current.delete(p.id);
+            pushPropSprite(url, 1, true);
+          }
         }
         // NPCs fade out during combat so formation slides never overlap them.
         for (const n of npcs) {
@@ -294,6 +330,7 @@ export function Viewport() {
 
         raycastRender(ctx, {
           map,
+          mapId: fullState.currentMapId,
           px: visual.x,
           py: visual.y,
           angle: visual.angle,

@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ENEMIES, type EnemyType } from '../src/data/enemies';
+import { isCombatAdjacent } from '../src/world/adjacency';
 import { loadMap, tileAt, type GameMap } from '../src/world/map';
 import { expandCombatCluster } from '../src/world/adjacency';
 import type { ChestTier } from '../src/data/props';
@@ -161,6 +162,119 @@ export function bfsDist(
   const D = bfsFrom(map, ax, ay);
   const d = D[by * map.width + bx];
   return Number.isFinite(d) ? d : 0;
+}
+
+/** Shortest walkable path (4-neighbour BFS), start → goal inclusive. */
+export function shortestPath(
+  map: GameMap,
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+): { x: number; y: number }[] | null {
+  const D = bfsFrom(map, sx, sy);
+  const goal = ty * map.width + tx;
+  if (!Number.isFinite(D[goal])) return null;
+  const path: { x: number; y: number }[] = [];
+  let x = tx;
+  let y = ty;
+  path.push({ x, y });
+  while (x !== sx || y !== sy) {
+    const cur = D[y * map.width + x];
+    let next: { x: number; y: number } | null = null;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!isWalkable(map, nx, ny)) continue;
+      const d = D[ny * map.width + nx];
+      if (d === cur - 1) {
+        next = { x: nx, y: ny };
+        break;
+      }
+    }
+    if (!next) return null;
+    x = next.x;
+    y = next.y;
+    path.push({ x, y });
+  }
+  path.reverse();
+  return path;
+}
+
+export interface RushToExitResult {
+  pathReachable: boolean;
+  pathTiles: number;
+  /** Encounter packs triggered (Chebyshev ≤1 from path). */
+  fightsOnPath: number;
+  enemiesOnPath: number;
+  skippedFights: number;
+  fightIndices: number[];
+}
+
+/** Player bee-lines to the zone exit — fights only packs adjacent to the shortest path. */
+export function simulateRushToExit(zone: ZoneLoad): RushToExitResult {
+  if (!zone.exitDoor) {
+    return {
+      pathReachable: false,
+      pathTiles: 0,
+      fightsOnPath: 0,
+      enemiesOnPath: 0,
+      skippedFights: zone.encounters.length,
+      fightIndices: [],
+    };
+  }
+  const path = shortestPath(
+    zone.map,
+    zone.entry.x,
+    zone.entry.y,
+    zone.exitDoor.x,
+    zone.exitDoor.y,
+  );
+  if (!path) {
+    return {
+      pathReachable: false,
+      pathTiles: 0,
+      fightsOnPath: 0,
+      enemiesOnPath: 0,
+      skippedFights: zone.encounters.length,
+      fightIndices: [],
+    };
+  }
+  const fightIndices: number[] = [];
+  let enemiesOnPath = 0;
+  zone.encounters.forEach((enc, i) => {
+    const hit = path.some((p) =>
+      enc.cells.some((c) => isCombatAdjacent(p.x, p.y, c.x, c.y)),
+    );
+    if (hit) {
+      fightIndices.push(i);
+      enemiesOnPath += enc.enemies.length;
+    }
+  });
+  return {
+    pathReachable: true,
+    pathTiles: Math.max(0, path.length - 1),
+    fightsOnPath: fightIndices.length,
+    enemiesOnPath,
+    skippedFights: zone.encounters.length - fightIndices.length,
+    fightIndices,
+  };
+}
+
+/** Shortest exit from a detour point (e.g. deepest fight on the rush corridor). */
+export function simulateExitFromPoint(
+  zone: ZoneLoad,
+  from: { x: number; y: number },
+): { pathTiles: number; pathReachable: boolean } {
+  if (!zone.exitDoor) return { pathTiles: 0, pathReachable: false };
+  const path = shortestPath(zone.map, from.x, from.y, zone.exitDoor.x, zone.exitDoor.y);
+  if (!path) return { pathTiles: 0, pathReachable: false };
+  return { pathTiles: Math.max(0, path.length - 1), pathReachable: true };
 }
 
 function nearestCellDist(
@@ -323,6 +437,81 @@ export function loadZone(spec: ZoneSpec): ZoneLoad {
     campfires,
     exitDoor: spec.exitDoor,
     exitWalkFromLastFight,
+  };
+}
+
+/** Walk tiles visiting fights in BFS order, using real path lengths (not Δdist heuristics). */
+export function sumEncounterRouteWalk(zone: ZoneLoad): number {
+  let total = 0;
+  let px = zone.entry.x;
+  let py = zone.entry.y;
+  for (const e of zone.encounters) {
+    const a = e.cells[0];
+    if (!a) continue;
+    total += bfsDist(zone.map, px, py, a.x, a.y);
+    px = a.x;
+    py = a.y;
+  }
+  if (zone.exitDoor) {
+    total += bfsDist(zone.map, px, py, zone.exitDoor.x, zone.exitDoor.y);
+  }
+  return total;
+}
+
+/** Δdist model used by buildGoldCampaign (monotonic BFS from entry). */
+export function sumDeltaWalk(zone: ZoneLoad): number {
+  return zone.encounters.reduce((s, e) => s + e.walkFromPrev, 0) + zone.exitWalkFromLastFight;
+}
+
+const ENTRY_SPEC = {
+  zone: 'entry',
+  entry: null as { x: number; y: number } | null,
+  exitDoor: { x: 31, y: 10 },
+};
+
+export function loadEntryVariant(file: 'm1-entry.txt' | 'm2-entry.txt'): ZoneLoad {
+  return loadZone({ ...ENTRY_SPEC, file });
+}
+
+export function compareEntryVariants(): {
+  v1: ZoneLoad;
+  v2: ZoneLoad;
+  rushV1: RushToExitResult;
+  rushV2: RushToExitResult;
+  delta: {
+    routeWalkTiles: number;
+    deltaWalkTiles: number;
+    exitWalkFromLastFight: number;
+    fightApproachTiles: number;
+    rushPathTiles: number;
+    rushFightsOnPath: number;
+    rushSkippedFights: number;
+  };
+} {
+  const v1 = loadEntryVariant('m1-entry.txt');
+  const v2 = loadEntryVariant('m2-entry.txt');
+  const v1Route = sumEncounterRouteWalk(v1);
+  const v2Route = sumEncounterRouteWalk(v2);
+  const v1Delta = sumDeltaWalk(v1);
+  const v2Delta = sumDeltaWalk(v2);
+  const rushV1 = simulateRushToExit(v1);
+  const rushV2 = simulateRushToExit(v2);
+  return {
+    v1,
+    v2,
+    rushV1,
+    rushV2,
+    delta: {
+      routeWalkTiles: v1Route - v2Route,
+      deltaWalkTiles: v1Delta - v2Delta,
+      exitWalkFromLastFight: v1.exitWalkFromLastFight - v2.exitWalkFromLastFight,
+      fightApproachTiles:
+        v1.encounters.reduce((s, e) => s + e.walkFromPrev, 0) -
+        v2.encounters.reduce((s, e) => s + e.walkFromPrev, 0),
+      rushPathTiles: rushV1.pathTiles - rushV2.pathTiles,
+      rushFightsOnPath: rushV1.fightsOnPath - rushV2.fightsOnPath,
+      rushSkippedFights: rushV2.skippedFights - rushV1.skippedFights,
+    },
   };
 }
 

@@ -8,6 +8,8 @@ export interface PropDef {
   name: string;
   spritePath: string;
   spritePathOpen?: string;
+  /** Open chest with loot already taken (empty interior). */
+  spritePathEmpty?: string;
   /** Optional second idle frame (e.g. campfire flicker). */
   idle2?: string;
   /** Idle↔idle2 half-cycle length in ms. Default matches NPC breathe. */
@@ -33,6 +35,7 @@ export const PROPS: Record<PropType, PropDef> = {
     name: 'Сундук',
     spritePath: '/sprites/props/chest-closed.png',
     spritePathOpen: '/sprites/props/chest-open.png',
+    spritePathEmpty: '/sprites/props/chest-open-empty.png',
     spriteScale: 0.8,
     blocking: false,
     interactive: true,
@@ -65,8 +68,9 @@ function hashPropId(id: string): number {
 /** Billboard URL for a prop at `now` (supports idle↔idle2 flicker). */
 export function propSpriteUrl(
   def: PropDef,
-  opts: { propId: string; now: number; opened?: boolean },
+  opts: { propId: string; now: number; opened?: boolean; looted?: boolean },
 ): string {
+  if (opts.opened && opts.looted && def.spritePathEmpty) return def.spritePathEmpty;
   if (opts.opened && def.spritePathOpen) return def.spritePathOpen;
   if (!def.idle2) return def.spritePath;
   const cycle = def.idle2CycleMs ?? DEFAULT_IDLE2_CYCLE_MS;

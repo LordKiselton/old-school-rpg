@@ -22,18 +22,18 @@ import { canSellToVendor, partyBuyPrice, partySellPrice } from '../data/economy'
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
 import { ACTION_APPLY_MS, ACTION_END_MS, CHARGE_BACK_LUNGE, CHARGE_BACK_MS, CHARGE_PUMP_MS, CHARGE_STRIKE_LUNGE } from '../combat/timing';
-import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterActionAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
+import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterActionAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId, fadeOutDungeonPresenceSfx } from './audio';
 import { beginVictoryStinger, beginWipeStinger, playVictoryLootGain, resetAudioFlow } from './audio-flow';
 import { startHitKick, startSecretSlideFeel } from './cameraFeel';
 import { useSettings } from './settings';
 import { respawnCurrentMapAfterRest } from './rest-respawn';
-import {
-  applyOpenedSecrets,
+import { applyOpenedSecrets,
   cellOccupied,
   secretKey,
   slideDirForSecretWall,
   syncLeverWallDecals,
 } from './secret-passage';
+import { clearGrilleEyeSchedules } from '../world/grille-eyes';
 import {
   beginPlaytestSession,
   endPlaytestSession,
@@ -58,13 +58,23 @@ import {
 /** Chest-trap damage dice — sprung on every conscious hero.
  *  3d6 (avg ~10.5) — bites hard, especially mages; rewards disarming. */
 const TRAP_DICE = { n: 3, d: 6 };
-/** Pause after chest sprite flips open before the haul modal (ms). */
 /** Beat after the lid flips open before the loot modal. */
 const CHEST_OPEN_REVEAL_MS = 500;
+/** After the loot modal closes, keep visible loot in the chest this long
+ *  before fading to the empty open sprite. */
+const CHEST_LOOT_VANISH_MS = 1200;
 /** After dismissing the chest prompt, wait so the exit anim clears and the
  *  closed lid is visible before flipping to the open sprite. */
 const CHEST_OPEN_AFTER_PROMPT_MS = 200;
 let chestHaulTimer = 0;
+let chestLootVanishTimer = 0;
+
+function clearChestTimers() {
+  window.clearTimeout(chestHaulTimer);
+  window.clearTimeout(chestLootVanishTimer);
+  chestHaulTimer = 0;
+  chestLootVanishTimer = 0;
+}
 import type { QuestProgress } from '../data/quests';
 import { QUESTS } from '../data/quests';
 import { canEquip, placeEquip, effectiveStats, effectiveAttr, recomputeMaxes, applyLevelUp, XP_FOR_LEVEL, defaultRow, makeCharacter, statusResistTurns, STAT_HARD_CAP, mainWeapon, offhandWeapon, withStarterGear, heroSwingStyle } from '../party/character';
@@ -243,7 +253,7 @@ export interface GameState extends UiSlice {
   lastSecretAt: number | null;
   lastSecretSummary: string | null;
   /** Structured loot modal (chest) — same haul UI as victory; suppresses loot toast. */
-  lootHaul: { gold: number; items: InventoryStack[] } | null;
+  lootHaul: { gold: number; items: InventoryStack[]; chestId?: string } | null;
   clearLootHaul: () => void;
   /** Chest lid just opened — wait for sprite beat before showing lootHaul. */
   chestOpeningId: string | null;
@@ -602,7 +612,7 @@ export const useGame = create<GameState>((set, get) => {
   function revealChest(prop: Prop) {
     const fromPrompt = get().chestPromptId === prop.id;
     const deferMs = fromPrompt ? CHEST_OPEN_AFTER_PROMPT_MS : 0;
-    window.clearTimeout(chestHaulTimer);
+    clearChestTimers();
 
     // Dismiss prompt first (exit anim) while the lid stays closed.
     if (fromPrompt) {
@@ -653,7 +663,11 @@ export const useGame = create<GameState>((set, get) => {
       }
       const haul =
         goldGain > 0 || loot.items.length > 0
-          ? { gold: goldGain, items: loot.items.map((s) => ({ ...s })) }
+          ? {
+              gold: goldGain,
+              items: loot.items.map((s) => ({ ...s })),
+              chestId: live.id,
+            }
           : null;
       chestHaulTimer = window.setTimeout(() => {
         set({
@@ -661,6 +675,15 @@ export const useGame = create<GameState>((set, get) => {
           ...(haul ? { lootHaul: haul } : {}),
         });
         if (haul) playSfx('loot_gain');
+        if (!haul) {
+          chestLootVanishTimer = window.setTimeout(() => {
+            set((s) => ({
+              props: s.props.map((p) =>
+                p.id === live.id ? { ...p, looted: true } : p,
+              ),
+            }));
+          }, CHEST_LOOT_VANISH_MS);
+        }
       }, CHEST_OPEN_REVEAL_MS);
       // Quest hook: the trapped chest is the side quest's hidden cache.
       if (live.trapped) get().completeQuest('hidden-cache');
@@ -687,6 +710,7 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
     playSfx('door_open');
+    clearGrilleEyeSchedules(currentMapId);
     // Map portal: keep party HP/mana/inventory/gold/equipment/spells/xp — only
     // the world (map, enemies, props, visited) gets swapped.
     const cur = get();
@@ -3770,7 +3794,19 @@ export const useGame = create<GameState>((set, get) => {
       }
     },
 
-    clearLootHaul: () => set({ lootHaul: null }),
+    clearLootHaul: () => {
+      const chestId = get().lootHaul?.chestId;
+      set({ lootHaul: null });
+      if (!chestId) return;
+      window.clearTimeout(chestLootVanishTimer);
+      chestLootVanishTimer = window.setTimeout(() => {
+        set((s) => ({
+          props: s.props.map((p) =>
+            p.id === chestId ? { ...p, looted: true } : p,
+          ),
+        }));
+      }, CHEST_LOOT_VANISH_MS);
+    },
     dismissLevelUpOffer: () => set({ pendingLevelUpOffer: null }),
 
     equipItem: (heroId, itemId, hand) => {
@@ -4460,7 +4496,8 @@ export const useGame = create<GameState>((set, get) => {
 
     init: (map, mapId = 'm1-entry') => {
       endPlaytestSession('new_game');
-      window.clearTimeout(chestHaulTimer);
+      clearChestTimers();
+      clearGrilleEyeSchedules();
       const facing: Facing = 1;
       const logical = { x: map.startX, y: map.startY, facing };
       const visited = new Set<number>();
@@ -4860,7 +4897,7 @@ export const useGame = create<GameState>((set, get) => {
     restartRunWithParty: () => {
       const prev = get();
       if (!prev.party) return;
-      window.clearTimeout(chestHaulTimer);
+      clearChestTimers();
       const bag = prev.inventory.map((s) => ({ ...s }));
       const seen = new Set(prev.seenItems);
       const healed = prev.party.map((c) => {
@@ -5083,6 +5120,8 @@ export const useGame = create<GameState>((set, get) => {
       if (!party || !map) return;
       const inFight = enemies.filter((e) => enemyIds.includes(e.id) && e.hp > 0);
       if (inFight.length === 0) return;
+
+      fadeOutDungeonPresenceSfx();
 
       // Boss encounters may advance quest stages via on-death hooks.
       const dx = faceX - logical.x;
@@ -5394,7 +5433,7 @@ export const useGame = create<GameState>((set, get) => {
     returnToMenu: (reason = 'menu') => {
       endPlaytestSession(reason);
       resetAudioFlow();
-      window.clearTimeout(chestHaulTimer);
+      clearChestTimers();
       set({
         scene: 'start',
         combat: null,

@@ -308,6 +308,15 @@ var SPELLS = {
     classes: ["cleric"]
   }
 };
+var STARTER_SPELLS = {
+  knight: [],
+  rogue: [],
+  mage: ["magic-arrow"],
+  cleric: ["cure-light-wounds"]
+};
+var STARTER_SPELL_ID_SET = new Set(
+  Object.values(STARTER_SPELLS).flat()
+);
 
 // src/data/items.ts
 var BASE_ITEMS = {
@@ -321,7 +330,7 @@ var BASE_ITEMS = {
     category: "martial",
     rarity: "common",
     spritePath: "/sprites/items/sword.png",
-    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A \u0440\u044B\u0446\u0430\u0440\u044F. 1d8, \u043E\u0442 \u0421\u0438\u043B\u044B.",
+    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A \u0440\u044B\u0446\u0430\u0440\u044F.",
     damage: { n: 1, d: 8 },
     weaponSpeed: "medium",
     classes: ["knight", "rogue"],
@@ -336,7 +345,7 @@ var BASE_ITEMS = {
     category: "finesse",
     rarity: "common",
     spritePath: "/sprites/items/dagger.png",
-    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439 \u043B\u0451\u0433\u043A\u0438\u0439 \u043A\u043B\u0438\u043D\u043E\u043A. 1d4, \u043E\u0442 \u041B\u043E\u0432\u043A\u043E\u0441\u0442\u0438. \u041F\u0430\u0440\u043D\u044B\u0439.",
+    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439 \u043B\u0451\u0433\u043A\u0438\u0439 \u043A\u043B\u0438\u043D\u043E\u043A. \u041F\u0430\u0440\u043D\u044B\u0439.",
     damage: { n: 1, d: 4 },
     weaponSpeed: "fast",
     classes: ["rogue"],
@@ -351,7 +360,7 @@ var BASE_ITEMS = {
     category: "blunt",
     rarity: "common",
     spritePath: "/sprites/items/mace.png",
-    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u043E\u0435 \u0434\u0440\u043E\u0431\u044F\u0449\u0435\u0435 \u043E\u0440\u0443\u0436\u0438\u0435. 1d8, \u043E\u0442 \u0421\u0438\u043B\u044B.",
+    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u043E\u0435 \u0434\u0440\u043E\u0431\u044F\u0449\u0435\u0435 \u043E\u0440\u0443\u0436\u0438\u0435.",
     damage: { n: 1, d: 8 },
     weaponSpeed: "medium",
     classes: ["knight", "cleric"],
@@ -397,7 +406,7 @@ var BASE_ITEMS = {
     category: "martial",
     rarity: "fine",
     spritePath: "/sprites/items/sword.png",
-    description: "\u0417\u0430\u043A\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A. 1d10 \u2014 \u0437\u0430\u043C\u0435\u0442\u043D\u043E \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u043E\u0431\u044B\u0447\u043D\u043E\u0433\u043E \u043C\u0435\u0447\u0430.",
+    description: "\u0417\u0430\u043A\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A.",
     damage: { n: 1, d: 10 },
     weaponSpeed: "medium",
     classes: ["knight", "rogue"],
@@ -412,7 +421,7 @@ var BASE_ITEMS = {
     category: "finesse",
     rarity: "fine",
     spritePath: "/sprites/items/kris-knife.png",
-    description: "\u041F\u0430\u0440\u043D\u044B\u0439 1d6. 30% \u043E\u0442\u0440\u0430\u0432\u0438\u0442\u044C \u043D\u0430 2 \u0445\u043E\u0434\u0430 (2 \u0443\u0440\u043E\u043D\u0430/\u0445\u043E\u0434).",
+    description: "30% \u0448\u0430\u043D\u0441 \u043E\u0442\u0440\u0430\u0432\u0438\u0442\u044C \u043D\u0430 2 \u0445\u043E\u0434\u0430 (2 \u0443\u0440\u043E\u043D\u0430/\u0445\u043E\u0434). \u041F\u0430\u0440\u043D\u044B\u0439.",
     damage: { n: 1, d: 6 },
     weaponSpeed: "fast",
     classes: ["rogue"],
@@ -428,7 +437,7 @@ var BASE_ITEMS = {
     category: "finesse",
     rarity: "fine",
     spritePath: "/sprites/items/rapier.png",
-    description: "\u041A\u043E\u043B\u044E\u0449\u0438\u0439 1d8 \u043E\u0442 \u041B\u043E\u0432\u043A\u043E\u0441\u0442\u0438. \u0421\u0438\u043B\u044C\u043D\u0435\u0435 \u043A\u0438\u043D\u0436\u0430\u043B\u0430; \u043D\u0435 \u043F\u0430\u0440\u043D\u0430\u044F.",
+    description: "\u041A\u043E\u043B\u044E\u0449\u0438\u0439. \u041D\u0435 \u043F\u0430\u0440\u043D\u0430\u044F.",
     damage: { n: 1, d: 8 },
     weaponSpeed: "fast",
     classes: ["rogue"],
@@ -443,7 +452,7 @@ var BASE_ITEMS = {
     category: "blunt",
     rarity: "fine",
     spritePath: "/sprites/items/mace.png",
-    description: "\u041E\u0441\u0432\u044F\u0449\u0451\u043D\u043D\u0430\u044F \u0431\u0443\u043B\u0430\u0432\u0430. 1d10 \u0438 +1 \u043A \u0441\u0438\u043B\u0435 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u0439.",
+    description: "\u041E\u0441\u0432\u044F\u0449\u0451\u043D\u043D\u0430\u044F \u0431\u0443\u043B\u0430\u0432\u0430. +1 \u043A \u0441\u0438\u043B\u0435 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u0439.",
     damage: { n: 1, d: 10 },
     spellPower: 1,
     weaponSpeed: "medium",
@@ -459,7 +468,7 @@ var BASE_ITEMS = {
     category: "martial",
     rarity: "fine",
     spritePath: "/sprites/items/axe.png",
-    description: "\u0414\u0432\u0443\u0440\u0443\u0447\u043D\u044B\u0439 1d12. \u0421\u0438\u043B\u044C\u043D\u044B\u0439 \u0430\u043F\u0433\u0440\u0435\u0439\u0434 \u0434\u043B\u044F \u0440\u044B\u0446\u0430\u0440\u044F.",
+    description: "\u0414\u0432\u0443\u0440\u0443\u0447\u043D\u044B\u0439.",
     damage: { n: 1, d: 12 },
     weaponSpeed: "slow",
     classes: ["knight"],
@@ -475,7 +484,7 @@ var BASE_ITEMS = {
     rarity: "fine",
     attrBonus: { str: 1 },
     spritePath: "/sprites/items/greatsword.png",
-    description: "2d6 \u0438 +1 \u0421\u0438\u043B\u0430. \u0421\u0442\u0430\u0431\u0438\u043B\u044C\u043D\u044B\u0439 \u0434\u0432\u0443\u0440\u0443\u0447\u043D\u044B\u0439 \u0430\u043F\u0433\u0440\u0435\u0439\u0434.",
+    description: "\u0414\u0432\u0443\u0440\u0443\u0447\u043D\u044B\u0439. +1 \u043A \u0421\u0438\u043B\u0435.",
     damage: { n: 2, d: 6 },
     weaponSpeed: "slow",
     classes: ["knight"],
@@ -491,7 +500,7 @@ var BASE_ITEMS = {
     rarity: "fine",
     spellPower: 3,
     spritePath: "/sprites/items/apprentice-staff.png",
-    description: "+3 \u043A \u0441\u0438\u043B\u0435 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u0439. \u0421\u0442\u0443\u043F\u0435\u043D\u044C \u0432\u044B\u0448\u0435 \u043F\u043E\u0441\u043E\u0445\u0430 \u0443\u0447\u0435\u043D\u0438\u043A\u0430.",
+    description: "\u041F\u043E\u0441\u043E\u0445. +3 \u043A \u0441\u0438\u043B\u0435 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u0439.",
     damage: { n: 1, d: 6 },
     classes: ["mage", "cleric"],
     weight: 3
@@ -507,7 +516,7 @@ var BASE_ITEMS = {
     spellPower: 2,
     armorDefense: 1,
     spritePath: "/sprites/items/arcane-tome.png",
-    description: "\u0412\u0442\u043E\u0440\u0430\u044F \u0440\u0443\u043A\u0430 \u043A\u0430\u0441\u0442\u0435\u0440\u0430: +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B., +1 \u0437\u0430\u0449\u0438\u0442\u0430.",
+    description: "\u0412\u0442\u043E\u0440\u0430\u044F \u0440\u0443\u043A\u0430 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u0442\u0435\u043B\u044F: +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B., +1 \u0437\u0430\u0449\u0438\u0442\u0430.",
     classes: ["mage", "cleric"],
     weight: 1
   },
@@ -521,7 +530,7 @@ var BASE_ITEMS = {
     category: "blunt",
     rarity: "rare",
     spritePath: "/sprites/items/warhammer.png",
-    description: "2d6. 25% \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C \u043D\u0430 1 \u0445\u043E\u0434.",
+    description: "25% \u0448\u0430\u043D\u0441 \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C \u043D\u0430 1 \u0445\u043E\u0434.",
     damage: { n: 2, d: 6 },
     weaponSpeed: "slow",
     classes: ["knight"],
@@ -539,7 +548,7 @@ var BASE_ITEMS = {
     spellPower: 4,
     attrBonus: { int: 1 },
     spritePath: "/sprites/items/archmage-staff.png",
-    description: "+4 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0438 +1 \u0418\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442. \u0422\u043E\u043B\u044C\u043A\u043E \u043C\u0430\u0433\u0438.",
+    description: "\u0422\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u043C\u0430\u0433\u0430. +4 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0438 +1 \u0418\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442.",
     damage: { n: 1, d: 8 },
     classes: ["mage"],
     weight: 3
@@ -551,7 +560,7 @@ var BASE_ITEMS = {
     slot: "armor",
     rarity: "fine",
     spritePath: "/sprites/items/chainmail.png",
-    description: "+4 \u0437\u0430\u0449\u0438\u0442\u0430. \u0410\u043F\u0433\u0440\u0435\u0439\u0434 \u043A\u043E\u0436\u0438 \u0434\u043B\u044F \u0440\u044B\u0446\u0430\u0440\u044F \u0438 \u0436\u0440\u0435\u0446\u0430.",
+    description: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u043D\u0430\u044F \u0437\u0430\u0449\u0438\u0442\u0430. +4 \u0437\u0430\u0449\u0438\u0442\u0430.",
     armorDefense: 4,
     classes: ["knight", "cleric"],
     weight: 8
@@ -563,7 +572,7 @@ var BASE_ITEMS = {
     slot: "armor",
     rarity: "rare",
     spritePath: "/sprites/items/plate-armor.png",
-    description: "+6 \u0437\u0430\u0449\u0438\u0442\u0430. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0434\u043B\u044F \u0440\u044B\u0446\u0430\u0440\u044F.",
+    description: "\u041B\u0443\u0447\u0448\u0430\u044F \u0437\u0430\u0449\u0438\u0442\u0430. +6 \u0437\u0430\u0449\u0438\u0442\u0430.",
     armorDefense: 6,
     classes: ["knight"],
     weight: 14
@@ -577,7 +586,7 @@ var BASE_ITEMS = {
     category: "shield",
     rarity: "fine",
     spritePath: "/sprites/items/iron-shield.png",
-    description: "+3 \u0437\u0430\u0449\u0438\u0442\u0430 \u0432\u043E \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u0443\u043A\u0435.",
+    description: "\u0429\u0438\u0442. +3 \u0437\u0430\u0449\u0438\u0442\u0430.",
     armorDefense: 3,
     classes: ["knight", "cleric"],
     weight: 5
@@ -590,7 +599,7 @@ var BASE_ITEMS = {
     slot: "armor",
     rarity: "common",
     spritePath: "/sprites/items/leather-armor.png",
-    description: "+2 \u0437\u0430\u0449\u0438\u0442\u0430. \u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u0431\u0440\u043E\u043D\u044F.",
+    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u0431\u0440\u043E\u043D\u044F. +2 \u0437\u0430\u0449\u0438\u0442\u0430.",
     armorDefense: 2,
     weight: 4
   },
@@ -602,10 +611,128 @@ var BASE_ITEMS = {
     rarity: "common",
     spellPower: 1,
     spritePath: "/sprites/items/mage-robe.png",
-    description: "+1 \u0437\u0430\u0449\u0438\u0442\u0430 \u0438 +1 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u043C\u0430\u043D\u0442\u0438\u044F.",
+    description: "\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u043C\u0430\u043D\u0442\u0438\u044F. +1 \u0437\u0430\u0449\u0438\u0442\u0430 \u0438 +1 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B.",
     armorDefense: 1,
     classes: ["mage", "cleric"],
     weight: 2
+  },
+  // ── Fine class gear (loot / shop) ──────────────────────────────────────
+  "iron-flail": {
+    id: "iron-flail",
+    name: "\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u0446\u0435\u043F",
+    type: "weapon",
+    slot: "hand",
+    grip: "one-hand",
+    category: "blunt",
+    rarity: "fine",
+    spritePath: "/sprites/items/iron-flail.png",
+    description: "20% \u0448\u0430\u043D\u0441 \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C \u043D\u0430 1 \u0445\u043E\u0434.",
+    damage: { n: 1, d: 10 },
+    weaponSpeed: "medium",
+    classes: ["knight"],
+    onHitRider: { status: "stun", chance: 0.2, turns: 1 },
+    weight: 4
+  },
+  brigandine: {
+    id: "brigandine",
+    name: "\u0411\u0440\u0438\u0433\u0430\u043D\u0442\u0438\u043D\u0430",
+    type: "armor",
+    slot: "armor",
+    rarity: "fine",
+    spritePath: "/sprites/items/brigandine.png",
+    description: "\u0414\u0430\u0435\u0442 \u0441\u043E\u043F\u0440\u043E\u0442\u0438\u0432\u043B\u0435\u043D\u0438\u0435 \u0440\u0435\u0436\u0443\u0449\u0435\u043C\u0443 \u0443\u0440\u043E\u043D\u0443. +5 \u0437\u0430\u0449\u0438\u0442\u0430.",
+    armorDefense: 5,
+    resists: { slashing: 50 },
+    classes: ["knight"],
+    weight: 10
+  },
+  "crystal-wand": {
+    id: "crystal-wand",
+    name: "\u041A\u0440\u0438\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u0436\u0435\u0437\u043B",
+    type: "weapon",
+    slot: "hand",
+    grip: "one-hand",
+    category: "wand",
+    rarity: "fine",
+    spellPower: 2,
+    attrBonus: { int: 1 },
+    spritePath: "/sprites/items/crystal-wand.png",
+    description: "\u0422\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u043C\u0430\u0433\u0430. +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0438 +1 \u0418\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442.",
+    damage: { n: 1, d: 4 },
+    classes: ["mage", "cleric"],
+    weight: 1
+  },
+  "silk-vestments": {
+    id: "silk-vestments",
+    name: "\u0428\u0451\u043B\u043A\u043E\u0432\u044B\u0435 \u043E\u0431\u043B\u0430\u0447\u0435\u043D\u0438\u044F",
+    type: "armor",
+    slot: "armor",
+    rarity: "fine",
+    spellPower: 2,
+    spritePath: "/sprites/items/silk-vestments.png",
+    description: "\u0414\u0430\u0435\u0442 \u0441\u043E\u043F\u0440\u043E\u0442\u0438\u0432\u043B\u0435\u043D\u0438\u0435 \u0442\u044C\u043C\u0435. +3 \u0437\u0430\u0449\u0438\u0442\u0430, +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B.",
+    armorDefense: 3,
+    resists: { dark: 50 },
+    classes: ["mage"],
+    weight: 2
+  },
+  "shadow-dagger": {
+    id: "shadow-dagger",
+    name: "\u0422\u0435\u043D\u0435\u0432\u043E\u0439 \u043A\u0438\u043D\u0436\u0430\u043B",
+    type: "weapon",
+    slot: "hand",
+    grip: "light",
+    category: "finesse",
+    rarity: "fine",
+    spritePath: "/sprites/items/shadow-dagger.png",
+    description: "\u041F\u0430\u0440\u043D\u044B\u0439. 25% \u0448\u0430\u043D\u0441 \u043E\u0442\u0440\u0430\u0432\u0438\u0442\u044C \u043D\u0430 2 \u0445\u043E\u0434\u0430 (2 \u0443\u0440\u043E\u043D\u0430/\u0445\u043E\u0434).",
+    damage: { n: 1, d: 5 },
+    weaponSpeed: "fast",
+    classes: ["rogue"],
+    onHitRider: { status: "poison", chance: 0.25, turns: 2, power: 2 },
+    weight: 1
+  },
+  "studded-leather": {
+    id: "studded-leather",
+    name: "\u041A\u043B\u0451\u043F\u0430\u043D\u0430\u044F \u043A\u043E\u0436\u0430",
+    type: "armor",
+    slot: "armor",
+    rarity: "fine",
+    spritePath: "/sprites/items/studded-leather.png",
+    description: "\u0423\u0434\u043E\u0431\u043D\u0430\u044F. +3 \u0437\u0430\u0449\u0438\u0442\u0430 \u0438 +1 \u041B\u043E\u0432\u043A\u043E\u0441\u0442\u044C.",
+    armorDefense: 3,
+    attrBonus: { dex: 1 },
+    classes: ["rogue"],
+    weight: 5
+  },
+  "sun-mace": {
+    id: "sun-mace",
+    name: "\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u0430\u044F \u0431\u0443\u043B\u0430\u0432\u0430",
+    type: "weapon",
+    slot: "hand",
+    grip: "one-hand",
+    category: "blunt",
+    rarity: "fine",
+    spellPower: 1,
+    spritePath: "/sprites/items/sun-mace.png",
+    description: "\u0414\u0440\u043E\u0431\u044F\u0449\u0435\u0435. +1 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. 15% \u0448\u0430\u043D\u0441 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u044F.",
+    weaponSpeed: "medium",
+    classes: ["cleric"],
+    onHitRider: { status: "stun", chance: 0.15, turns: 1 },
+    weight: 4
+  },
+  "blessed-chain": {
+    id: "blessed-chain",
+    name: "\u0411\u043B\u0430\u0433\u043E\u0441\u043B\u043E\u0432\u0435\u043D\u043D\u0430\u044F \u043A\u043E\u043B\u044C\u0447\u0443\u0433\u0430",
+    type: "armor",
+    slot: "armor",
+    rarity: "fine",
+    spritePath: "/sprites/items/blessed-chain.png",
+    description: "\u0414\u043B\u044F \u0436\u0440\u0435\u0446\u0430. +4 \u0437\u0430\u0449\u0438\u0442\u0430. \u0421\u043E\u043F\u0440. \u0442\u044C\u043C\u0435.",
+    armorDefense: 4,
+    resists: { dark: 50 },
+    classes: ["cleric"],
+    weight: 8
   },
   // ── Accessories (fine attr sticks) ─────────────────────────────────────
   "ring-of-might": {
@@ -687,7 +814,7 @@ var BASE_ITEMS = {
     category: "finesse",
     rarity: "unique",
     spritePath: "/sprites/items/kris-knife.png",
-    description: "\u041F\u0430\u0440\u043D\u044B\u0439 1d6. 45% \u0441\u0438\u043B\u044C\u043D\u044B\u0439 \u044F\u0434 (3 \u0445\u043E\u0434\u0430, 3 \u0443\u0440\u043E\u043D\u0430/\u0445\u043E\u0434).",
+    description: "\u041F\u0430\u0440\u043D\u044B\u0439. 45% \u0448\u0430\u043D\u0441 \u043E\u0442\u0440\u0430\u0432\u0438\u0442\u044C (3 \u0445\u043E\u0434\u0430, 3 \u0443\u0440\u043E\u043D\u0430/\u0445\u043E\u0434).",
     damage: { n: 1, d: 6 },
     weaponSpeed: "fast",
     classes: ["rogue"],
@@ -720,7 +847,7 @@ var BASE_ITEMS = {
     rarity: "unique",
     attrBonus: { str: 1 },
     spritePath: "/sprites/items/warhammer.png",
-    description: "2d8 \u0438 +1 \u0421\u0438\u043B\u0430. 35% \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C \u043D\u0430 1 \u0445\u043E\u0434.",
+    description: "\u0414\u0440\u043E\u0431\u044F\u0449\u0435\u0435. +1 \u0421\u0438\u043B\u0430. 35% \u0448\u0430\u043D\u0441 \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C \u043D\u0430 1 \u0445\u043E\u0434.",
     damage: { n: 2, d: 8 },
     weaponSpeed: "slow",
     classes: ["knight"],
@@ -738,7 +865,7 @@ var BASE_ITEMS = {
     spellPower: 5,
     attrBonus: { int: 2 },
     spritePath: "/sprites/items/archmage-staff.png",
-    description: "+5 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0438 +2 \u0418\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442. \u041A\u043E\u0440\u043E\u043D\u0430 \u043C\u0430\u0433\u0430 \u0434\u0435\u043C\u043E.",
+    description: "\u0422\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u043C\u0430\u0433\u0430. +5 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B. \u0438 +2 \u0418\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442.",
     damage: { n: 1, d: 8 },
     classes: ["mage"],
     weight: 3
@@ -754,7 +881,7 @@ var BASE_ITEMS = {
     spellPower: 2,
     attrBonus: { faith: 1 },
     spritePath: "/sprites/items/mace.png",
-    description: "1d10, +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B., +1 \u0412\u0435\u0440\u0430. 20% \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435.",
+    description: "\u0414\u0440\u043E\u0431\u044F\u0449\u0435\u0435. +2 \u0441\u0438\u043B\u0430 \u0437\u0430\u043A\u043B., +1 \u0412\u0435\u0440\u0430. 20% \u0448\u0430\u043D\u0441 \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C.",
     damage: { n: 1, d: 10 },
     weaponSpeed: "medium",
     classes: ["cleric"],
@@ -782,6 +909,28 @@ var BASE_ITEMS = {
     description: "\u0412\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442 10 \u043C\u0430\u043D\u044B \u043E\u0434\u043D\u043E\u043C\u0443 \u0433\u0435\u0440\u043E\u044E.",
     stackable: true,
     consumeEffect: { kind: "heal-mana", amount: 10 },
+    weight: 1
+  },
+  "potion-health-greater": {
+    id: "potion-health-greater",
+    name: "\u0411\u043E\u043B\u044C\u0448\u043E\u0435 \u0437\u0435\u043B\u044C\u0435 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F",
+    type: "consumable",
+    rarity: "fine",
+    spritePath: "/sprites/items/potion-health-greater.png",
+    description: "\u0412\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442 30 HP \u043E\u0434\u043D\u043E\u043C\u0443 \u0433\u0435\u0440\u043E\u044E.",
+    stackable: true,
+    consumeEffect: { kind: "heal-hp", amount: 30 },
+    weight: 1
+  },
+  "potion-mana-greater": {
+    id: "potion-mana-greater",
+    name: "\u0411\u043E\u043B\u044C\u0448\u043E\u0435 \u0437\u0435\u043B\u044C\u0435 \u043C\u0430\u043D\u044B",
+    type: "consumable",
+    rarity: "fine",
+    spritePath: "/sprites/items/potion-mana-greater.png",
+    description: "\u0412\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442 20 \u043C\u0430\u043D\u044B \u043E\u0434\u043D\u043E\u043C\u0443 \u0433\u0435\u0440\u043E\u044E.",
+    stackable: true,
+    consumeEffect: { kind: "heal-mana", amount: 20 },
     weight: 1
   },
   "elixir-revive": {
@@ -815,13 +964,68 @@ var BASE_ITEMS = {
     stackable: true,
     weight: 0
   },
+  "curio-antique-coin": {
+    id: "curio-antique-coin",
+    name: "\u0410\u043D\u0442\u0438\u0447\u043D\u0430\u044F \u043C\u043E\u043D\u0435\u0442\u0430",
+    type: "misc",
+    rarity: "common",
+    spritePath: "/sprites/items/curio-antique-coin.png",
+    description: "\u0420\u0435\u0434\u043A\u0430\u044F \u0447\u0435\u043A\u0430\u043D\u043A\u0430. \u0411\u0430\u044E\u043D \u043E\u0446\u0435\u043D\u0438\u0442.",
+    stackable: true,
+    value: 48,
+    weight: 0
+  },
+  "curio-carved-idol": {
+    id: "curio-carved-idol",
+    name: "\u0420\u0435\u0437\u043D\u043E\u0439 \u0438\u0434\u043E\u043B",
+    type: "misc",
+    rarity: "common",
+    spritePath: "/sprites/items/curio-carved-idol.png",
+    description: "\u0414\u0440\u0435\u0432\u043D\u0438\u0439 \u0442\u043E\u0442\u0435\u043C. \u041C\u043E\u0436\u0435\u0442 \u0438\u043C\u0435\u0442\u044C \u0446\u0435\u043D\u043D\u043E\u0441\u0442\u044C \u0434\u043B\u044F \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u043E\u043D\u0435\u0440\u0430.",
+    stackable: true,
+    value: 58,
+    weight: 1
+  },
+  "curio-silver-chalice": {
+    id: "curio-silver-chalice",
+    name: "\u0421\u0435\u0440\u0435\u0431\u0440\u044F\u043D\u044B\u0439 \u043A\u0443\u0431\u043E\u043A",
+    type: "misc",
+    rarity: "fine",
+    spritePath: "/sprites/items/curio-silver-chalice.png",
+    description: "\u041F\u043E\u0442\u0451\u0440\u0442\u044B\u0439 \u0440\u0438\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0443\u0431\u043E\u043A. \u041C\u043E\u0436\u0435\u0442 \u043F\u0440\u043E\u0434\u0430\u0442\u044C \u043A\u043E\u0442\u0443?",
+    stackable: true,
+    value: 72,
+    weight: 1
+  },
+  "curio-emerald-cluster": {
+    id: "curio-emerald-cluster",
+    name: "\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u044B",
+    type: "misc",
+    rarity: "fine",
+    spritePath: "/sprites/items/curio-emerald-cluster.png",
+    description: "\u0417\u0430\u043C\u0430\u043D\u0447\u0438\u0432\u043E \u0431\u043B\u0435\u0441\u0442\u044F\u0442.",
+    stackable: true,
+    value: 88,
+    weight: 0
+  },
+  "curio-rune-tablet": {
+    id: "curio-rune-tablet",
+    name: "\u0420\u0443\u043D\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0442\u0430\u0431\u043B\u0438\u0447\u043A\u0430",
+    type: "misc",
+    rarity: "common",
+    spritePath: "/sprites/items/curio-rune-tablet.png",
+    description: "\u041E\u0431\u043B\u043E\u043C\u043E\u043A \u0441 \u043D\u0435\u0447\u0438\u0442\u0430\u0435\u043C\u044B\u043C\u0438 \u0437\u043D\u0430\u043A\u0430\u043C\u0438. \u041A\u043E\u0442 \u043B\u044E\u0431\u0438\u0442 \u0442\u0430\u043A\u0438\u0435.",
+    stackable: true,
+    value: 62,
+    weight: 1
+  },
   "monster-door-key": {
     id: "monster-door-key",
     name: "\u041A\u043B\u044E\u0447 \u0411\u0430\u044E\u043D\u0430",
     type: "misc",
     rarity: "rare",
     spritePath: "/sprites/items/monster-door-key.png",
-    description: "\u041A\u043B\u044E\u0447 \u043E\u0442 \u0427\u0435\u0440\u0442\u043E\u0433\u0430 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u041C\u0430\u0441\u043A\u0438. \u041D\u0430\u0433\u0440\u0430\u0434\u0430 \u0437\u0430 \u0440\u043E\u0433 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430.",
+    description: "\u041A\u043B\u044E\u0447 \u043E\u0442 \u0427\u0435\u0440\u0442\u043E\u0433\u0430 \u041A\u043E\u043B\u0434\u0443\u043D\u0430. \u041D\u0430\u0433\u0440\u0430\u0434\u0430 \u0437\u0430 \u0440\u043E\u0433 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430.",
     stackable: false,
     weight: 0
   },
@@ -879,20 +1083,22 @@ var ENEMIES = {
   "kobold-scavenger": {
     type: "kobold-scavenger",
     name: "\u041A\u043E\u0431\u043E\u043B\u044C\u0434-\u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A",
-    hpMax: 18,
+    hpMax: 20,
     // Raw must clear early armor (knight ~6 def) — old 1d6+2 often floored at 1.
-    damage: { n: 2, d: 6, bonus: 3 },
+    damage: { n: 2, d: 6, bonus: 4 },
     defense: 1,
     dex: 14,
-    accuracy: 3,
+    accuracy: 4,
     vision: 8,
     moveEvery: 1,
     goldDrop: [3, 8],
-    xpReward: 14,
+    xpReward: 12,
     lootTable: [
-      { itemId: "rations", count: 1, chance: 0.25 },
-      { itemId: "potion-health", count: 1, chance: 0.12 },
-      { itemId: "silver-key", count: 1, chance: 0.04 }
+      { itemId: "rations", count: 1, chance: 0.08 },
+      { itemId: "potion-health", count: 1, chance: 0.05 },
+      { itemId: "curio-antique-coin", count: 1, chance: 0.07 },
+      { itemId: "scroll-fireball", count: 1, chance: 0.03 },
+      { itemId: "silver-key", count: 1, chance: 0.02 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/kobold-scavenger-idle.png",
@@ -905,7 +1111,7 @@ var ENEMIES = {
     actions: [
       {
         kind: "steal",
-        chance: 0.35,
+        chance: 0.4,
         maxUses: 1,
         requires: "has-loot",
         telegraph: "\u041A\u0420\u0410\u0416\u0410"
@@ -923,10 +1129,12 @@ var ENEMIES = {
     vision: 9,
     moveEvery: 1,
     goldDrop: [5, 12],
-    xpReward: 26,
+    xpReward: 22,
     lootTable: [
-      { itemId: "potion-health", count: 1, chance: 0.18 },
+      { itemId: "potion-health", count: 1, chance: 0.09 },
       { itemId: "kris-knife", count: 1, chance: 0.08 },
+      { itemId: "shadow-dagger", count: 1, chance: 0.06 },
+      { itemId: "curio-carved-idol", count: 1, chance: 0.07 },
       { itemId: "scroll-venom-bolt", count: 1, chance: 0.08 }
     ],
     spritePaths: {
@@ -962,11 +1170,13 @@ var ENEMIES = {
     vision: 7,
     moveEvery: 1,
     goldDrop: [0, 4],
-    xpReward: 44,
+    xpReward: 37,
     lootTable: [
-      { itemId: "potion-mana", count: 1, chance: 0.2 },
-      { itemId: "amulet-of-vigor", count: 1, chance: 0.08 },
-      { itemId: "iron-shield", count: 1, chance: 0.06 }
+      { itemId: "potion-mana", count: 1, chance: 0.1 },
+      { itemId: "potion-mana-greater", count: 1, chance: 0.05 },
+      { itemId: "amulet-of-vigor", count: 1, chance: 0.06 },
+      { itemId: "iron-shield", count: 1, chance: 0.06 },
+      { itemId: "scroll-shield-of-faith", count: 1, chance: 0.05 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/gargoyle-idle.png",
@@ -1006,10 +1216,11 @@ var ENEMIES = {
     vision: 6,
     moveEvery: 1,
     goldDrop: [2, 10],
-    xpReward: 28,
+    xpReward: 24,
     lootTable: [
-      { itemId: "potion-health", count: 1, chance: 0.2 },
-      { itemId: "scroll-venom-bolt", count: 1, chance: 0.06 }
+      { itemId: "potion-health", count: 1, chance: 0.1 },
+      { itemId: "scroll-venom-bolt", count: 1, chance: 0.06 },
+      { itemId: "curio-rune-tablet", count: 1, chance: 0.08 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/black-slime-idle.png",
@@ -1076,13 +1287,15 @@ var ENEMIES = {
     vision: 10,
     moveEvery: 1,
     goldDrop: [6, 14],
-    xpReward: 30,
+    xpReward: 26,
     backRank: true,
     manaTax: 2,
     ignoreDefense: true,
     lootTable: [
-      { itemId: "potion-mana", count: 1, chance: 0.28 },
-      { itemId: "scroll-magic-arrow", count: 1, chance: 0.1 }
+      { itemId: "potion-mana", count: 1, chance: 0.12 },
+      { itemId: "scroll-lightning", count: 1, chance: 0.07 },
+      { itemId: "scroll-frost-shard", count: 1, chance: 0.05 },
+      { itemId: "crystal-wand", count: 1, chance: 0.06 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/flying-eye-idle.png",
@@ -1115,9 +1328,11 @@ var ENEMIES = {
     goldDrop: [8, 18],
     xpReward: 68,
     lootTable: [
-      { itemId: "potion-health", count: 1, chance: 0.35 },
+      { itemId: "potion-health", count: 1, chance: 0.24 },
+      { itemId: "potion-health-greater", count: 1, chance: 0.13 },
       { itemId: "warhammer", count: 1, chance: 0.12 },
-      { itemId: "greatsword", count: 1, chance: 0.08 }
+      { itemId: "greatsword", count: 1, chance: 0.09 },
+      { itemId: "curio-silver-chalice", count: 1, chance: 0.1 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/cave-troll-idle.png",
@@ -1155,11 +1370,14 @@ var ENEMIES = {
     moveEvery: 1,
     goldDrop: [20, 35],
     xpReward: 64,
+    uniqueLootPool: ["bloodletter", "dawnbreaker"],
     lootTable: [
-      { itemId: "potion-health", count: 1, chance: 0.25 },
-      { itemId: "chainmail", count: 1, chance: 0.18 },
-      { itemId: "steel-sword", count: 1, chance: 0.14 },
-      { itemId: "bloodletter", count: 1, chance: 0.06 }
+      { itemId: "potion-health", count: 1, chance: 0.1 },
+      { itemId: "potion-health-greater", count: 1, chance: 0.1 },
+      { itemId: "chainmail", count: 1, chance: 0.12 },
+      { itemId: "steel-sword", count: 1, chance: 0.1 },
+      { itemId: "iron-flail", count: 1, chance: 0.09 },
+      { itemId: "scroll-shield-of-faith", count: 1, chance: 0.08 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/black-knight-idle.png",
@@ -1192,22 +1410,23 @@ var ENEMIES = {
   "night-lady": {
     type: "night-lady",
     name: "\u041D\u043E\u0447\u043D\u0430\u044F \u043B\u0435\u0434\u0438",
-    hpMax: 64,
-    damage: { n: 2, d: 8, bonus: 5 },
+    hpMax: 72,
+    damage: { n: 2, d: 8, bonus: 6 },
     defense: 4,
     dex: 14,
-    accuracy: 5,
+    accuracy: 6,
     vision: 9,
     moveEvery: 1,
     goldDrop: [18, 32],
     xpReward: 58,
-    lifesteal: 0.5,
+    lifesteal: 0.55,
+    uniqueLootPool: ["serpent-fang", "bloodletter"],
     lootTable: [
-      { itemId: "potion-health", count: 1, chance: 0.35 },
-      { itemId: "potion-mana", count: 1, chance: 0.2 },
-      { itemId: "cloak-of-evasion", count: 1, chance: 0.18 },
-      { itemId: "serpent-fang", count: 1, chance: 0.1 },
-      { itemId: "scroll-holy-bolt", count: 1, chance: 0.08 }
+      { itemId: "potion-mana", count: 1, chance: 0.1 },
+      { itemId: "potion-mana-greater", count: 1, chance: 0.1 },
+      { itemId: "cloak-of-evasion", count: 1, chance: 0.12 },
+      { itemId: "scroll-holy-bolt", count: 1, chance: 0.08 },
+      { itemId: "scroll-prayer-of-healing", count: 1, chance: 0.08 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/night-lady-idle.png",
@@ -1221,9 +1440,9 @@ var ENEMIES = {
     actions: [
       {
         kind: "blood-bite",
-        chance: 0.25,
+        chance: 0.3,
         cooldown: 2,
-        damageOverride: { n: 2, d: 8, bonus: 6 },
+        damageOverride: { n: 2, d: 8, bonus: 7 },
         damageType: "piercing",
         lifesteal: 1,
         telegraph: "\u041A\u0420\u041E\u0412\u0410\u0412\u042B\u0419 \u0423\u041A\u0423\u0421"
@@ -1234,28 +1453,30 @@ var ENEMIES = {
         hpRatio: 0.5,
         banner: "\u0416\u0410\u0416\u0414\u0410",
         log: "\u041D\u043E\u0447\u043D\u0430\u044F \u043B\u0435\u0434\u0438 \u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0432 \u0436\u0430\u0436\u0434\u0443 \u2014 \u0432\u0430\u043C\u043F\u0438\u0440\u0438\u0437\u043C \u0443\u0441\u0438\u043B\u0438\u0432\u0430\u0435\u0442\u0441\u044F!",
-        thirst: { lifesteal: 0.75, accuracyBonus: 1 }
+        thirst: { lifesteal: 0.85, accuracyBonus: 1 }
       }
     ]
   },
   "labyrinth-minotaur": {
     type: "labyrinth-minotaur",
     name: "\u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440 \u041B\u0430\u0431\u0438\u0440\u0438\u043D\u0442\u0430",
-    hpMax: 105,
-    damage: { n: 3, d: 8, bonus: 5 },
+    hpMax: 118,
+    damage: { n: 3, d: 8, bonus: 6 },
     defense: 6,
     dex: 10,
-    accuracy: 4,
+    accuracy: 5,
     vision: 9,
     moveEvery: 1,
     goldDrop: [40, 70],
     xpReward: 100,
     maxStunTurns: 1,
+    uniqueLootPool: ["bone-crusher", "bloodletter", "dawnbreaker"],
     lootTable: [
-      { itemId: "potion-health", count: 2, chance: 0.55 },
-      { itemId: "warhammer", count: 1, chance: 0.2 },
-      { itemId: "bone-crusher", count: 1, chance: 0.25 },
-      { itemId: "ring-of-might", count: 1, chance: 0.12 }
+      { itemId: "potion-health", count: 1, chance: 0.22 },
+      { itemId: "potion-health-greater", count: 1, chance: 0.16 },
+      { itemId: "warhammer", count: 1, chance: 0.15 },
+      { itemId: "ring-of-might", count: 1, chance: 0.11 },
+      { itemId: "curio-emerald-cluster", count: 1, chance: 0.11 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/labyrinth-minotaur-idle.png",
@@ -1268,17 +1489,17 @@ var ENEMIES = {
     actions: [
       {
         kind: "swing",
-        chance: 0.2,
+        chance: 0.27,
         cooldown: 2,
-        damageMult: 0.45,
+        damageMult: 0.48,
         telegraph: "\u041A\u0420\u0423\u0413\u041E\u0412\u041E\u0419 \u0423\u0414\u0410\u0420"
       },
       {
         kind: "charge",
-        chance: 0.22,
+        chance: 0.31,
         cooldown: 2,
         heavy: true,
-        damageOverride: { n: 3, d: 8, bonus: 6 },
+        damageOverride: { n: 3, d: 8, bonus: 8 },
         damageType: "bludgeoning",
         ignoreDefense: false,
         offBalancePenalty: 3,
@@ -1302,10 +1523,10 @@ var ENEMIES = {
     ignoreDefense: true,
     lootTable: [
       { itemId: "potion-mana", count: 2, chance: 0.55 },
-      { itemId: "archmage-staff", count: 1, chance: 0.18 },
-      { itemId: "void-staff", count: 1, chance: 0.22 },
-      { itemId: "circlet-of-intellect", count: 1, chance: 0.12 },
-      { itemId: "scroll-disintegrate", count: 1, chance: 0.12 }
+      { itemId: "archmage-staff", count: 1, chance: 0.2 },
+      { itemId: "void-staff", count: 1, chance: 0.24 },
+      { itemId: "circlet-of-intellect", count: 1, chance: 0.15 },
+      { itemId: "scroll-disintegrate", count: 1, chance: 0.16 }
     ],
     spritePaths: {
       idle: "/sprites/monsters/crimson-sorcerer-idle.png",
@@ -1362,11 +1583,13 @@ var ENEMIES = {
     goldDrop: [4, 10],
     xpReward: 14,
     lootTable: [
-      { itemId: "rations", count: 1, chance: 0.4 },
-      { itemId: "potion-health", count: 1, chance: 0.25 },
-      { itemId: "potion-mana", count: 1, chance: 0.12 },
+      { itemId: "rations", count: 1, chance: 0.14 },
+      { itemId: "potion-health", count: 1, chance: 0.16 },
+      { itemId: "potion-mana", count: 1, chance: 0.11 },
+      { itemId: "potion-health-greater", count: 1, chance: 0.05 },
       { itemId: "silver-key", count: 1, chance: 0.08 },
-      { itemId: "scroll-smite", count: 1, chance: 0.04 }
+      { itemId: "scroll-smite", count: 1, chance: 0.05 },
+      { itemId: "curio-antique-coin", count: 1, chance: 0.08 }
     ],
     spritePaths: {
       idle: "/sprites/skeleton-idle.png",
@@ -1392,13 +1615,14 @@ var ENEMIES = {
     goldDrop: [40, 80],
     xpReward: 90,
     lootTable: [
-      { itemId: "potion-health", count: 2, chance: 0.6 },
-      { itemId: "iron-shield", count: 1, chance: 0.28 },
-      { itemId: "plate-armor", count: 1, chance: 0.12 },
+      { itemId: "potion-health", count: 2, chance: 0.4 },
+      { itemId: "potion-health-greater", count: 1, chance: 0.18 },
+      { itemId: "iron-shield", count: 1, chance: 0.24 },
+      { itemId: "plate-armor", count: 1, chance: 0.13 },
       { itemId: "bone-crusher", count: 1, chance: 0.2 },
-      { itemId: "amulet-of-vigor", count: 1, chance: 0.14 },
+      { itemId: "amulet-of-vigor", count: 1, chance: 0.13 },
       { itemId: "scroll-disintegrate", count: 1, chance: 0.1 },
-      { itemId: "scroll-resurrection", count: 1, chance: 0.1 }
+      { itemId: "scroll-resurrection", count: 1, chance: 0.09 }
     ],
     spritePaths: {
       idle: "/sprites/golem-idle.png",
@@ -1411,8 +1635,8 @@ var ENEMIES = {
     meleeType: "bludgeoning",
     // massive iron fists
     actions: [
-      { kind: "swing", chance: 0.35, telegraph: "\u0420\u0410\u0417\u041C\u0410\u0425" },
-      { kind: "stun", chance: 0.23, telegraph: "\u041E\u0413\u041B\u0423\u0428\u0410\u042E\u0429\u0418\u0419 \u0423\u0414\u0410\u0420" }
+      { kind: "swing", chance: 0.35, damageMult: 0.5, telegraph: "\u0420\u0410\u0417\u041C\u0410\u0425" },
+      { kind: "stun", chance: 0.23, statusChance: 0.3, statusTurns: 1, telegraph: "\u041E\u0413\u041B\u0423\u0428\u0410\u042E\u0429\u0418\u0419 \u0423\u0414\u0410\u0420" }
     ]
   },
   necromancer: {
@@ -1429,11 +1653,13 @@ var ENEMIES = {
     xpReward: 80,
     backRank: true,
     lootTable: [
-      { itemId: "potion-mana", count: 1, chance: 0.45 },
-      { itemId: "potion-health", count: 1, chance: 0.3 },
-      { itemId: "runed-staff", count: 1, chance: 0.12 },
-      { itemId: "dawnbreaker", count: 1, chance: 0.08 },
-      { itemId: "scroll-venom-bolt", count: 1, chance: 0.18 },
+      { itemId: "potion-mana", count: 1, chance: 0.28 },
+      { itemId: "potion-mana-greater", count: 1, chance: 0.14 },
+      { itemId: "potion-health", count: 1, chance: 0.18 },
+      { itemId: "runed-staff", count: 1, chance: 0.14 },
+      { itemId: "dawnbreaker", count: 1, chance: 0.1 },
+      { itemId: "scroll-arcane-blast", count: 1, chance: 0.1 },
+      { itemId: "scroll-chain-lightning", count: 1, chance: 0.09 },
       { itemId: "silver-key", count: 1, chance: 0.08 }
     ],
     spritePaths: {
@@ -1462,8 +1688,9 @@ var ENEMIES = {
     xpReward: 16,
     lootTable: [
       { itemId: "silver-key", count: 1, chance: 0.1 },
-      { itemId: "potion-health", count: 1, chance: 0.2 },
-      { itemId: "kris-knife", count: 1, chance: 0.06 }
+      { itemId: "potion-health", count: 1, chance: 0.16 },
+      { itemId: "kris-knife", count: 1, chance: 0.08 },
+      { itemId: "curio-rune-tablet", count: 1, chance: 0.07 }
     ],
     spritePaths: {
       idle: "/sprites/goblin-idle.png",
@@ -1489,7 +1716,9 @@ var ENEMIES = {
     goldDrop: [1, 6],
     xpReward: 8,
     lootTable: [
-      { itemId: "rations", count: 1, chance: 0.15 }
+      { itemId: "rations", count: 1, chance: 0.14 },
+      { itemId: "curio-antique-coin", count: 1, chance: 0.05 },
+      { itemId: "scroll-venom-bolt", count: 1, chance: 0.03 }
     ],
     spritePaths: {
       idle: "/sprites/ratgangster_idle.png",
@@ -1542,6 +1771,14 @@ var PROPS = {
     spritePath: "/sprites/props/door-wood-closed.png",
     blocking: false,
     interactive: true
+  },
+  lever: {
+    type: "lever",
+    name: "\u0420\u044B\u0447\u0430\u0433",
+    spritePath: "/sprites/tiles/new-wall-lever-1.png",
+    spritePathOpen: "/sprites/tiles/new-wall-lever-2.png",
+    blocking: false,
+    interactive: true
   }
 };
 
@@ -1558,47 +1795,83 @@ var DIALOGUES = {
       },
       { cond: { questActive: "cat-bargain", flag: "cat-gave-key" }, node: "remind-crimson" },
       { cond: { questActive: "cat-bargain" }, node: "hub" },
-      { cond: { questCompleted: "cat-bargain" }, node: "after-demo" }
+      { cond: { questCompleted: "cat-bargain" }, node: "after-demo" },
+      { cond: { questActive: "echo-in-halls" }, node: "stranger-found" },
+      { cond: { flag: "met-bayun", questInactive: "cat-bargain" }, node: "bargain-pitch" }
     ],
-    start: "intro",
+    start: "bargain-pitch",
     nodes: {
-      intro: {
-        text: "\u041C\u0440\u0440. \u0416\u0438\u0432\u044B\u0435 \u0432 \u044D\u0442\u0438\u0445 \u0437\u0430\u043B\u0430\u0445... \u044D\u0442\u043E \u0440\u0435\u0434\u043A\u043E\u0441\u0442\u044C. \u042F \u0411\u0430\u044E\u043D. \u042F \u0432\u0438\u0434\u0435\u043B \u043A\u0430\u043A \u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D \u0441\u0431\u0440\u043E\u0441\u0438\u043B \u0432\u0430\u0441 \u0432\u043D\u0438\u0437. \u042F \u043F\u043E\u043C\u043E\u0433\u0443 \u0432\u0430\u043C \u0432\u044B\u0431\u0440\u0430\u0442\u044C\u0441\u044F. \u041D\u043E \u0432 \u043E\u0431\u043C\u0435\u043D \u0437\u0430 \u0443\u0441\u043B\u0443\u0433\u0443. \u041F\u0440\u0438\u043D\u0435\u0441\u0438\u0442\u0435 \u043C\u043D\u0435 \u0440\u043E\u0433 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430, \u0438 \u044F \u0434\u0430\u043C \u0432\u0430\u043C \u043E\u0441\u043E\u0431\u044B\u0439 \u043A\u043B\u044E\u0447, \u0447\u0442\u043E \u043E\u0442\u043A\u0440\u043E\u0435\u0442 \u043F\u0443\u0442\u044C \u0434\u0430\u043B\u044C\u0448\u0435.",
+      "stranger-found": {
+        text: "\u041C\u0440\u0440. \u0416\u0438\u0432\u044B\u0435. \u0412 \u044D\u0442\u0438\u0445 \u0437\u0430\u043B\u0430\u0445 \u044D\u0442\u043E \u043F\u043E\u0447\u0442\u0438 \u043D\u0430\u0440\u0443\u0448\u0435\u043D\u0438\u0435 \u044D\u0442\u0438\u043A\u0435\u0442\u0430\u2026 \u0412\u044B \u0441\u043F\u0443\u0441\u0442\u0438\u043B\u0438\u0441\u044C, \u0432\u0435\u0440\u043D\u0435\u0435 \u0432\u0430\u0441 \u0441\u0431\u0440\u043E\u0441\u0438\u043B\u0438. \u042F \u2014 \u0411\u0430\u044E\u043D. \u0417\u043D\u0430\u044E \u0442\u0430\u043A\u0438\u0435 \u0431\u0430\u0439\u043A\u0438, \u0447\u0442\u043E \u0434\u0430\u0436\u0435 \u044D\u0442\u0438 \u0441\u0442\u0435\u043D\u044B \u0441\u0442\u0430\u0440\u0430\u044E\u0442\u0441\u044F \u0438\u0445 \u0437\u0430\u0431\u044B\u0442\u044C. \u0412\u044B \u0438\u0449\u0435\u0442\u0435 \u0432\u044B\u0445\u043E\u0434, \u0438 \u0411\u0430\u044E\u043D \u0442\u043E\u0436\u0435. \u041D\u043E \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u0434\u043E\u0445\u043D\u0438\u0442\u0435. \u0412\u043E\u0437\u044C\u043C\u0438\u0442\u0435 \u044D\u0442\u043E: \u043F\u0440\u0438\u0433\u043E\u0434\u0438\u0442\u0441\u044F \u0432 \u043F\u0443\u0442\u0438.",
+        options: [
+          {
+            text: "\u041A\u0442\u043E \u0442\u044B \u0438 \u0447\u0442\u043E \u0437\u0434\u0435\u0441\u044C \u043F\u0440\u043E\u0438\u0441\u0445\u043E\u0434\u0438\u0442?",
+            to: "stranger-lore"
+          },
+          {
+            text: "\u0421\u043F\u0430\u0441\u0438\u0431\u043E. \u0427\u0442\u043E \u0434\u0430\u043B\u044C\u0448\u0435?",
+            effects: [
+              { kind: "quest-complete", quest: "echo-in-halls" },
+              { kind: "set-flag", flag: "met-bayun" }
+            ],
+            to: "bargain-pitch"
+          }
+        ]
+      },
+      "stranger-lore": {
+        text: "\u041A\u043E\u0442, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0432\u0441\u0435 \u043F\u043E\u043C\u043D\u0438\u0442. \u0421\u0442\u0430\u0440\u044B\u0439 \u043A\u043E\u0442.. \u0411\u0430\u0448\u043D\u044F \u0432\u0441\u0435\u0433\u0434\u0430 \u0431\u044B\u043B\u0430 \u043E\u0431\u0438\u0442\u0430\u0435\u043C\u0430. \u041A\u043E\u043B\u0434\u0443\u043D \u043D\u0430\u0432\u0435\u0440\u0445\u0443 \u043D\u0435 \u043B\u044E\u0431\u0438\u0442 \u0441\u0443\u0435\u0442\u0443 \u0438 \u0433\u043E\u0441\u0442\u0435\u0439. \u041E\u043D \xAB\u043D\u0430\u0432\u043E\u0434\u0438\u0442 \u043F\u043E\u0440\u044F\u0434\u043E\u043A\xBB \u2014 \u0441\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u0435\u0442 \u043D\u0435\u0443\u0433\u043E\u0434\u043D\u044B\u0445 \u0432\u043D\u0438\u0437. \u0412\u044B \u043D\u0435 \u043F\u0435\u0440\u0432\u044B\u0435 \u0437\u0434\u0435\u0441\u044C. \u041D\u043E \u0440\u0435\u0434\u043A\u0438\u0435 \u0434\u043E\u0445\u043E\u0434\u044F\u0442 \u0434\u043E \u043C\u0435\u043D\u044F... \u041E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435\u2026 \u043E\u0441\u0442\u0430\u043D\u043A\u0438 \u0432 \u043A\u0430\u0442\u0430\u043A\u043E\u043C\u0431\u0430\u0445 \u0440\u0430\u0441\u0441\u043A\u0430\u0436\u0443\u0442 \u0431\u043E\u043B\u044C\u0448\u0435, \u0447\u0435\u043C \u044F.",
+        options: [
+          {
+            text: "\u041F\u043E\u043D\u044F\u043B. \u0427\u0442\u043E \u0434\u0430\u043B\u044C\u0448\u0435?",
+            effects: [
+              { kind: "quest-complete", quest: "echo-in-halls" },
+              { kind: "set-flag", flag: "met-bayun" }
+            ],
+            to: "bargain-pitch"
+          }
+        ]
+      },
+      "bargain-pitch": {
+        text: "\u0415\u0441\u0442\u044C \u0434\u0432\u0435\u0440\u044C \u0432 \u0427\u0435\u0440\u0442\u043E\u0433 \u041A\u043E\u043B\u0434\u0443\u043D\u0430. \u041A\u043B\u044E\u0447 \u043A\u043E\u0442 \u0434\u0430\u0441\u0442. \u041D\u043E \u043D\u0435 \u0434\u0430\u0440\u043E\u043C. \u0412 \u0441\u0435\u0432\u0435\u0440\u043D\u044B\u0445 \u043A\u0430\u0437\u0435\u043C\u0430\u0442\u0430\u0445 \u0435\u0441\u0442\u044C \u042F\u043C\u0430; \u0442\u0430\u043C \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440. \u041F\u0440\u0438\u043D\u0435\u0441\u0438\u0442\u0435 \u0435\u0433\u043E \u0440\u043E\u0433 \u0438 \u043F\u0443\u0442\u044C \u043E\u0442\u043A\u0440\u043E\u0435\u0442\u0441\u044F. \u041D\u0430 \u044E\u0433\u0435 \u0417\u0430\u043B\u044B \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445. \u0418\u0441\u0441\u043B\u0435\u0434\u0443\u0439\u0442\u0435 \u0438\u0445 \u0432 \u043F\u043E\u0438\u0441\u043A\u0430\u0445 \u0434\u043E\u0431\u044B\u0447\u0438.",
         options: [
           {
             text: "\u0411\u0435\u0440\u0443\u0441\u044C.",
             effects: [{ kind: "quest-start", quest: "cat-bargain" }],
             to: "accept"
           },
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0443 \u0442\u0435\u0431\u044F \u043F\u0440\u043E\u0434\u0430\u0451\u0442\u0441\u044F?", effects: [{ kind: "open-trade" }], to: "end" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
           { text: "\u041A\u0442\u043E \u0442\u044B?", to: "about-self" },
           { text: "(\u041E\u0442\u043E\u0439\u0442\u0438)", to: "end" }
         ]
       },
       accept: {
-        text: "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u0434\u0432\u0435\u0440\u044C \u0432\u0435\u0434\u0451\u0442 \u0432 \u041A\u0430\u0437\u0435\u043C\u0430\u0442\u044B \u0438 \u043A \u042F\u043C\u0435. \u0421\u0432\u0430\u043B\u0438\u0442\u0435 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430, \u043F\u0440\u0438\u043D\u0435\u0441\u0438\u0442\u0435 \u0440\u043E\u0433. \u042E\u0433 \u2014 \u0417\u0430\u043B\u044B \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445, \u0442\u0430\u043C \u043C\u043E\u0438 \u043C\u0435\u043B\u043A\u0438\u0435 \u043F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u044F.",
+        text: "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u0434\u0432\u0435\u0440\u044C \u0432\u0435\u0434\u0435\u0442 \u0432 \u041A\u0430\u0437\u0435\u043C\u0430\u0442\u044B, \u0442\u0430\u043C \u0435\u0441\u0442\u044C \u042F\u043C\u0430. \u041E\u0434\u043E\u043B\u0435\u0439\u0442\u0435 \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430 \u0438 \u043F\u0440\u0438\u043D\u0435\u0441\u0438\u0442\u0435 \u043A\u043E\u0442\u0443 \u0435\u0433\u043E \u0440\u043E\u0433. \u041D\u0430 \u044E\u0433\u0435 \u0417\u0430\u043B\u044B \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445: \u0442\u0430\u043C \u0442\u0430\u0439\u043D\u0438\u043A \u0438 \u0422\u0438\u0445\u0430\u044F \u041D\u0438\u0448\u0430.",
         options: [
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
+          { text: "\u0422\u043E\u0440\u0433\u043E\u0432\u0430\u0442\u044C.", effects: [{ kind: "open-trade" }], to: "end" },
           { text: "\u0418\u0434\u0443.", to: "end" }
         ]
       },
       hub: {
-        text: "\u041D\u0443? \u042F \u0432\u0438\u0436\u0443, \u0447\u0442\u043E \u0440\u043E\u0433\u0430 \u0443 \u0432\u0430\u0441 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u0418\u043B\u0438 \u0445\u043E\u0442\u0438\u0442\u0435 \u043F\u043E\u0441\u043B\u0443\u0448\u0430\u0442\u044C \u0431\u0430\u0439\u043A\u0438?",
+        text: "\u041D\u0443? \u0420\u043E\u0433\u0430 \u0443 \u0432\u0430\u0441 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u0418\u043B\u0438 \u0445\u043E\u0442\u0438\u0442\u0435 \u043F\u043E\u0441\u043B\u0443\u0448\u0430\u0442\u044C \u0431\u0430\u0439\u043A\u0438?",
         options: [
           { text: "\u041D\u0430\u043F\u043E\u043C\u043D\u0438 \u043F\u0440\u043E \u042F\u043C\u0443.", to: "remind-horn" },
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
+          { text: "\u0422\u043E\u0440\u0433\u043E\u0432\u0430\u0442\u044C.", effects: [{ kind: "open-trade" }], to: "end" },
           { text: "(\u041E\u0442\u043E\u0439\u0442\u0438)", to: "end" }
         ]
       },
       "remind-horn": {
-        text: "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u0434\u0432\u0435\u0440\u044C \u2014 \u0432 \u041A\u0430\u0437\u0435\u043C\u0430\u0442\u044B, \u043E\u0442\u0442\u0443\u0434\u0430 \u043A \u042F\u043C\u0435. \u042E\u0436\u043D\u0430\u044F \u2014 \u0432 \u0417\u0430\u043B\u044B \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445, \u0435\u0441\u043B\u0438 \u043E\u0445\u043E\u0442\u0430 \u043D\u0430 \u043F\u043E\u0431\u043E\u0447\u043D\u044B\u0435 \u0434\u0435\u043B\u0438\u0448\u043A\u0438.",
+        text: "\u0418\u0434\u0438\u0442\u0435 \u043D\u0430 \u0441\u0435\u0432\u0435\u0440 \u0432 \u043A\u0430\u0437\u0435\u043C\u0430\u0442\u044B, \u0442\u0430\u043C \u043D\u0430\u0439\u0434\u0438\u0442\u0435 \u042F\u043C\u0443. \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440, \u0435\u0433\u043E \u0440\u043E\u0433, \u043F\u043E\u0442\u043E\u043C \u043E\u0431\u0440\u0430\u0442\u043D\u043E \u043A \u043A\u043E\u0442\u0443. \u041D\u0430 \u044E\u0433\u0435 \u0417\u0430\u043B\u044B \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445, \u0442\u0430\u043C \u0432\u0430\u0441 \u0436\u0434\u0435\u0442 \u0434\u043E\u0431\u044B\u0447\u0430.",
         options: [
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
+          { text: "\u0422\u043E\u0440\u0433\u043E\u0432\u0430\u0442\u044C.", effects: [{ kind: "open-trade" }], to: "end" },
           { text: "\u0418\u0434\u0443.", to: "end" }
         ]
       },
       "sides-menu": {
-        text: "\u042D\u0442\u043E \u043C\u0435\u0441\u0442\u043E \u043F\u043E\u043B\u043D\u043E \u0442\u0430\u0439\u043D. \u0421\u043B\u0443\u0448\u0430\u0439.",
+        text: "\u042D\u0442\u043E \u043C\u0435\u0441\u0442\u043E \u043F\u043E\u043B\u043D\u043E \u0442\u0430\u0439\u043D. \u0421\u043B\u0443\u0448\u0430\u0439\u0442\u0435.",
         options: [
           {
             text: "\u041F\u0440\u043E \u0442\u0430\u0439\u043D\u0438\u043A \u0438\u0441\u043A\u0430\u0442\u0435\u043B\u044F.",
@@ -1642,7 +1915,7 @@ var DIALOGUES = {
         ]
       },
       "side-cache": {
-        text: "\u0412 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445 \u0435\u0441\u0442\u044C \u0441\u0443\u043D\u0434\u0443\u043A \u043F\u043E\u0433\u0438\u0431\u0448\u0435\u0433\u043E. \u0417\u0430\u043C\u043E\u043A \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439. \u041E\u0431\u0435\u0437\u0432\u0440\u0435\u0434\u0438\u0442\u0435 \u2014 \u0434\u043E\u0431\u044B\u0447\u0430 \u0432\u0430\u0448\u0430.",
+        text: "\u0412 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445 \u0435\u0441\u0442\u044C \u0441\u0443\u043D\u0434\u0443\u043A. \u0417\u0430\u043C\u043E\u043A \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439. \u041E\u0431\u0435\u0437\u0432\u0440\u0435\u0434\u044C\u0442\u0435 \u0438 \u0434\u043E\u0431\u044B\u0447\u0430 \u0432\u0430\u0448\u0430.",
         options: [
           {
             text: "\u0417\u0430\u043F\u043E\u043C\u043D\u044E.",
@@ -1653,11 +1926,11 @@ var DIALOGUES = {
         ]
       },
       "side-cache-remind": {
-        text: "\u0421\u0443\u043D\u0434\u0443\u043A \u0432\u0441\u0451 \u0435\u0449\u0451 \u0432 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445. \u041E\u043F\u0430\u0441\u043D\u044B\u0439. \u041D\u0435 \u0442\u043E\u0440\u043E\u043F\u0438\u0442\u0435\u0441\u044C \u0441 \u043E\u0442\u043C\u044B\u0447\u043A\u043E\u0439.",
+        text: "\u0421\u0443\u043D\u0434\u0443\u043A \u0432\u0441\u0451 \u0435\u0449\u0451 \u0432 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445. \u041E\u043F\u0430\u0441\u043D\u044B\u0439.",
         options: [{ text: "\u042F\u0441\u043D\u043E.", to: "sides-menu" }]
       },
       "side-cache-done": {
-        text: "\u0422\u0430\u0439\u043D\u0438\u043A \u043F\u0443\u0441\u0442. \u0425\u043E\u0440\u043E\u0448\u043E: \u0431\u043E\u043B\u044C\u0448\u0435 \u043E\u043D \u043D\u0438\u043A\u043E\u0433\u043E \u043D\u0435 \u0443\u0431\u044C\u0435\u0442.",
+        text: "\u0422\u0430\u0439\u043D\u0438\u043A \u043F\u0443\u0441\u0442. \u0425\u043E\u0440\u043E\u0448\u043E: \u0431\u043E\u043B\u044C\u0448\u0435 \u0441\u0443\u043D\u0434\u0443\u043A \u043D\u0438\u043A\u043E\u0433\u043E \u043D\u0435 \u0443\u0431\u044C\u0435\u0442.",
         options: [{ text: "\u0410\u0433\u0430.", to: "sides-menu" }]
       },
       "side-niche": {
@@ -1680,14 +1953,14 @@ var DIALOGUES = {
         options: [{ text: "\u0414\u0430.", to: "sides-menu" }]
       },
       "about-self": {
-        text: "\u041A\u043E\u0442 \u0411\u0430\u044E\u043D. \u0417\u043D\u0430\u044E \u0431\u0430\u0439\u043A\u0438, \u0434\u0432\u0435\u0440\u0438, \u043A\u043E\u0441\u0442\u0440\u044B \u0438 \u043C\u043D\u043E\u0433\u0438\u0445 \u0433\u0435\u0440\u043E\u0435\u0432.",
+        text: "\u041A\u043E\u0442 \u0411\u0430\u044E\u043D. \u041F\u043E\u043C\u043D\u044E \u0431\u0430\u0439\u043A\u0438, \u0438\u043C\u0435\u043D\u0430 \u0438 \u043E\u0431\u0435\u0449\u0430\u043D\u0438\u044F.",
         options: [
-          { text: "\u041A \u0434\u0435\u043B\u0443.", to: "intro" },
+          { text: "\u041A \u0434\u0435\u043B\u0443.", to: "bargain-pitch" },
           { text: "(\u041E\u0442\u043E\u0439\u0442\u0438)", to: "end" }
         ]
       },
       "give-key": {
-        text: "\u0420\u043E\u0433 \u043F\u0430\u0445\u043D\u0435\u0442 \u043A\u0440\u043E\u0432\u044C\u044E. \u041A\u043E\u0442 \u0434\u0435\u0440\u0436\u0438\u0442 \u0441\u043B\u043E\u0432\u043E. \u041A\u043B\u044E\u0447 \u043E\u0442 \u0427\u0435\u0440\u0442\u043E\u0433\u0430 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u041C\u0430\u0441\u043A\u0438 \u2014 \u0432\u0430\u0448. \u041F\u0435\u0440\u0435\u0434 \u0434\u0432\u0435\u0440\u044C\u044E \u043A\u043E\u0441\u0442\u0451\u0440, \u043E\u0442\u0434\u043E\u0445\u043D\u0438\u0442\u0435 \u0445\u043E\u0440\u043E\u0448\u043E.",
+        text: "\u0420\u043E\u0433 \u0443 \u0432\u0430\u0441. \u041A\u043E\u0442 \u0434\u0435\u0440\u0436\u0438\u0442 \u0441\u043B\u043E\u0432\u043E. \u041A\u043B\u044E\u0447 \u043E\u0442 \u0427\u0435\u0440\u0442\u043E\u0433\u0430 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u0432\u0430\u0448. \u041F\u0435\u0440\u0435\u0434 \u0434\u0432\u0435\u0440\u044C\u044E \u043A\u043E\u0441\u0442\u0451\u0440, \u043E\u0442\u0434\u043E\u0445\u043D\u0438\u0442\u0435 \u0445\u043E\u0440\u043E\u0448\u043E.",
         options: [
           {
             text: "(\u041E\u0442\u0434\u0430\u0442\u044C \u0440\u043E\u0433, \u0432\u0437\u044F\u0442\u044C \u043A\u043B\u044E\u0447)",
@@ -1702,34 +1975,28 @@ var DIALOGUES = {
         ]
       },
       "remind-crimson": {
-        text: "\u041A\u043B\u044E\u0447 \u0443 \u0432\u0430\u0441. \u0427\u0435\u0440\u0442\u043E\u0433 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u041C\u0430\u0441\u043A\u0438 \u2014 \u0437\u0430 \u043A\u043B\u044B\u043A\u0430\u0441\u0442\u043E\u0439 \u0434\u0432\u0435\u0440\u044C\u044E \u0443 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0433\u043E \u043A\u043E\u0441\u0442\u0440\u0430.",
+        text: "\u041A\u043B\u044E\u0447 \u0443 \u0432\u0430\u0441. \u0427\u0435\u0440\u0442\u043E\u0433 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u0437\u0430 \u043A\u043B\u044B\u043A\u0430\u0441\u0442\u043E\u0439 \u0434\u0432\u0435\u0440\u044C\u044E \u043D\u0430 \u0432\u043E\u0441\u0442\u043E\u043A\u0435.",
         options: [
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
+          { text: "\u0422\u043E\u0440\u0433\u043E\u0432\u0430\u0442\u044C.", effects: [{ kind: "open-trade" }], to: "end" },
           { text: "\u0418\u0434\u0443.", to: "end" }
         ]
       },
       reward: {
-        text: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D \u043F\u0430\u043B. \u042D\u0442\u043E \u0435\u0449\u0435 \u043D\u0435 \u0432\u044B\u0445\u043E\u0434. \u041D\u043E \u0432\u044B \u043F\u0435\u0440\u0432\u044B\u0435, \u043A\u0442\u043E \u0434\u043E\u0448\u0451\u043B \u0442\u0430\u043A \u0434\u0430\u043B\u0435\u043A\u043E. \u0412\u043E\u0437\u044C\u043C\u0438\u0442\u0435 \u043F\u043B\u0430\u0442\u0443. \u041E\u0442\u0434\u044B\u0445\u0430\u0439\u0442\u0435.",
+        text: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u041A\u043E\u043B\u0434\u0443\u043D \u043F\u0430\u043B. \u042D\u0442\u043E \u0435\u0449\u0435 \u043D\u0435 \u0432\u0441\u0435. \u041D\u043E \u0432\u044B \u043F\u0435\u0440\u0432\u044B\u0435, \u043A\u0442\u043E \u0434\u043E\u0448\u0451\u043B \u0442\u0430\u043A \u0434\u0430\u043B\u0435\u043A\u043E. \u0412\u043E\u0437\u044C\u043C\u0438\u0442\u0435 \u043F\u043B\u0430\u0442\u0443. \u041E\u0442\u0434\u044B\u0445\u0430\u0439\u0442\u0435.",
         options: [
           {
-            text: "\u0421\u043F\u0430\u0441\u0438\u0431\u043E, \u043A\u043E\u0442.",
-            effects: [
-              { kind: "quest-complete", quest: "cat-bargain" },
-              { kind: "set-flag", flag: "demo-won" }
-            ],
-            to: "demo-win"
+            text: "\u0421\u043F\u0430\u0441\u0438\u0431\u043E, \u041A\u043E\u0442.",
+            effects: [{ kind: "quest-complete", quest: "cat-bargain" }],
+            to: "after-demo"
           }
         ]
       },
-      "demo-win": {
-        speaker: "narration",
-        text: "\u0414\u0435\u043C\u043E \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043E. \u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0435\u043D\u0438\u0435 \u2014 \u0441\u043A\u043E\u0440\u043E.",
-        options: [{ text: "(\u041A\u0438\u0432\u043D\u0443\u0442\u044C)", to: "end" }]
-      },
       "after-demo": {
-        text: "\u0421\u043F\u0438\u0442\u0435 \u0443 \u043A\u043E\u0441\u0442\u0440\u0430. \u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0435 \u044D\u0442\u0430\u0436\u0438 \u0441\u043A\u043E\u0440\u043E \u043E\u0442\u043A\u0440\u043E\u044E\u0442\u0441\u044F.",
+        text: "\u0421\u043F\u0438\u0442\u0435 \u0443 \u043A\u043E\u0441\u0442\u0440\u0430. \u0414\u0430\u043B\u044C\u0448\u0435 \u043F\u0443\u0442\u044C \u0443\u0445\u043E\u0434\u0438\u0442 \u0432 \u043D\u0438\u0436\u043D\u0438\u0435 \u043F\u0440\u0435\u0434\u0435\u043B\u044B \u0431\u0430\u0448\u043D\u0438.",
         options: [
-          { text: "\u0427\u0442\u043E \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C?", to: "sides-menu" },
+          { text: "\u0427\u0442\u043E \u0442\u044B \u0435\u0449\u0451 \u0437\u043D\u0430\u0435\u0448\u044C, \u041A\u043E\u0442?", to: "sides-menu" },
+          { text: "\u0422\u043E\u0440\u0433\u043E\u0432\u0430\u0442\u044C.", effects: [{ kind: "open-trade" }], to: "end" },
           { text: "(\u041E\u0442\u043E\u0439\u0442\u0438)", to: "end" }
         ]
       }
@@ -1739,49 +2006,60 @@ var DIALOGUES = {
 
 // src/data/quests.ts
 var QUESTS = {
+  "echo-in-halls": {
+    id: "echo-in-halls",
+    type: "main",
+    title: "\u042D\u0445\u043E \u0432 \u0437\u0430\u043B\u0430\u0445",
+    summary: "\u0412\u044B \u043E\u0447\u043D\u0443\u043B\u0438\u0441\u044C \u043D\u0430 \u0441\u0430\u043C\u043E\u043C \u0434\u043D\u0435 \u0431\u0430\u0448\u043D\u0438. \u0417\u0430\u043B\u044B \u0432\u043E\u043A\u0440\u0443\u0433 \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u043D\u043E \u043D\u0435 \u043F\u0443\u0441\u0442\u044B. \u0423\u0437\u043D\u0430\u0439\u0442\u0435, \u0447\u0442\u043E \u0437\u0434\u0435\u0441\u044C \u043F\u0440\u043E\u0438\u0441\u0445\u043E\u0434\u0438\u0442, \u0438 \u043D\u0430\u0439\u0434\u0438\u0442\u0435 \u043A\u043E\u0433\u043E-\u043D\u0438\u0431\u0443\u0434\u044C \u0436\u0438\u0432\u043E\u0433\u043E.",
+    stages: [{
+      objective: "\u0423\u0437\u043D\u0430\u0439\u0442\u0435, \u0447\u0442\u043E \u043F\u0440\u043E\u0438\u0441\u0445\u043E\u0434\u0438\u0442 \u2014 \u0438 \u043D\u0430\u0439\u0434\u0438\u0442\u0435 \u043A\u043E\u0433\u043E-\u0442\u043E \u0436\u0438\u0432\u043E\u0433\u043E."
+    }],
+    reward: { items: [{ itemId: "elixir-revive", count: 1 }] },
+    completionLore: "\u0412\u044B \u0432\u0441\u0442\u0440\u0435\u0442\u0438\u043B\u0438 \u0441\u0442\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u041A\u043E\u0442\u0430. \u041D\u043E \u043E\u043D \u043F\u043E\u0445\u043E\u0436\u0435 \u043D\u0435 \u0430\u0433\u0440\u0435\u0441\u0441\u0438\u0432\u0435\u043D \u0438 \u0447\u0442\u043E-\u0442\u043E \u0437\u043D\u0430\u0435\u0442."
+  },
   "cat-bargain": {
     id: "cat-bargain",
     type: "main",
     title: "\u0423\u0433\u043E\u0432\u043E\u0440 \u0441 \u043A\u043E\u0442\u043E\u043C",
-    summary: "\u0411\u0430\u044E\u043D \u043E\u0431\u0435\u0449\u0430\u0435\u0442 \u043A\u043B\u044E\u0447 \u043A \u0427\u0435\u0440\u0442\u043E\u0433\u0443 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u041C\u0430\u0441\u043A\u0438 \u0437\u0430 \u0440\u043E\u0433 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430 \u0438\u0437 \u042F\u043C\u044B.",
+    summary: "\u0411\u0430\u044E\u043D \u043E\u0431\u0435\u0449\u0430\u0435\u0442 \u043A\u043B\u044E\u0447 \u043A \u0427\u0435\u0440\u0442\u043E\u0433\u0443 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u0437\u0430 \u0440\u043E\u0433 \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430.",
     stages: [
       {
-        objective: "\u0414\u043E\u0431\u0443\u0434\u044C\u0442\u0435 \u0440\u043E\u0433 \u043C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430 \u0432 \u042F\u043C\u0435 \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430.",
+        objective: "\u0414\u043E\u0431\u0443\u0434\u044C\u0442\u0435 \u0440\u043E\u0433 \u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440\u0430 \u0432 \u042F\u043C\u0435.",
         mapPin: { mapId: "m1-minotaur", x: 10, y: 5, label: "\u041C\u0438\u043D\u043E\u0442\u0430\u0432\u0440" }
       },
       {
         objective: "\u0412\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u043A \u0411\u0430\u044E\u043D\u0443 \u0437\u0430 \u043A\u043B\u044E\u0447\u043E\u043C.",
-        lore: "\u0420\u043E\u0433 \u0445\u043E\u043B\u043E\u0434\u0438\u0442 \u043B\u0430\u0434\u043E\u043D\u044C. \u041A\u043E\u0442 \u0436\u0434\u0451\u0442.",
+        lore: "\u0420\u043E\u0433 \u0443 \u043D\u0430\u0441. \u041A\u043E\u0442 \u0436\u0434\u0451\u0442.",
         mapPin: { mapId: "m1-bayun", x: 13, y: 8, label: "\u0411\u0430\u044E\u043D" }
       },
       {
-        objective: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0427\u0435\u0440\u0442\u043E\u0433 \u041A\u043E\u043B\u0434\u0443\u043D\u0430 \u041C\u0430\u0441\u043A\u0438 \u0438 \u0441\u0432\u0435\u0440\u0433\u043D\u0438\u0442\u0435 \u0411\u0430\u0433\u0440\u043E\u0432\u043E\u0433\u043E \u043A\u043E\u043B\u0434\u0443\u043D\u0430.",
-        lore: "\u041A\u043B\u044E\u0447 \u0411\u0430\u044E\u043D\u0430 \u0443 \u0432\u0430\u0441. \u0417\u0430 \u0434\u0432\u0435\u0440\u044C\u044E \u2014 \u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D \u0438 \u0435\u0433\u043E \u0441\u0442\u0440\u0430\u0436\u0430.",
-        mapPin: { mapId: "m1-crimson", x: 8, y: 15, label: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D" }
+        objective: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0427\u0435\u0440\u0442\u043E\u0433 \u0438 \u0441\u0432\u0435\u0440\u0433\u043D\u0438\u0442\u0435 \u0411\u0430\u0433\u0440\u043E\u0432\u043E\u0433\u043E \u041A\u043E\u043B\u0434\u0443\u043D\u0430.",
+        lore: "\u041A\u043B\u044E\u0447 \u0411\u0430\u044E\u043D\u0430 \u0443 \u043D\u0430\u0441. \u0417\u0430 \u0434\u0432\u0435\u0440\u044C\u044E \u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u041A\u043E\u043B\u0434\u0443\u043D \u0438 \u0435\u0433\u043E \u0441\u0442\u0440\u0430\u0436\u0430.",
+        mapPin: { mapId: "m1-crimson", x: 8, y: 15, label: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u041A\u043E\u043B\u0434\u0443\u043D" }
       }
     ],
     reward: { gold: 80, xp: 70, items: [{ itemId: "elixir-revive", count: 1 }, { itemId: "potion-health", count: 2 }, { itemId: "potion-mana", count: 1 }] },
-    completionLore: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u043B\u0434\u0443\u043D \u043F\u0430\u043B. \u0412\u044B \u043F\u0435\u0440\u0432\u044B\u0435 \u0437\u0430 \u0432\u0435\u043A, \u043A\u0442\u043E \u0434\u043E\u0448\u0451\u043B \u0442\u0430\u043A \u0434\u0430\u043B\u0435\u043A\u043E."
+    completionLore: "\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u041A\u043E\u043B\u0434\u0443\u043D \u043F\u0430\u043B. \u041C\u044B \u043F\u0435\u0440\u0432\u044B\u0435 \u0437\u0430 \u0432\u0435\u043A\u0430, \u043A\u0442\u043E \u0434\u043E\u0448\u0451\u043B \u0442\u0430\u043A \u0434\u0430\u043B\u0435\u043A\u043E."
   },
   "hidden-cache": {
     id: "hidden-cache",
     type: "side",
     title: "\u0422\u0430\u0439\u043D\u0438\u043A \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439",
-    summary: "\u0411\u0430\u044E\u043D \u0443\u043A\u0430\u0437\u0430\u043B \u043D\u0430 \u0441\u0443\u043D\u0434\u0443\u043A \u0432 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445 \u2014 \u0437\u0430\u043F\u0435\u0440\u0442 \u0438 \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439. \u0414\u043E\u0431\u044B\u0447\u0430 \u0432\u0430\u0448\u0430, \u0435\u0441\u043B\u0438 \u0432\u0441\u043A\u0440\u043E\u0435\u0442\u0435.",
+    summary: "\u0411\u0430\u044E\u043D \u0443\u043A\u0430\u0437\u0430\u043B \u043D\u0430 \u0441\u0443\u043D\u0434\u0443\u043A \u0432 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445. \u041E\u043D \u0437\u0430\u043F\u0435\u0440\u0442 \u0438 \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439.",
     stages: [{
       objective: "\u041D\u0430\u0439\u0434\u0438\u0442\u0435 \u0438 \u0432\u0441\u043A\u0440\u043E\u0439\u0442\u0435 \u0441\u0443\u043D\u0434\u0443\u043A \u0441 \u043B\u043E\u0432\u0443\u0448\u043A\u043E\u0439 \u0432 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445.",
       mapPin: { mapId: "m1-scales", x: 25, y: 4, label: "\u0422\u0430\u0439\u043D\u0438\u043A" }
     }],
     reward: { gold: 40, xp: 20, items: [{ itemId: "temple-mace", count: 1 }] },
-    completionLore: "\u0421\u0440\u0435\u0434\u0438 \u0434\u043E\u0431\u044B\u0447\u0438 \u2014 \u0438\u0441\u0442\u043B\u0435\u0432\u0448\u0438\u0439 \u0434\u043D\u0435\u0432\u043D\u0438\u043A. \u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043E\u0431\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F: \xAB\u2026\u043E\u043D\u043E \u0441\u043B\u044B\u0448\u0438\u0442 \u0448\u0430\u0433\u0438\xBB."
+    completionLore: "\u0421\u0440\u0435\u0434\u0438 \u0434\u043E\u0431\u044B\u0447\u0438 \u0438\u0441\u0442\u043B\u0435\u0432\u0448\u0438\u0439 \u0434\u043D\u0435\u0432\u043D\u0438\u043A. \u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043E\u0431\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F: \xAB\u2026\u043E\u043D\u043E \u0441\u043B\u044B\u0448\u0438\u0442 \u043C\u043E\u0438 \u0448\u0430\u0433\u0438\u2026\xBB."
   },
   "quiet-niche": {
     id: "quiet-niche",
     type: "side",
     title: "\u0428\u0451\u043F\u043E\u0442 \u0432 \u043D\u0438\u0448\u0435",
-    summary: "\u0412 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445 \u0435\u0441\u0442\u044C \u0422\u0438\u0445\u0430\u044F \u041D\u0438\u0448\u0430. \u0411\u0430\u044E\u043D \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u0435\u0442: \u0442\u043E\u0442, \u043A\u0442\u043E \u0436\u0438\u0432\u0451\u0442 \u0442\u0430\u043C, \u043F\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u043A\u0440\u043E\u0432\u044C\u044E \u2014 \u0431\u0435\u0439\u0442\u0435 \u043D\u0430\u0432\u0435\u0440\u043D\u044F\u043A\u0430.",
+    summary: "\u0412 \u0417\u0430\u043B\u0430\u0445 \u0427\u0435\u0448\u0443\u0439\u0447\u0430\u0442\u044B\u0445 \u0435\u0441\u0442\u044C \u0422\u0438\u0445\u0430\u044F \u041D\u0438\u0448\u0430. \u0411\u0430\u044E\u043D \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u0435\u0442: \u0442\u0430, \u043A\u0442\u043E \u0436\u0438\u0432\u0451\u0442 \u0442\u0430\u043C, \u043F\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u043A\u0440\u043E\u0432\u044C\u044E.",
     stages: [{
-      objective: "\u041F\u043E\u0431\u0435\u0434\u0438\u0442\u0435 \u0442\u0443, \u0447\u0442\u043E \u0448\u0435\u043F\u0447\u0435\u0442 \u0432 \u0422\u0438\u0445\u043E\u0439 \u041D\u0438\u0448\u0435.",
+      objective: "\u041F\u043E\u0431\u0435\u0434\u0438\u0442\u0435 \u0442\u0443, \u0447\u0442\u043E \u043E\u0431\u0438\u0442\u0430\u0435\u0442 \u0432 \u0422\u0438\u0445\u043E\u0439 \u041D\u0438\u0448\u0435.",
       mapPin: { mapId: "m1-scales", x: 35, y: 26, label: "\u0422\u0438\u0445\u0430\u044F \u041D\u0438\u0448\u0430" }
     }],
     reward: {

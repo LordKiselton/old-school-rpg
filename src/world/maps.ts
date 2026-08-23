@@ -150,6 +150,7 @@ export const BIOMES: Record<string, BiomeTileset> = {
       weapons: '/sprites/tiles/wall-stone-weapons.png',
       shelf: '/sprites/tiles/wall-stone-shelf.png',
       grille: '/sprites/tiles/wall-stone-grille.png',
+      grilleEyes: '/sprites/tiles/wall-stone-grille-eyes.png',
       relief: '/sprites/tiles/wall-stone-relief.png',
       lever: '/sprites/tiles/new-wall-lever-1.png',
       leverOpen: '/sprites/tiles/new-wall-lever-2.png',

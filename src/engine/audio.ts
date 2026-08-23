@@ -138,6 +138,14 @@ const TICK_MS = 50;
 export type SfxFlowTag = 'stinger' | 'celebration' | 'rest';
 
 const trackedByTag = new Map<SfxFlowTag, Set<HTMLAudioElement>>();
+
+/** Active dungeon presence one-shots (monster whispers) — faded out on combat entry. */
+type ExplorationVoice = { el: HTMLAudioElement; gainNode: GainNode | null };
+const explorationVoices = new Set<ExplorationVoice>();
+
+/** Fade whispers out when a fight starts so they don't stack on combat SFX. */
+export const PRESENCE_COMBAT_FADE_MS = 450;
+
 let musicFlowBlocked = false;
 let pendingMusicId: MusicId | null = null;
 let pendingMusicCancel: (() => void) | null = null;
@@ -169,8 +177,12 @@ let unlockBound = false;
 let manifestLoaded = false;
 
 const cache = new Map<MusicId, HTMLAudioElement>();
-/** Preloaded one-shot templates — clone on play for low-latency overlap. */
-const sfxWarm = new Map<string, HTMLAudioElement>();
+/** Preloaded one-shot pool per URL — reuse voices instead of cold `new Audio`. */
+const sfxWarm = new Map<string, HTMLAudioElement[]>();
+/** Overlap budget (steps, rapid hits). */
+const SFX_POOL = 3;
+/** `HTMLMediaElement.HAVE_CURRENT_DATA` — skip play until buffered (avoids deferred bursts). */
+const SFX_HAVE_DATA = 2;
 /** Content hash per library path — busts browser cache after sound-tool replace. */
 let pathBust = new Map<string, string>();
 
@@ -221,13 +233,13 @@ function getAudioCtx(): AudioContext {
  * gain ≤ 1 → element.volume; gain > 1 → Web Audio GainNode (can clip loud files).
  * Optional stereo pan (−1..1) always routes through Web Audio.
  */
-function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: number): void {
+function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: number): GainNode | null {
   const g = Math.max(0, linearGain);
   const usePan = pan != null && Number.isFinite(pan);
   if (!usePan && g <= 1) {
     el.volume = g;
     void el.play().catch(() => {});
-    return;
+    return null;
   }
   el.volume = 1;
   try {
@@ -245,25 +257,95 @@ function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: numbe
       src.connect(gainNode);
       gainNode.connect(ctx.destination);
     }
+    void el.play().catch(() => {});
+    return gainNode;
   } catch {
     // Element already routed, or AudioContext unavailable — fall back to max HTML volume.
     el.volume = Math.min(1, g);
+    void el.play().catch(() => {});
+    return null;
   }
-  void el.play().catch(() => {});
+}
+
+function ensureSfxPool(url: string): HTMLAudioElement[] {
+  let pool = sfxWarm.get(url);
+  if (!pool) {
+    pool = [];
+    sfxWarm.set(url, pool);
+  }
+  while (pool.length < SFX_POOL) {
+    const el = new Audio(url);
+    el.preload = 'auto';
+    try {
+      el.load();
+    } catch {
+      /* ignore */
+    }
+    pool.push(el);
+  }
+  return pool;
+}
+
+/** Idle pool voice with decoded data — null if still loading. */
+function acquireSfxVoice(url: string): HTMLAudioElement | null {
+  const pool = ensureSfxPool(url);
+  for (const el of pool) {
+    if (el.paused && el.readyState >= SFX_HAVE_DATA) return el;
+  }
+  for (const el of pool) {
+    if (el.readyState >= SFX_HAVE_DATA) {
+      el.pause();
+      return el;
+    }
+  }
+  return null;
+}
+
+/** Play from pool when ready; otherwise one deferred start (no burst queue). */
+function schedulePoolPlay(
+  url: string,
+  play: (el: HTMLAudioElement) => void,
+): HTMLAudioElement | null {
+  ensureSfxPool(url);
+  let el = acquireSfxVoice(url);
+  if (!el) {
+    const pool = sfxWarm.get(url)!;
+    el = pool.find((e) => e.paused) ?? pool[0];
+    if (!el) return null;
+    if (el.readyState < SFX_HAVE_DATA) {
+      const voice = el;
+      const t0 = performance.now();
+      voice.addEventListener(
+        'canplay',
+        () => {
+          if (performance.now() - t0 > 800) return;
+          if (!voice.paused && voice.currentTime > 0.01) return;
+          play(voice);
+        },
+        { once: true },
+      );
+      return voice;
+    }
+  }
+  play(el);
+  return el;
+}
+
+function playWarmedPath(path: string, vol: number, pan?: number): boolean {
+  const url = resolvePlayPath(path);
+  return schedulePoolPlay(url, (el) => {
+    try {
+      el.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    playElementAtGain(el, vol, pan);
+  }) != null;
 }
 
 function warmPath(path: string | null | undefined) {
   if (!path || typeof window === 'undefined') return;
-  const url = resolvePlayPath(path);
-  if (sfxWarm.has(url)) return;
-  const el = new Audio(url);
-  el.preload = 'auto';
-  try {
-    el.load();
-  } catch {
-    /* ignore */
-  }
-  sfxWarm.set(url, el);
+  ensureSfxPool(resolvePlayPath(path));
 }
 
 function warmEntry(entry: AudioEntry | undefined) {
@@ -279,15 +361,6 @@ export function warmSfxId(id: string) {
 
 function warmAllSfx() {
   for (const entry of Object.values(sfxTable)) warmEntry(entry);
-}
-
-function playWarmedPath(path: string, vol: number, pan?: number): boolean {
-  // Always construct a fresh element. cloneNode(HTMLAudioElement) is unreliable
-  // in Chromium (play() rejects / silent), which made "warmed" SFX vanish.
-  warmPath(path);
-  const el = new Audio(resolvePlayPath(path));
-  playElementAtGain(el, vol, pan);
-  return true;
 }
 
 function applyManifest(data: ManifestFile) {
@@ -464,6 +537,67 @@ function fadeElementTo(
   });
 }
 
+function fadeGainTo(gainNode: GainNode, targetGain: number, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const start = gainNode.gain.value;
+    const t0 = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - t0) / ms);
+      gainNode.gain.value = start + (targetGain - start) * t;
+      if (t < 1) {
+        window.setTimeout(step, SFX_FADE_TICK_MS);
+      } else {
+        gainNode.gain.value = targetGain;
+        resolve();
+      }
+    };
+    step();
+  });
+}
+
+function trackExplorationVoice(el: HTMLAudioElement, gainNode: GainNode | null) {
+  const voice: ExplorationVoice = { el, gainNode };
+  explorationVoices.add(voice);
+  const drop = () => explorationVoices.delete(voice);
+  el.addEventListener('ended', drop, { once: true });
+  el.addEventListener('error', drop, { once: true });
+}
+
+function playTrackedPresencePath(path: string, vol: number, pan: number): boolean {
+  const url = resolvePlayPath(path);
+  return schedulePoolPlay(url, (el) => {
+    try {
+      el.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    const gainNode = playElementAtGain(el, vol, pan);
+    trackExplorationVoice(el, gainNode);
+  }) != null;
+}
+
+/** Fade active monster presence whispers to silence (combat entry). */
+export function fadeOutDungeonPresenceSfx(ms = PRESENCE_COMBAT_FADE_MS): void {
+  if (explorationVoices.size === 0) return;
+  const voices = [...explorationVoices];
+  explorationVoices.clear();
+  for (const voice of voices) {
+    void (async () => {
+      try {
+        if (voice.gainNode) {
+          await fadeGainTo(voice.gainNode, 0, ms);
+        } else {
+          await fadeElementTo(voice.el, 0, ms);
+        }
+        voice.el.pause();
+        voice.el.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+    })();
+  }
+}
+
 function untrackSfx(el: HTMLAudioElement, tag: SfxFlowTag) {
   trackedByTag.get(tag)?.delete(el);
 }
@@ -515,15 +649,22 @@ export function playTrackedSfx(id: SfxId | string, tag: SfxFlowTag): HTMLAudioEl
   ensureAudioManifest();
   const path = pickPath(sfxTable[id]);
   if (!path) return null;
-  warmPath(path);
-  const el = new Audio(resolvePlayPath(path));
+  const url = resolvePlayPath(path);
   const vol = sfxVolumeFor(id);
-  if (vol <= 1) {
-    el.volume = vol;
-    void el.play().catch(() => {});
-  } else {
-    playElementAtGain(el, vol);
-  }
+  const el = schedulePoolPlay(url, (voice) => {
+    try {
+      voice.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    if (vol <= 1) {
+      voice.volume = vol;
+      void voice.play().catch(() => {});
+    } else {
+      playElementAtGain(voice, vol);
+    }
+  });
+  if (!el) return null;
   let set = trackedByTag.get(tag);
   if (!set) {
     set = new Set();
@@ -1011,12 +1152,19 @@ export function playMonsterActionAbilitySfx(enemyType: string, actionKind: strin
   return playMonsterAbilitySfx(enemyType);
 }
 
-/** Nearby-in-dungeon presence cue (optional per type). */
+/** Nearby-in-dungeon presence cue (optional per type). Tracked for combat fade-out. */
 export function playMonsterPresenceSfx(
   enemyType: string,
   opts: { volumeScale: number; pan: number },
 ) {
-  return playSfxSpatial(`monster_${enemyType}_presence`, opts);
+  ensureUnlockListeners();
+  ensureAudioManifest();
+  const id = `monster_${enemyType}_presence`;
+  const path = pickPath(sfxTable[id]);
+  if (!path) return false;
+  const scale = Math.max(0, opts.volumeScale);
+  if (scale <= 0.001) return false;
+  return playTrackedPresencePath(path, sfxVolumeFor(id) * scale, opts.pan);
 }
 
 /** One-shot for a spell id (`spell_magic-arrow`, …). Silent until bound. */

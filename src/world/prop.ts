@@ -6,7 +6,10 @@ export interface Prop {
   type: PropType;
   x: number;
   y: number;
+  /** Chest lid is open (loot may still be inside until `looted`). */
   opened?: boolean;
+  /** Chest loot was taken — show empty open sprite. */
+  looted?: boolean;
   // --- Door fields (type === 'door') ---
   /** Normal door is locked — opens with a silver key, lockpicking, or force. */
   doorLocked?: boolean;

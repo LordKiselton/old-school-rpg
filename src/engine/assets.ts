@@ -47,6 +47,7 @@ export function collectAssetUrls(): string[] {
   for (const def of Object.values(PROPS)) {
     urls.add(def.spritePath);
     if (def.spritePathOpen) urls.add(def.spritePathOpen);
+    if (def.spritePathEmpty) urls.add(def.spritePathEmpty);
     if (def.idle2) urls.add(def.idle2);
   }
   for (const def of Object.values(ITEMS)) {

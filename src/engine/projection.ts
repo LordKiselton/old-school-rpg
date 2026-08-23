@@ -64,3 +64,34 @@ export function enemyVisualPos(e: Enemy, now: number): { x: number; y: number } 
   }
   return { x, y };
 }
+
+/** Full bob cycle (ms) — slow enough to read as flight, not vibration. */
+const HOVER_PERIOD_MS = 1100;
+/** Discrete height steps — bat-wing plateaus without smooth floatiness. */
+const HOVER_STEPS = 5;
+
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/**
+ * Stepped vertical bob for flying enemies (world-unit zOffset).
+ * Lifts upward from the anchor tile only (0 … amp) — never dips below rest.
+ * Returns 0 when dead / no amp. Phase is per-id so packs don't flap in lockstep.
+ */
+export function enemyHoverZ(
+  enemyId: string,
+  now: number,
+  amp: number | undefined,
+  alive: boolean,
+): number {
+  if (!alive || !amp || amp <= 0) return 0;
+  const phase =
+    ((now + hashId(enemyId) * 173) / HOVER_PERIOD_MS) * Math.PI * 2;
+  // Soft sine → quantize → remap [-1,1] to [0,1]: bat-wing pulses upward only.
+  const smooth = Math.sin(phase);
+  const stepped = Math.round(smooth * HOVER_STEPS) / HOVER_STEPS;
+  return ((stepped + 1) / 2) * amp;
+}

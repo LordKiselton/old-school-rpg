@@ -148,6 +148,8 @@ export interface EnemyDef {
   spritePaths: Record<EnemyState, string>;
   /** Billboard multiplier over one world unit. */
   spriteScale?: number;
+  /** Max upward bob in world units (0 at rest … amp at peak). Living flyers only. */
+  hoverAmp?: number;
   /** Optional second idle pose (breathing / fidget). Cycles when state is `idle`. */
   idle2?: string;
   /** Damage-type resistances (%). +ve reduces, −ve = vulnerability. */
@@ -423,6 +425,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     },
     idle2: '/sprites/monsters/flying-eye-idle2.png',
     spriteScale: 0.9,
+    /** Subtle upward bob; UI stays put (sprite-only zOffset). */
+    hoverAmp: 0.06,
     meleeType: 'dark',
     resists: { dark: RESIST, light: WEAK },
     actions: [
