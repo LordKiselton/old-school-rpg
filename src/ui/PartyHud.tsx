@@ -162,11 +162,11 @@ export function PartyHud() {
         // Most recent damage event for this hero (drives flash + shake).
         let lastHit = null as (typeof damageFx)[number] | null;
         for (const d of damageFx) if (d.partyIdx === idx) lastHit = d;
-        const hurt = lastHit != null && performance.now() - lastHit.t0 < 360;
+        const hurt = lastHit != null && performance.now() - lastHit.t0 < (lastHit.crit ? 320 : 300);
         const castTargetable = isValidAllyPortraitTarget(allyTarget, c.status);
         const cls = `member-card status-${c.status}${active ? ' active' : ''}${
           isDefending ? ' defending' : ''
-        }${markedBy ? ' marked' : ''}${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}${hurt ? ' hurt' : ''}${
+        }${markedBy ? ' marked' : ''}${flashing ? ' resting' : ''}${justLeveled ? ' leveled' : ''}${hurt ? ' hurt' : ''}${hurt && lastHit?.crit ? ' hurt-crit' : ''}${
           castTargetable ? ' cast-targetable' : ''
         }`;
         const isPopupOpen = popupHeroId === c.id;
@@ -268,8 +268,12 @@ export function PartyHud() {
               {lastHit && (
                 <span
                   key={lastHit.id}
-                  className="hit-flash"
-                  style={{ ['--hit-color' as string]: DTYPE_COLOR[lastHit.dtype] }}
+                  className={`hit-flash${lastHit.crit ? ' crit' : ''}`}
+                  style={
+                    lastHit.crit
+                      ? undefined
+                      : { ['--hit-color' as string]: DTYPE_COLOR[lastHit.dtype] }
+                  }
                 />
               )}
             </button>

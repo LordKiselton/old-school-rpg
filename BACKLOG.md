@@ -542,7 +542,7 @@ modular архитектура).
 4. ~~**Outro**~~ — ✅ однокадровая катсцена + modal playtest → меню.
 5. **Звук P0** — отдельная сессия; combat start, death, level-up, loot, campfire, spell cast/impact.
 6. **Visual QA** — idle/иконки; VFX бафов/щитов; **UI palette pass** (см. ниже).
-7. **Friends playtest** — включить телеметрию; smoke checklist / production URL.
+7. **Friends playtest** — ✅ телеметрия в Neon; дальше: ритуал + гипотезы в [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md); smoke / production URL без Test Room.
 
 **После блокеров демо (не P0 сейчас):** QoL из Wizardry remake — Inspect→Bestiary, Repeat last, Classic/Comfort → [DESIGN-WIZARDRY-QOL.md](./DESIGN-WIZARDRY-QOL.md).
 

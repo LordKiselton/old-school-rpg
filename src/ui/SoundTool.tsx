@@ -11,7 +11,7 @@ import {
   getSfxBinding,
   getSlotVolume,
   hasSlotVolumeOverride,
-  playAudioPath,
+  playSlotPreview,
   playSfxSlot,
   reloadAudioManifest,
   setMusic,
@@ -301,9 +301,8 @@ export function SoundTool() {
       if (prev && boundPaths.includes(prev)) return prev;
       return boundPaths[0] ?? null;
     });
-    // Prefer replace when empty; keep add-mode sticky when slot already has files.
-    if (multiOk && boundPaths.length > 0) setMode('variant');
-    else setMode('replace');
+    // Default to replace — user must explicitly pick «Добавить в слот» for variants.
+    setMode('replace');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when slot or binding set changes
   }, [slot.id, boundKey, multiOk]);
 
@@ -356,7 +355,7 @@ export function SoundTool() {
       await refresh({ skipManifest: true });
       if (data.path) {
         setSelectedBound(data.path);
-        playAudioPath(data.path);
+        playSlotPreview(data.path, slot.id, slot.kind);
       }
       if (slot.kind === 'music') setMusic(slot.id as MusicId);
       const fmt = data.format ? `.${data.format}` : '';
@@ -609,9 +608,17 @@ export function SoundTool() {
                     <span className="is-muted"> · {boundPaths.length}</span>
                   </span>
                   {boundPaths.length > 1 ? (
-                    <span className="is-muted">игра случайно берёт один</span>
+                    <span className="sound-tool-vol-badge">random в игре</span>
                   ) : null}
                 </div>
+                {boundPaths.length > 1 ? (
+                  <p className="sound-tool-hint sound-tool-hint--tight">
+                    В слоте несколько файлов — игра выбирает случайно. Чтобы остался только новый звук, нажми
+                    {' '}
+                    <strong>Заменить слот</strong>
+                    , не «Добавить».
+                  </p>
+                ) : null}
                 <ul className="sound-tool-bound-list" role="listbox" aria-label="Файлы слота">
                   {boundPaths.map((p, i) => {
                     const name = p.split('/').pop() ?? p;
@@ -624,7 +631,7 @@ export function SoundTool() {
                           aria-selected={selected}
                           className={`sound-tool-bound-item${selected ? ' is-selected' : ''}`}
                           onClick={() => setSelectedBound(p)}
-                          onDoubleClick={() => playAudioPath(p)}
+                          onDoubleClick={() => playSlotPreview(p, slot.id, slot.kind)}
                           title={p}
                         >
                           <span className="sound-tool-bound-idx">{i + 1}</span>
@@ -638,7 +645,7 @@ export function SoundTool() {
                           aria-label={`Превью ${name}`}
                           onClick={() => {
                             setSelectedBound(p);
-                            playAudioPath(p);
+                            playSlotPreview(p, slot.id, slot.kind);
                           }}
                         >
                           ▶
@@ -657,7 +664,7 @@ export function SoundTool() {
                 disabled={!selectedBound && !hasBinding}
                 onClick={() => {
                   if (selectedBound) {
-                    playAudioPath(selectedBound);
+                    playSlotPreview(selectedBound, slot.id, slot.kind);
                     return;
                   }
                   if (slot.kind === 'music') setMusic(slot.id as MusicId);
@@ -971,10 +978,10 @@ export function SoundTool() {
                 onClick={() => {
                   if (fileTab === 'inbox') {
                     if (selectedInbox) {
-                      playAudioPath(inboxAudioUrl(selectedInbox));
+                      playSlotPreview(inboxAudioUrl(selectedInbox), slot.id, slot.kind);
                     }
                   } else if (selectedLibrary) {
-                    playAudioPath(selectedLibrary.url);
+                    playSlotPreview(selectedLibrary.url, slot.id, slot.kind);
                   }
                 }}
               >

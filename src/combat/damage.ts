@@ -18,7 +18,7 @@ export type DamageType =
 export type Resists = Partial<Record<DamageType, number>>;
 
 /** One hero-damage feedback event. Always-on (works in and out of combat):
- *  drives the floating number, the screen vignette, and the portrait flash. */
+ *  drives the floating number, the portrait flash, and the KO banner. */
 export interface DamageFx {
   id: string;
   partyIdx: number;
@@ -26,7 +26,7 @@ export interface DamageFx {
   amount: number;
   dtype: DamageType;
   crit: boolean;
-  /** amount / hpMax, clamped 0..1 — scales vignette & number size. */
+  /** amount / hpMax, clamped 0..1 — reserved for future severity scaling. */
   severity: number;
   /** This hit knocked the hero unconscious. */
   ko: boolean;

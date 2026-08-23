@@ -82,6 +82,22 @@ const PATTERN_HELPERS: { name: string; covers: string; test: (id: string) => boo
     test: (id) => /^monster_.+_ability$/.test(id),
   },
   {
+    name: 'playMonsterActionAbilitySfx',
+    covers: 'monster_*_{actionKind}',
+    test: (id) => {
+      const m = id.match(/^monster_(.+)_(.+)$/);
+      if (!m) return false;
+      const suffix = m[2];
+      return (
+        suffix !== 'attack'
+        && suffix !== 'hit'
+        && suffix !== 'crit'
+        && suffix !== 'ability'
+        && suffix !== 'presence'
+      );
+    },
+  },
+  {
     name: 'playSpellSfx',
     covers: 'spell_{spellId}',
     test: (id) => id.startsWith('spell_') && id !== 'spell_heal',

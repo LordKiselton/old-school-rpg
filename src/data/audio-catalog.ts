@@ -2,7 +2,7 @@
  * Authoring catalog for the in-game sound tool.
  * `id` matches MusicId / SfxId keys used by `src/engine/audio.ts`.
  */
-import { ENEMIES, type EnemyType } from './enemies';
+import { ENEMIES, type EnemyActionKind, type EnemyType } from './enemies';
 import { SPELLS, type SpellId } from './spells';
 
 export type AudioSlotKind = 'sfx' | 'music';
@@ -28,6 +28,14 @@ export function monsterCritSfxId(type: EnemyType | string): string {
 
 export function monsterAbilitySfxId(type: EnemyType | string): string {
   return `monster_${type}_ability`;
+}
+
+/** Per-action special cue — e.g. minotaur swing vs charge. */
+export function monsterActionAbilitySfxId(
+  type: EnemyType | string,
+  actionKind: EnemyActionKind,
+): string {
+  return `monster_${type}_${actionKind}`;
 }
 
 export function monsterAttackSfxId(type: EnemyType | string): string {
@@ -65,7 +73,8 @@ function monsterAudioSlots(): AudioSlotDef[] {
   return (Object.keys(ENEMIES) as EnemyType[]).flatMap((type) => {
     const name = ENEMIES[type].name;
     const stem = type.replace(/-/g, '_');
-    return [
+    const actions = ENEMIES[type].actions ?? [];
+    const base: AudioSlotDef[] = [
       {
         id: monsterAttackSfxId(type),
         kind: 'sfx',
@@ -90,7 +99,9 @@ function monsterAudioSlots(): AudioSlotDef[] {
       {
         id: monsterAbilitySfxId(type),
         kind: 'sfx',
-        label: `${name} · способность`,
+        label: actions.length > 0
+          ? `${name} · способность (запасной)`
+          : `${name} · способность`,
         fileStem: `sfx_monster_${stem}_ability`,
         group: 'Монстры',
       },
@@ -102,6 +113,14 @@ function monsterAudioSlots(): AudioSlotDef[] {
         group: 'Монстры',
       },
     ];
+    const actionSlots: AudioSlotDef[] = actions.map((a) => ({
+      id: monsterActionAbilitySfxId(type, a.kind),
+      kind: 'sfx' as const,
+      label: `${name} · ${a.telegraph ?? a.kind}`,
+      fileStem: `sfx_monster_${stem}_${a.kind.replace(/-/g, '_')}`,
+      group: 'Монстры',
+    }));
+    return [...base, ...actionSlots];
   });
 }
 
@@ -144,6 +163,7 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'quest_complete', kind: 'sfx', label: 'Квест выполнен', fileStem: 'sfx_quest_complete', group: 'Мир' },
   { id: 'item_equip', kind: 'sfx', label: 'Надеть предмет', fileStem: 'sfx_item_equip', group: 'Мир' },
   { id: 'item_unequip', kind: 'sfx', label: 'Снять предмет', fileStem: 'sfx_item_unequip', group: 'Мир' },
+  { id: 'scroll_learn', kind: 'sfx', label: 'Изучение свитка', fileStem: 'sfx_scroll_learn', group: 'Мир' },
 
   // Combat
   { id: 'combat_start', kind: 'sfx', label: 'Старт боя', fileStem: 'sfx_combat_start', group: 'Бой', planned: true },
@@ -171,7 +191,7 @@ export const AUDIO_SLOTS: AudioSlotDef[] = [
   { id: 'stinger_victory', kind: 'sfx', folder: 'music', label: 'Победа', fileStem: 'mus_stinger_victory', group: 'Стингеры' },
   { id: 'stinger_wipe', kind: 'sfx', folder: 'music', label: 'Вайп', fileStem: 'mus_stinger_wipe', group: 'Стингеры' },
 
-  // Per-monster crit + ability (one pair each)
+  // Per-monster SFX + per-action specials (swing, charge, …) grouped together
   ...monsterAudioSlots(),
 ];
 

@@ -2,14 +2,19 @@
  * Enemy Lab — pick foes in front slots, preview attack / ability / hit / crit,
  * and let heroes take turns (melee) like Spell Lab.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
-import { ENEMIES, type EnemyType } from '../data/enemies';
+import { ENEMIES, type EnemyActionKind, type EnemyType } from '../data/enemies';
 
 const ENEMY_TYPES = (Object.keys(ENEMIES) as EnemyType[]).sort((a, b) =>
   ENEMIES[a].name.localeCompare(ENEMIES[b].name, 'ru'),
 );
+
+function actionLabel(kind: EnemyActionKind, telegraph?: string): string {
+  if (telegraph) return telegraph;
+  return kind;
+}
 
 export function EnemyLabPanel() {
   const combat = useGame((s) => s.combat);
@@ -22,6 +27,9 @@ export function EnemyLabPanel() {
   const labEnemyAbility = useGame((s) => s.labEnemyAbility);
   const labStrikeEnemy = useGame((s) => s.labStrikeEnemy);
   const returnToMenu = useGame((s) => s.returnToMenu);
+
+  const [selectedSlot, setSelectedSlot] = useState(0);
+  const [abilityKind, setAbilityKind] = useState<EnemyActionKind | ''>('');
 
   const heroes = useMemo(
     () => (party ?? []).filter((c) => c.status === 'ok'),
@@ -36,7 +44,21 @@ export function EnemyLabPanel() {
     });
   }, [combat, enemies]);
 
-  const [selectedSlot, setSelectedSlot] = useState(0);
+  const focusSlot = slots[selectedSlot] ?? slots.find((s) => s.foe) ?? slots[0];
+  const selected = focusSlot?.foe ?? null;
+  const selectedId = selected?.id ?? null;
+  const selectedIndex = focusSlot?.index ?? 0;
+  const selectedType = selected?.type;
+  const specialActions = selectedType ? ENEMIES[selectedType].actions ?? [] : [];
+
+  useEffect(() => {
+    if (!selectedType) {
+      setAbilityKind('');
+      return;
+    }
+    const actions = ENEMIES[selectedType].actions ?? [];
+    setAbilityKind(actions[0]?.kind ?? '');
+  }, [selectedId, selectedType]);
 
   if (!combat?.labMode || combat.labKind !== 'enemy' || !party) return null;
 
@@ -45,11 +67,6 @@ export function EnemyLabPanel() {
     ? party.find((c) => c.id === activeRef.id)
     : null;
   const busy = !!combat.pending || !combat.awaitingHero;
-
-  const focusSlot = slots[selectedSlot] ?? slots.find((s) => s.foe) ?? slots[0];
-  const selected = focusSlot?.foe ?? null;
-  const selectedId = selected?.id ?? null;
-  const selectedIndex = focusSlot?.index ?? 0;
 
   return (
     <div className="spell-lab enemy-lab">
@@ -149,17 +166,38 @@ export function EnemyLabPanel() {
         >
           Атака монстра
         </button>
-        <button
-          type="button"
-          disabled={busy || !selectedId}
-          onClick={() => {
-            if (!selectedId) return;
-            playSfx('ui_click');
-            labEnemyAbility(selectedId);
-          }}
-        >
-          Способность
-        </button>
+        <label className="enemy-lab-ability">
+          <span className="is-muted">спец</span>
+          <select
+            value={abilityKind}
+            disabled={busy || !selected || specialActions.length === 0}
+            onChange={(e) => {
+              playSfx('ui_click');
+              setAbilityKind(e.target.value as EnemyActionKind);
+            }}
+          >
+            {specialActions.length === 0 ? (
+              <option value="">—</option>
+            ) : (
+              specialActions.map((a) => (
+                <option key={a.kind} value={a.kind}>
+                  {actionLabel(a.kind, a.telegraph)}
+                </option>
+              ))
+            )}
+          </select>
+          <button
+            type="button"
+            disabled={busy || !selectedId || !abilityKind}
+            onClick={() => {
+              if (!selectedId || !abilityKind) return;
+              playSfx('ui_click');
+              labEnemyAbility(selectedId, abilityKind);
+            }}
+          >
+            Способность
+          </button>
+        </label>
         <button
           type="button"
           disabled={busy || !selectedId}
@@ -187,8 +225,8 @@ export function EnemyLabPanel() {
       {selected ? (
         <p className="enemy-lab-focus is-muted">
           Выбран: {ENEMIES[selected.type].name}
-          {ENEMIES[selected.type].actions?.length
-            ? ` · спец: ${ENEMIES[selected.type].actions!.map((a) => a.kind).join(', ')}`
+          {specialActions.length
+            ? ` · ${specialActions.length} спец.`
             : ' · спец: нет'}
         </p>
       ) : (

@@ -31,6 +31,13 @@ export type MapId =
   | 'm1-garrison'
   | 'm1-dungeon' // backup monolith (m1-test.txt) — kept for rollback
   | 'm2-overworld'
+  | 'm2-entry'
+  | 'm2-scales'
+  | 'm2-bayun'
+  | 'm2-garrison'
+  | 'm2-minotaur'
+  | 'm2-crimson'
+  | 'm2-test-room'
   | 'test-room'
   | 'door-test'
   | 'm1-golem'
@@ -41,7 +48,7 @@ export type MapId =
 /** Demo gold-path start map after the zone split. */
 export const DEMO_START_MAP: MapId = 'm1-entry';
 
-const MAP_TEXTS: Record<MapId, string> = {
+const MAP_TEXTS: Partial<Record<MapId, string>> = {
   'm1-entry': m1EntryText,
   'm1-scales': m1ScalesText,
   'm1-bayun': m1BayunText,
@@ -176,6 +183,13 @@ export const MAP_BIOMES: Record<MapId, keyof typeof BIOMES> = {
   'm1-necro': 'stone',
   'm1-minotaur': 'stone',
   'm1-crimson': 'stone',
+  'm2-entry': 'stone',
+  'm2-scales': 'stone',
+  'm2-bayun': 'stone',
+  'm2-garrison': 'stone',
+  'm2-minotaur': 'stone',
+  'm2-crimson': 'stone',
+  'm2-test-room': 'stone',
 };
 
 /**

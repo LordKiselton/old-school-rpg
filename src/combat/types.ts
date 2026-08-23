@@ -1,4 +1,5 @@
 import type { EnemyActionKind } from '../data/enemies';
+import type { AttackOutcome } from './engine';
 
 export type CombatantKind = 'hero' | 'enemy';
 
@@ -8,6 +9,9 @@ export interface CombatantRef {
 }
 
 export type HeroAction = 'attack' | 'defend' | 'inspect' | 'mark' | 'cleanse' | 'cast' | 'use-item';
+
+/** Multi-phase minotaur charge animation (execution turn only). */
+export type ChargePhase = 'pump1' | 'back' | 'strike';
 
 export interface CombatLogEntry {
   text: string;
@@ -24,7 +28,9 @@ export interface PendingAction {
   /** Spell id when action === 'cast'. */
   spellId?: string;
   /** Enemy attack variant; undefined / `normal` is the basic strike. */
-  attackKind?: 'normal' | EnemyActionKind;
+  attackKind?: 'normal' | EnemyActionKind | 'counter';
+  /** Set during labyrinth-minotaur charge execution phases. */
+  chargePhase?: ChargePhase;
   startedAt: number;
   applyAt: number;
   endAt: number;
@@ -84,4 +90,16 @@ export interface CombatState {
   labMode?: boolean;
   /** Which lab UI — spell free-cast vs enemy showcase. */
   labKind?: 'spell' | 'enemy';
+  /** Pre-rolled guard counter — waits for the hero swing to finish, then animates. */
+  queuedCounter?: {
+    enemyId: string;
+    heroId: string;
+    outcome: AttackOutcome;
+  } | null;
+  /** Active counter strike — damage applies on the counter pending's applyAt. */
+  counterStrike?: {
+    enemyId: string;
+    heroId: string;
+    outcome: AttackOutcome;
+  } | null;
 }

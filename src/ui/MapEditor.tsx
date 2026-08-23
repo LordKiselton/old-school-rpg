@@ -35,6 +35,8 @@ import {
   type MapIssue,
   type MapSizePreset,
 } from '../editor/map-grid';
+import { computeMapWalkStats } from '../editor/map-stats';
+import { isM2MapId, mapIdToV2 } from '../editor/map-duplicate';
 import {
   emptyMeta,
   FACING_LABELS,
@@ -102,6 +104,14 @@ interface EditorMapEntry {
   id: string;
   file: string;
   label: string;
+}
+
+interface TabSnapshot {
+  lines: string[];
+  meta: MapMetaFile;
+  dirty: boolean;
+  history: string[][];
+  canUndo: boolean;
 }
 
 const CATEGORIES: EditorCategory[] = [
@@ -215,11 +225,40 @@ async function apiLoadAll(): Promise<Record<string, { text: string; meta: MapMet
   return out;
 }
 
+async function apiDuplicate(sourceId: string): Promise<{
+  targetId: string;
+  targetFile: string;
+  label: string;
+}> {
+  const res = await fetch('/__map-editor/duplicate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sourceId }),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    error?: string;
+    targetId?: string;
+    targetFile?: string;
+    label?: string;
+  };
+  if (!res.ok || !data.ok || !data.targetId) {
+    throw new Error(data.error ?? res.statusText);
+  }
+  return {
+    targetId: data.targetId,
+    targetFile: data.targetFile ?? data.targetId,
+    label: data.label ?? data.targetId,
+  };
+}
+
 export function MapEditor() {
   const setScene = useGame((s) => s.setScene);
   const { enterGame } = useMenuFlow();
   const [registry, setRegistry] = useState<EditorMapEntry[]>([]);
   const [mapId, setMapId] = useState('m1-entry');
+  const [openTabs, setOpenTabs] = useState<string[]>(['m1-entry']);
+  const tabCacheRef = useRef(new Map<string, TabSnapshot>());
   const [lines, setLines] = useState<string[]>(['###', '#S#', '###']);
   const [meta, setMeta] = useState<MapMetaFile>(emptyMeta());
   const [mode, setMode] = useState<EditorMode>('select');
@@ -381,6 +420,13 @@ export function MapEditor() {
         setIssues(validateMap(grid, m));
         setResizeW(grid[0]?.length ?? 39);
         setResizeH(grid.length);
+        tabCacheRef.current.set(id, {
+          lines: grid,
+          meta: m,
+          dirty: false,
+          history: [],
+          canUndo: false,
+        });
         if (pendingExitJump.current) {
           setSelected(pendingExitJump.current);
           pendingExitJump.current = null;
@@ -408,6 +454,19 @@ export function MapEditor() {
 
   useEffect(() => {
     if (registry.length === 0) return;
+    const cached = tabCacheRef.current.get(mapId);
+    if (cached) {
+      setLines(cached.lines);
+      setMeta(cached.meta);
+      setDirty(cached.dirty);
+      history.current = cached.history.map((l) => [...l]);
+      setCanUndo(cached.canUndo);
+      setIssues(validateMap(cached.lines, cached.meta));
+      setResizeW(cached.lines[0]?.length ?? 39);
+      setResizeH(cached.lines.length);
+      setLoading(false);
+      return;
+    }
     void loadMapFile(mapId);
   }, [mapId, loadMapFile, registry.length]);
 
@@ -834,6 +893,13 @@ export function MapEditor() {
       await apiSave(mapId, text, cleaned);
       setMeta(cleaned);
       setDirty(false);
+      tabCacheRef.current.set(mapId, {
+        lines,
+        meta: cleaned,
+        dirty: false,
+        history: history.current.map((l) => [...l]),
+        canUndo,
+      });
       setStatus(`Сохранено → src/world/maps/${mapId}.txt`);
     } catch (e) {
       setStatus(`Ошибка сохранения: ${e}`);
@@ -842,7 +908,7 @@ export function MapEditor() {
     }
   }, [saving, loading, lines, meta, mapId]);
 
-  const playtest = async () => {
+  const applyPlaytest = async (setFilter: 'all' | 'm2') => {
     playSfx('ui_click');
     const v = validateMap(lines, meta);
     setIssues(v);
@@ -855,15 +921,24 @@ export function MapEditor() {
       return;
     }
     try {
-      // Do not save to disk here — writing src/world/maps/*.txt triggers Vite HMR
-      // and resets scene to the main menu before initTestRoom can run.
+      snapshotCurrentTab();
       const all = await apiLoadAll();
       const doorBag: Record<string, ReturnType<typeof metaToDoorOverrides>[string]> = {};
       const leverBag: Record<string, ReturnType<typeof metaToLeverOverrides>[string]> = {};
       for (const [id, pack] of Object.entries(all)) {
+        if (setFilter === 'm2' && !isM2MapId(id)) continue;
         setMapTextOverride(id as MapId, pack.text);
         Object.assign(doorBag, metaToDoorOverrides(id, pack.meta));
         Object.assign(leverBag, metaToLeverOverrides(id, pack.meta));
+      }
+      for (const tabId of openTabs) {
+        const snap = tabCacheRef.current.get(tabId);
+        if (!snap) continue;
+        if (setFilter === 'm2' && !isM2MapId(tabId)) continue;
+        const text = joinLines(snap.lines);
+        setMapTextOverride(tabId as MapId, text);
+        Object.assign(doorBag, metaToDoorOverrides(tabId, snap.meta));
+        Object.assign(leverBag, metaToLeverOverrides(tabId, snap.meta));
       }
       const text = joinLines(lines);
       setMapTextOverride(mapId as MapId, text);
@@ -877,19 +952,25 @@ export function MapEditor() {
       enterGame(() => {
         useGame.getState().initTestRoom(map, targetMapId);
       });
+      const setLabel = setFilter === 'm2' ? 'm2' : 'все';
       setStatus(
         dirty
-          ? 'Playtest: несохранённые правки в игре, на диск — «Сохранить».'
-          : 'Playtest…',
+          ? `Playtest (${setLabel}): несохранённые правки в игре.`
+          : `Playtest (${setLabel})…`,
       );
     } catch (e) {
       setStatus(`Playtest ошибка: ${e}`);
     }
   };
 
+  const playtest = () => void applyPlaytest('all');
+  const playtestM2 = () => void applyPlaytest('m2');
+
   const back = () => {
     playSfx('ui_click');
-    if (dirty && !window.confirm('Есть несохранённые изменения. Выйти?')) return;
+    snapshotCurrentTab();
+    const otherDirty = openTabs.some((id) => tabCacheRef.current.get(id)?.dirty);
+    if ((dirty || otherDirty) && !window.confirm('Есть несохранённые вкладки. Выйти?')) return;
     setScene('start');
   };
 
@@ -1005,9 +1086,116 @@ export function MapEditor() {
       },
     };
     setExitPick(null);
+    setOpenTabs((prev) => (prev.includes(exitPick.sourceMapId) ? prev : [...prev, exitPick.sourceMapId]));
     setMapId(exitPick.sourceMapId);
     setStatus('Указание выхода отменено.');
   }, [exitPick]);
+
+  const snapshotCurrentTab = useCallback(() => {
+    tabCacheRef.current.set(mapId, {
+      lines,
+      meta,
+      dirty,
+      history: history.current.map((l) => [...l]),
+      canUndo,
+    });
+  }, [mapId, lines, meta, dirty, canUndo]);
+
+  const focusMapTab = useCallback(
+    (nextId: string) => {
+      if (nextId === mapId) return;
+      if (exitPick) {
+        if (!window.confirm('Отменить указание выхода и сменить карту?')) return;
+        cancelExitPick();
+      }
+      if (wallPick) {
+        if (!window.confirm('Отменить указание стены и сменить карту?')) return;
+        cancelWallPick();
+      }
+      if (held) {
+        if (!window.confirm('Отменить перемещение объекта в руке?')) return;
+        if (!held.poolId && held.originMapId === mapId) {
+          const result = placeHeld(lines, meta, held.originX, held.originY, held);
+          if (result.ok) {
+            applyMapChange(() => ({ lines: result.lines, meta: result.meta }));
+          }
+        }
+        setHeld(null);
+        setPoolPickId(null);
+      }
+      snapshotCurrentTab();
+      setOpenTabs((prev) => (prev.includes(nextId) ? prev : [...prev, nextId]));
+      setMapId(nextId);
+    },
+    [
+      mapId,
+      exitPick,
+      wallPick,
+      held,
+      lines,
+      meta,
+      snapshotCurrentTab,
+      cancelExitPick,
+      cancelWallPick,
+      applyMapChange,
+    ],
+  );
+
+  const openMapTab = useCallback(
+    (nextId: string) => {
+      focusMapTab(nextId);
+    },
+    [focusMapTab],
+  );
+
+  const closeMapTab = useCallback(
+    (id: string, e?: MouseEvent) => {
+      e?.stopPropagation();
+      if (openTabs.length <= 1) return;
+      if (id === mapId) snapshotCurrentTab();
+      const snap = tabCacheRef.current.get(id);
+      if (snap?.dirty && !window.confirm(`Закрыть «${mapLabels[id] ?? id}»? Несохранённое пропадёт.`)) {
+        return;
+      }
+      tabCacheRef.current.delete(id);
+      const remaining = openTabs.filter((t) => t !== id);
+      setOpenTabs(remaining);
+      if (id === mapId) {
+        const next = remaining[0]!;
+        snapshotCurrentTab();
+        setMapId(next);
+      }
+    },
+    [openTabs, mapId, mapLabels, snapshotCurrentTab],
+  );
+
+  const duplicateToM2 = useCallback(async () => {
+    if (saving || loading) return;
+    playSfx('ui_click');
+    const targetPreview = mapIdToV2(mapId);
+    if (registry.some((m) => m.id === targetPreview)) {
+      setStatus(`Копия уже есть: ${targetPreview}`);
+      openMapTab(targetPreview);
+      return;
+    }
+    if (dirty && !window.confirm('Несохранённые правки текущей вкладки не попадут в копию (берётся диск). Продолжить?')) {
+      return;
+    }
+    setLoading(true);
+    try {
+      snapshotCurrentTab();
+      const created = await apiDuplicate(mapId);
+      await refreshRegistry();
+      tabCacheRef.current.delete(created.targetId);
+      setOpenTabs((prev) => (prev.includes(created.targetId) ? prev : [...prev, created.targetId]));
+      setMapId(created.targetId);
+      setStatus(`Копия: ${created.targetId} ← ${mapId}`);
+    } catch (e) {
+      setStatus(`Дублирование: ${e}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [saving, loading, mapId, dirty, registry, snapshotCurrentTab, refreshRegistry, openMapTab]);
 
   const beginExitPick = useCallback(async () => {
     if (!selected || selectedCh !== 'D' || !doorKey) return;
@@ -1029,11 +1217,11 @@ export function MapEditor() {
     setExitPick(session);
     playSfx('ui_click');
     if (mapId !== to) {
-      setMapId(to);
+      focusMapTab(to);
     }
     setMode('select');
     setStatus(`Кликни клетку выхода на «${mapLabels[to] ?? to}» — куда встанет партия. Esc — отмена.`);
-  }, [selected, selectedCh, doorKey, doorLink, meta, mapId, lines, mapLabels, dirty, wallPick, cancelWallPick]);
+  }, [selected, selectedCh, doorKey, doorLink, meta, mapId, lines, mapLabels, dirty, wallPick, cancelWallPick, focusMapTab]);
 
   const applyExitPick = useCallback(
     (x: number, y: number) => {
@@ -1066,8 +1254,10 @@ export function MapEditor() {
           dirty: true,
         },
       };
+      const srcId = exitPick.sourceMapId;
       setExitPick(null);
-      setMapId(exitPick.sourceMapId);
+      setOpenTabs((prev) => (prev.includes(srcId) ? prev : [...prev, srcId]));
+      setMapId(srcId);
       playSfx('ui_click');
       setStatus(
         `Выход → ${mapLabels[exitPick.targetMapId] ?? exitPick.targetMapId} @ ${x},${y} · ${FACING_LABELS[facing]}`,
@@ -1081,19 +1271,19 @@ export function MapEditor() {
     playSfx('ui_click');
     if (mapId !== doorLink.to) {
       pendingExitJump.current = { x: doorLink.exitX, y: doorLink.exitY };
-      setMapId(doorLink.to);
+      focusMapTab(doorLink.to);
       setStatus(`Переход к выходу на «${mapLabels[doorLink.to] ?? doorLink.to}»`);
     } else {
       setSelected({ x: doorLink.exitX, y: doorLink.exitY });
     }
-  }, [doorLink, mapId, mapLabels]);
+  }, [doorLink, mapId, mapLabels, focusMapTab]);
 
   const openTargetMap = useCallback(() => {
     if (!doorLink?.to) return;
     playSfx('ui_click');
     if (exitPick) cancelExitPick();
-    setMapId(doorLink.to);
-  }, [doorLink, exitPick, cancelExitPick]);
+    focusMapTab(doorLink.to);
+  }, [doorLink, exitPick, cancelExitPick, focusMapTab]);
 
   const applyPreset = (preset: MapSizePreset, target: 'create' | 'resize') => {
     const p = MAP_SIZE_PRESETS[preset];
@@ -1114,7 +1304,7 @@ export function MapEditor() {
       const id = newMapId.trim().toLowerCase();
       setShowCreate(false);
       setDirty(false);
-      if (maps.some((m) => m.id === id)) setMapId(id);
+      if (maps.some((m) => m.id === id)) openMapTab(id);
       setStatus(`Создана карта «${newMapLabel}» (${newMapW}×${newMapH})`);
     } catch (e) {
       setStatus(`Создание: ${e}`);
@@ -1136,6 +1326,7 @@ export function MapEditor() {
         : 'saved';
 
   const mapLabel = mapLabels[mapId] ?? mapId;
+  const walkStats = useMemo(() => computeMapWalkStats(lines, meta), [lines, meta]);
 
   const poolItems = useMemo(() => {
     const items = poolFilterMap
@@ -1156,31 +1347,6 @@ export function MapEditor() {
     }
     return null;
   }, [exitPick, mapId, doorLink]);
-
-  const switchMap = (nextId: string) => {
-    if (nextId === mapId) return;
-    if (exitPick) {
-      if (!window.confirm('Отменить указание выхода и сменить карту?')) return;
-      cancelExitPick();
-    }
-    if (wallPick) {
-      if (!window.confirm('Отменить указание стены и сменить карту?')) return;
-      cancelWallPick();
-    }
-    if (held) {
-      if (!window.confirm('Отменить перемещение объекта в руке?')) return;
-      if (!held.poolId && held.originMapId === mapId) {
-        const result = placeHeld(lines, meta, held.originX, held.originY, held);
-        if (result.ok) {
-          applyMapChange(() => ({ lines: result.lines, meta: result.meta }));
-        }
-      }
-      setHeld(null);
-      setPoolPickId(null);
-    }
-    if (dirty && !window.confirm('Сменить карту? Несохранённое пропадёт.')) return;
-    setMapId(nextId);
-  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1223,18 +1389,6 @@ export function MapEditor() {
         </div>
 
         <div className="map-editor-top-map">
-          <select
-            className="map-editor-select"
-            value={mapId}
-            disabled={loading}
-            onChange={(e) => switchMap(e.target.value)}
-          >
-            {registry.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
           <div className="map-editor-map-meta">
             <span className="map-editor-map-name">{mapLabel}</span>
             <span className="map-editor-map-id">{mapId}</span>
@@ -1263,6 +1417,15 @@ export function MapEditor() {
             <button
               type="button"
               className="map-editor-btn"
+              title="Копия карты для итерации m2 (новый id + переписанные двери)"
+              onClick={() => void duplicateToM2()}
+              disabled={loading || saving}
+            >
+              Дубль m2
+            </button>
+            <button
+              type="button"
+              className="map-editor-btn"
               title="Создать новую карту"
               onClick={() => {
                 playSfx('ui_click');
@@ -1287,8 +1450,11 @@ export function MapEditor() {
             <button
               type="button"
               className="map-editor-btn"
-              title="Отменить изменения с диска"
-              onClick={() => void loadMapFile(mapId)}
+              title="Перечитать с диска (сброс вкладки)"
+              onClick={() => {
+                tabCacheRef.current.delete(mapId);
+                void loadMapFile(mapId);
+              }}
               disabled={loading}
             >
               ↻
@@ -1324,11 +1490,20 @@ export function MapEditor() {
             <button
               type="button"
               className="map-editor-btn map-editor-btn--play"
-              title="Запустить playtest с S (партия тестовой комнаты; карта из редактора, без автосохранения)"
+              title="Playtest: все карты реестра + правки открытых вкладок"
               onClick={() => void playtest()}
               disabled={loading || saving}
             >
               ▶ Playtest
+            </button>
+            <button
+              type="button"
+              className="map-editor-btn map-editor-btn--play"
+              title="Playtest только набора m2 (двери между m2-*)"
+              onClick={() => void playtestM2()}
+              disabled={loading || saving}
+            >
+              ▶ m2
             </button>
             <button type="button" className="map-editor-btn map-editor-btn--ghost" onClick={back}>
               ← Меню
@@ -1336,6 +1511,60 @@ export function MapEditor() {
           </div>
         </div>
       </header>
+
+      <div className="map-editor-tabs" role="tablist" aria-label="Открытые карты">
+        {openTabs.map((tabId) => {
+          const tabDirty = tabId === mapId
+            ? dirty
+            : (tabCacheRef.current.get(tabId)?.dirty ?? false);
+          const isActive = tabId === mapId;
+          return (
+            <div
+              key={tabId}
+              role="tab"
+              aria-selected={isActive}
+              className={`map-editor-tab${isActive ? ' is-active' : ''}${tabDirty ? ' is-dirty' : ''}`}
+            >
+              <button
+                type="button"
+                className="map-editor-tab-btn"
+                onClick={() => openMapTab(tabId)}
+                title={tabId}
+              >
+                <span className="map-editor-tab-label">{mapLabels[tabId] ?? tabId}</span>
+                {tabDirty ? <span className="map-editor-tab-dot" aria-hidden>●</span> : null}
+              </button>
+              {openTabs.length > 1 ? (
+                <button
+                  type="button"
+                  className="map-editor-tab-close"
+                  aria-label={`Закрыть ${mapLabels[tabId] ?? tabId}`}
+                  onClick={(e) => closeMapTab(tabId, e)}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        <label className="map-editor-tab-add">
+          <span className="sr-only">Открыть карту</span>
+          <select
+            value=""
+            onChange={(e) => {
+              const id = e.target.value;
+              if (id) openMapTab(id);
+            }}
+          >
+            <option value="">+ карта…</option>
+            {registry
+              .filter((m) => !openTabs.includes(m.id))
+              .map((m) => (
+                <option key={m.id} value={m.id}>{m.label}</option>
+              ))}
+          </select>
+        </label>
+      </div>
 
       <div className="map-editor-context">
         <span className="map-editor-context-item">
@@ -1360,6 +1589,28 @@ export function MapEditor() {
             {brushDef.label} ({brush})
           </span>
         )}
+        <div className="map-editor-route-stats" aria-label="Маршрут и плотность">
+          <span className="map-editor-context-label">Маршрут</span>
+          <span className="map-editor-stat-chip" title="Проходимые клетки от S">
+            ход {walkStats.walkableCells}
+          </span>
+          <span className="map-editor-stat-chip" title="Макс. BFS от старта">
+            дальн. {walkStats.farthestSteps}
+          </span>
+          {walkStats.avgMonsterDist != null && (
+            <span className="map-editor-stat-chip" title="Средняя дистанция до монстров от S">
+              мон ~{walkStats.avgMonsterDist}
+            </span>
+          )}
+          {walkStats.nearestCampDist != null && (
+            <span className="map-editor-stat-chip" title="Ближайший костёр от S">
+              костёр {walkStats.nearestCampDist}
+            </span>
+          )}
+          <span className="map-editor-stat-chip" title="Связанные двери / всего D">
+            двери {walkStats.linkedDoors}/{walkStats.totalDoors}
+          </span>
+        </div>
         <div className="map-editor-census" aria-label="Объекты на карте">
           <span className="map-editor-context-label">На карте</span>
           {objectCounts.total === 0 ? (
@@ -1983,7 +2234,7 @@ export function MapEditor() {
                       onClick={() => {
                         playSfx('ui_click');
                         pendingExitJump.current = { x: link.exitX, y: link.exitY };
-                        setMapId(link.to);
+                        focusMapTab(link.to);
                         setStatus(`Выход двери ${d.x},${d.y} на «${mapLabels[link.to] ?? link.to}»`);
                       }}
                     >

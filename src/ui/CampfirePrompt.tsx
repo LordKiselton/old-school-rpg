@@ -5,7 +5,6 @@
 import { useEffect } from 'react';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
-import { runCampfireRestSound } from '../engine/audio-flow';
 import { PROPS } from '../data/props';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
@@ -14,7 +13,7 @@ export function CampfirePrompt() {
   const { shown: campfirePromptId, phase } = usePresence(liveCampfireId, OVERLAY_EXIT_MS);
   const props = useGame((s) => s.props);
   const inventory = useGame((s) => s.inventory);
-  const restParty = useGame((s) => s.restParty);
+  const beginRestBeat = useGame((s) => s.beginRestBeat);
   const close = useGame((s) => s.closeCampfirePrompt);
 
   useEffect(() => {
@@ -51,9 +50,8 @@ export function CampfirePrompt() {
               disabled={rations <= 0}
               onClick={() => {
                 playSfx('ui_click');
-                if (!restParty()) return;
-                // Block BGM before the prompt unmounts, then close immediately.
-                void runCampfireRestSound();
+                const id = campfirePromptId;
+                if (!id || !beginRestBeat(id)) return;
                 close();
               }}
             >

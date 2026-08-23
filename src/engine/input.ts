@@ -69,6 +69,7 @@ export function initInput(): () => void {
       // Level-up modal owns input until dismissed (points spent + continue).
       return;
     }
+    if (state.restBeatCampfireId) return;
     if (state.campfirePromptId) {
       if (action === 'cancel') state.closeCampfirePrompt();
       return;

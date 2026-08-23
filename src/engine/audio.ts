@@ -39,6 +39,7 @@ export type SfxId =
   | 'quest_complete'
   | 'item_equip'
   | 'item_unequip'
+  | 'scroll_learn'
   | 'level_up'
   | 'campfire_rest'
   | 'loot_gain'
@@ -102,6 +103,7 @@ const SFX_DEFAULTS: Record<SfxId, AudioEntry> = {
   quest_complete: '',
   item_equip: '',
   item_unequip: '',
+  scroll_learn: '',
   level_up: '/audio/sfx/sfx_level_up.ogg',
   campfire_rest: '',
   loot_gain: '',
@@ -169,13 +171,31 @@ let manifestLoaded = false;
 const cache = new Map<MusicId, HTMLAudioElement>();
 /** Preloaded one-shot templates — clone on play for low-latency overlap. */
 const sfxWarm = new Map<string, HTMLAudioElement>();
+/** Content hash per library path — busts browser cache after sound-tool replace. */
+let pathBust = new Map<string, string>();
 
 type ManifestFile = {
   version?: number;
   sfx?: Record<string, string | string[]>;
   music?: Record<string, string>;
   volume?: Record<string, number>;
+  sources?: Record<string, { inbox?: string; hash?: string }>;
 };
+
+function resolvePlayPath(path: string): string {
+  const bust = pathBust.get(path);
+  if (!bust) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}v=${encodeURIComponent(bust)}`;
+}
+
+function stampPathBust(entry: AudioEntry | undefined, hash: string | undefined) {
+  if (!hash || !entry) return;
+  const list = typeof entry === 'string' ? [entry] : [...entry];
+  for (const p of list) {
+    if (p) pathBust.set(p, hash);
+  }
+}
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
@@ -233,15 +253,17 @@ function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: numbe
 }
 
 function warmPath(path: string | null | undefined) {
-  if (!path || typeof window === 'undefined' || sfxWarm.has(path)) return;
-  const el = new Audio(path);
+  if (!path || typeof window === 'undefined') return;
+  const url = resolvePlayPath(path);
+  if (sfxWarm.has(url)) return;
+  const el = new Audio(url);
   el.preload = 'auto';
   try {
     el.load();
   } catch {
     /* ignore */
   }
-  sfxWarm.set(path, el);
+  sfxWarm.set(url, el);
 }
 
 function warmEntry(entry: AudioEntry | undefined) {
@@ -263,7 +285,7 @@ function playWarmedPath(path: string, vol: number, pan?: number): boolean {
   // Always construct a fresh element. cloneNode(HTMLAudioElement) is unreliable
   // in Chromium (play() rejects / silent), which made "warmed" SFX vanish.
   warmPath(path);
-  const el = new Audio(path);
+  const el = new Audio(resolvePlayPath(path));
   playElementAtGain(el, vol, pan);
   return true;
 }
@@ -272,6 +294,7 @@ function applyManifest(data: ManifestFile) {
   tracks = { ...TRACK_DEFAULTS };
   sfxTable = { ...SFX_DEFAULTS };
   volumeTable = {};
+  pathBust = new Map();
   if (data.music) {
     for (const [id, path] of Object.entries(data.music)) {
       if (id in TRACK_DEFAULTS && typeof path === 'string') {
@@ -289,10 +312,21 @@ function applyManifest(data: ManifestFile) {
       if (typeof v === 'number' && Number.isFinite(v)) volumeTable[id] = clampSlotVolume(v);
     }
   }
+  if (data.sources) {
+    for (const [slotId, meta] of Object.entries(data.sources)) {
+      const hash = meta?.hash;
+      if (!hash) continue;
+      if (slotId in tracks) {
+        pathBust.set(tracks[slotId as MusicId], hash);
+      }
+      stampPathBust(sfxTable[slotId], hash);
+    }
+  }
   // Drop cached music elements so new paths are picked up.
   for (const [id, el] of cache) {
     const path = tracks[id];
-    if (el.getAttribute('data-src') !== path) {
+    const playUrl = resolvePlayPath(path);
+    if (el.getAttribute('data-src') !== playUrl) {
       el.pause();
       cache.delete(id);
     }
@@ -300,7 +334,8 @@ function applyManifest(data: ManifestFile) {
   if (current && currentEl && desired === current) {
     // Force rebuild on next apply if path changed.
     const path = tracks[current];
-    if (currentEl.getAttribute('data-src') !== path) {
+    const playUrl = resolvePlayPath(path);
+    if (currentEl.getAttribute('data-src') !== playUrl) {
       currentEl.pause();
       currentEl = null;
       current = null;
@@ -309,15 +344,8 @@ function applyManifest(data: ManifestFile) {
       currentEl.volume = Math.min(1, musicTargetVolume(current));
     }
   }
-  // Drop stale warm templates whose path is no longer referenced, then warm.
-  const live = new Set<string>();
-  for (const entry of Object.values(sfxTable)) {
-    if (typeof entry === 'string') live.add(entry);
-    else for (const p of entry) live.add(p);
-  }
-  for (const path of sfxWarm.keys()) {
-    if (!live.has(path)) sfxWarm.delete(path);
-  }
+  // Manifest replace keeps the same URL — drop all warm templates so new bytes load.
+  sfxWarm.clear();
   warmAllSfx();
 }
 
@@ -398,17 +426,18 @@ function ensureUnlockListeners() {
 
 function getEl(id: MusicId): HTMLAudioElement {
   const path = tracks[id];
+  const playUrl = resolvePlayPath(path);
   let el = cache.get(id);
-  if (el && el.getAttribute('data-src') === path) return el;
+  if (el && el.getAttribute('data-src') === playUrl) return el;
   if (el) {
     el.pause();
     cache.delete(id);
   }
-  el = new Audio(path);
+  el = new Audio(playUrl);
   el.loop = true;
   el.preload = 'auto';
   el.volume = 0;
-  el.setAttribute('data-src', path);
+  el.setAttribute('data-src', playUrl);
   cache.set(id, el);
   return el;
 }
@@ -487,7 +516,7 @@ export function playTrackedSfx(id: SfxId | string, tag: SfxFlowTag): HTMLAudioEl
   const path = pickPath(sfxTable[id]);
   if (!path) return null;
   warmPath(path);
-  const el = new Audio(path);
+  const el = new Audio(resolvePlayPath(path));
   const vol = sfxVolumeFor(id);
   if (vol <= 1) {
     el.volume = vol;
@@ -809,7 +838,7 @@ export function startLoopSfx(id: string): boolean {
     return true;
   }
   stopLoopSfx();
-  const el = new Audio(path);
+  const el = new Audio(resolvePlayPath(path));
   el.loop = true;
   warmPath(path);
   loopEl = el;
@@ -869,6 +898,26 @@ export function playAudioPath(path: string, vol = SFX_VOLUME) {
   playWarmedPath(path, vol);
 }
 
+/** Effective preview loudness for a catalog slot (slider + manifest; music × master). */
+export function slotPreviewVolume(id: string, kind: 'sfx' | 'music' = 'sfx'): number {
+  if (kind === 'music') return musicTargetVolume(id as MusicId);
+  return getSlotVolume(id, 'sfx');
+}
+
+/** Sound-tool preview at the selected slot's volume (tracked for Stop). */
+export function playSlotPreview(
+  path: string,
+  slotId: string,
+  kind: 'sfx' | 'music' = 'sfx',
+): boolean {
+  ensureUnlockListeners();
+  warmPath(path);
+  const el = new Audio(resolvePlayPath(path));
+  trackPreview(el);
+  playElementAtGain(el, slotPreviewVolume(slotId, kind));
+  return true;
+}
+
 /** Fire a one-shot SFX (overlaps allowed). Safe if autoplay is still locked. */
 export function playSfx(id: SfxId | string) {
   ensureUnlockListeners();
@@ -905,7 +954,7 @@ export function playSfxSlot(id: string) {
   const path = pickPath(sfxTable[id]);
   if (!path) return false;
   warmPath(path);
-  const el = new Audio(path);
+  const el = new Audio(resolvePlayPath(path));
   const vol = sfxVolumeFor(id);
   if (vol <= 1) {
     el.volume = vol;
@@ -953,6 +1002,13 @@ export function playMonsterCritSfx(enemyType: string) {
 /** Monster special ability cue (no-op until bound). */
 export function playMonsterAbilitySfx(enemyType: string) {
   return playSfx(`monster_${enemyType}_ability`);
+}
+
+/** Per-action special cue — falls back to generic ability slot. */
+export function playMonsterActionAbilitySfx(enemyType: string, actionKind: string) {
+  const id = `monster_${enemyType}_${actionKind}`;
+  if (playSfx(id)) return true;
+  return playMonsterAbilitySfx(enemyType);
 }
 
 /** Nearby-in-dungeon presence cue (optional per type). */

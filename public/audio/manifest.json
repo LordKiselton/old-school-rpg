@@ -41,12 +41,13 @@
     "item_equip": "/audio/sfx/sfx_item_equip_01.ogg",
     "loot_gain": "/audio/sfx/sfx_loot_gain.ogg",
     "campfire_rest": "/audio/sfx/sfx_campfire_rest.ogg",
-    "monster_snake-man_ability": "/audio/sfx/sfx_monster_snake_man_ability_01.ogg",
+    "monster_snake-man_ability": "/audio/sfx/sfx_monster_snake_man_ability.ogg",
     "monster_gargoyle_ability": "/audio/sfx/sfx_monster_gargoyle_ability_01.ogg",
     "monster_black-slime_ability": "/audio/sfx/sfx_monster_black_slime_ability_01.ogg",
     "monster_cave-troll_ability": "/audio/sfx/sfx_monster_cave_troll_ability_01.ogg",
     "monster_night-lady_ability": "/audio/sfx/sfx_monster_night_lady_ability_01.ogg",
     "monster_labyrinth-minotaur_ability": "/audio/sfx/sfx_monster_labyrinth_minotaur_ability_01.ogg",
+    "monster_labyrinth-minotaur_charge": "/audio/sfx/sfx_monster_labyrinth_minotaur_ability_01.ogg",
     "monster_crimson-sorcerer_ability": "/audio/sfx/sfx_monster_crimson_sorcerer_ability.ogg",
     "spell_fireball": "/audio/sfx/sfx_spell_fireball.ogg",
     "spell_ice-nova": "/audio/sfx/sfx_spell_ice_nova.ogg",
@@ -113,7 +114,9 @@
     "monster_snake-man_presence": "/audio/sfx/sfx_monster_snake_man_presence.ogg",
     "monster_gargoyle_presence": "/audio/sfx/sfx_monster_gargoyle_presence.ogg",
     "monster_night-lady_hit": "/audio/sfx/sfx_monster_night_lady_hit.ogg",
-    "melee_swing_staff": "/audio/sfx/sfx_melee_swing_staff.ogg"
+    "melee_swing_staff": "/audio/sfx/sfx_melee_swing_staff.ogg",
+    "monster_labyrinth-minotaur_swing": "/audio/sfx/sfx_monster_labyrinth_minotaur_swing.ogg",
+    "scroll_learn": "/audio/sfx/sfx_scroll_learn.ogg"
   },
   "music": {
     "menu": "/audio/music/mus_menu.wav",
@@ -122,13 +125,21 @@
     "campfire": "/audio/music/mus_campfire.ogg"
   },
   "volume": {
-    "monster_labyrinth-minotaur_crit": 1,
+    "monster_labyrinth-minotaur_crit": 0.9,
     "combat": 1.65,
     "campfire": 2,
     "melee_swing_twohand": 0.95,
     "ui_typewriter": 0.25,
     "ui_dialogue_typewriter": 0.25,
-    "melee_swing_staff": 1
+    "melee_swing_staff": 1,
+    "monster_cave-troll_crit": 1.59,
+    "monster_gargoyle_crit": 1.59,
+    "monster_crimson-sorcerer_attack": 1.2,
+    "monster_flying-eye_attack": 1.34,
+    "monster_night-lady_crit": 0.89,
+    "shop_deal": 0.4,
+    "scroll_learn": 0.48,
+    "monster_labyrinth-minotaur_attack": 0.75
   },
   "sources": {
     "ui_click": {
@@ -148,8 +159,8 @@
       "hash": "7ee5da29cea1dcb7f965"
     },
     "combat": {
-      "inbox": "Правки и дополнения 16.08.26/Багровая Башня - Бой в подземелье 4 (пересведено).wav",
-      "hash": "421857a6185c3f1c6c79"
+      "inbox": "Финальный Демо(правки 23.08.26)/Багровая Башня - Бой в подземелье 6 (пересведено).wav",
+      "hash": "48a735679dc70d8991f1"
     },
     "monster_kobold-scavenger_ability": {
       "inbox": "Правки и дополнения 16.08.26/Звуки монстров - кража кобальд (смех только).wav",
@@ -192,8 +203,8 @@
       "hash": "75147f16739af87a4d71"
     },
     "monster_snake-man_ability": {
-      "inbox": "Шоты/Спец способности/ББ Звуки - Ядовитый Укус .wav",
-      "hash": "2ce1449b1953e2ca6e46"
+      "inbox": "Финальный Демо(правки 23.08.26)/змеелюд способности укус.wav",
+      "hash": "0e16c16d6209402db862"
     },
     "monster_gargoyle_ability": {
       "inbox": "Шоты/Спец способности/ББ Звуки - Каменный захват .wav",
@@ -212,6 +223,10 @@
       "hash": "b48cdf7e625f0d94b7cc"
     },
     "monster_labyrinth-minotaur_ability": {
+      "inbox": "Шоты/Спец способности/ББ Звуки - разбег минотавра (тяжелое дыхание .wav",
+      "hash": "45a9a760b67e0c83b543"
+    },
+    "monster_labyrinth-minotaur_charge": {
       "inbox": "Шоты/Спец способности/ББ Звуки - разбег минотавра (тяжелое дыхание .wav",
       "hash": "45a9a760b67e0c83b543"
     },
@@ -364,12 +379,12 @@
       "hash": "a61edf654f95c79791d7"
     },
     "monster_labyrinth-minotaur_crit": {
-      "inbox": "Правки и дополнения 16.08.26/Звуки монстров - Крит Минотавр 3.wav",
-      "hash": "c6d131cdf37f54bcf66c"
+      "inbox": "Финальный Демо(правки 23.08.26)/Минотавр крит.wav",
+      "hash": "fcecfa61087eb60a4017"
     },
     "monster_flying-eye_ability": {
-      "inbox": "Шоты/Спец способности/ББ Звуки - ужас .wav",
-      "hash": "aa44427f4ac44ba65d65"
+      "inbox": "Финальный Демо(правки 23.08.26)/Ужас ока.wav",
+      "hash": "9465f177e7917a74515f"
     },
     "monster_flying-eye_attack": {
       "inbox": "Шоты/Архивные звуки и исходники/магия исходники/ББ Звуки - Магический выстрел 1.wav",
@@ -444,8 +459,8 @@
       "hash": "923656405d72c0a20474"
     },
     "shop_deal": {
-      "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - Звон монет- голда - конец боя .wav",
-      "hash": "6446769ef51b84909bb8"
+      "inbox": "Правки и дополнения 16.08.26/Звуки - Выпали монеты 2 (без синта).wav",
+      "hash": "6574a4fab148af8d6de6"
     },
     "shop_error": {
       "inbox": "Шоты/Звуки геймплея без категории и инвентарь/ББ Звуки - клик-скрол (банка).wav",
@@ -474,6 +489,14 @@
     "melee_swing_staff": {
       "inbox": "Правки и дополнения 16.08.26/Звуки - Базовый выстрел из посоха (без взрыва магии).wav",
       "hash": "61c92261c5091f738231"
+    },
+    "monster_labyrinth-minotaur_swing": {
+      "inbox": "Финальный Демо(правки 23.08.26)/Минотавр круговая.wav",
+      "hash": "594e95d1b41c532dceec"
+    },
+    "scroll_learn": {
+      "inbox": "Финальный Демо(правки 23.08.26)/изучение свитка.wav",
+      "hash": "220a3cc55f1604c7e98b"
     }
   }
 }

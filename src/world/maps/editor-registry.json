@@ -1,11 +1,44 @@
 {
   "maps": [
-    { "id": "m1-entry", "file": "m1-entry", "label": "Катакомбы" },
-    { "id": "m1-scales", "file": "m1-scales", "label": "Залы Чешуйчатых" },
-    { "id": "m1-bayun", "file": "m1-bayun", "label": "Логово Баюна" },
-    { "id": "m1-garrison", "file": "m1-garrison", "label": "Казематы Низвержения" },
-    { "id": "m1-minotaur", "file": "m-minotaur", "label": "Яма Минотавра" },
-    { "id": "m1-crimson", "file": "m-crimson", "label": "Чертог Колдуна Маски" },
-    { "id": "test-room", "file": "m-test-room", "label": "Тестовая комната" }
+    {
+      "id": "m1-entry",
+      "file": "m1-entry",
+      "label": "Катакомбы"
+    },
+    {
+      "id": "m1-scales",
+      "file": "m1-scales",
+      "label": "Залы Чешуйчатых"
+    },
+    {
+      "id": "m1-bayun",
+      "file": "m1-bayun",
+      "label": "Логово Баюна"
+    },
+    {
+      "id": "m1-garrison",
+      "file": "m1-garrison",
+      "label": "Казематы Низвержения"
+    },
+    {
+      "id": "m1-minotaur",
+      "file": "m-minotaur",
+      "label": "Яма Минотавра"
+    },
+    {
+      "id": "m1-crimson",
+      "file": "m-crimson",
+      "label": "Чертог Колдуна Маски"
+    },
+    {
+      "id": "test-room",
+      "file": "m-test-room",
+      "label": "Тестовая комната"
+    },
+    {
+      "id": "m2-entry",
+      "file": "m2-entry",
+      "label": "Катакомбы · v2"
+    }
   ]
 }

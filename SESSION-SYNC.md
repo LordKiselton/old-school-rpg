@@ -1,9 +1,10 @@
 # Синхронизация сессий (multi-chat)
 
 > **Читать первым** при открытии нового чата по этому репо.  
-> **Дата среза:** 2026-08-04  
+> **Дата среза:** 2026-08-20  
 > **Ветка:** `master`  
-> **Цель файла:** один источник «где мы сейчас», чтобы чаты не расходились.
+> **Цель файла:** один источник «где мы сейчас», чтобы чаты не расходились.  
+> **Плейтест / воронка:** [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md) — SQL-ритуал, снимок когорты, гипотезы.
 
 ---
 
@@ -25,7 +26,7 @@ New Game → intro → `m1-entry` → Баюн → (сайды в `m1-scales`) �
 | Арт врагов / антураж | 80 | Канон на месте; точечный visual QA |
 | Звук | 55–60 | Music beds ок; SFX по брифу ~половина |
 | Demo framing (outro) | 40 | Только диалог «Демо пройдено» — нет катсцены конца |
-| Friends playtest / публичный релиз | 45 | Нет телеметрии; Test Room в меню; Exit ≈ no-op |
+| Friends playtest / публичный релиз | 60 | Телеметрия в Neon жива; cohort ~14; 1 clear; Test Room ещё в меню |
 
 ---
 
@@ -65,6 +66,7 @@ New Game → intro → `m1-entry` → Баюн → (сайды в `m1-scales`) �
 | [DEMO-ENEMY-ROSTER.md](./DEMO-ENEMY-ROSTER.md) | Утверждённый бестиарий |
 | [DEMO-ENEMY-GAMEPLAY.md](./DEMO-ENEMY-GAMEPLAY.md) | Баланс v0.2 (числа в коде могли уехать — сверять playtest’ом) |
 | [BACKLOG.md](./BACKLOG.md) | Задачи / session log |
+| [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md) | Воронка Neon: SQL, выводы, гипотезы |
 | [art/dungeon-zones-v1.md](./art/dungeon-zones-v1.md) | Зоны + двери |
 | [art/sound-brief.md](./art/sound-brief.md) | Звук: бриф + MVP |
 | [art/font-pairs.md](./art/font-pairs.md) | UI-шрифты (Forum + Alegreya; Handjet только лого) |
@@ -129,8 +131,8 @@ New Game → intro → `m1-entry` → Баюн → (сайды в `m1-scales`) �
 8. Visual QA idle/VFX; narrative polish Баюна без новых систем.
 9. Smoke checklist + production URL без debug-кнопок.
 
-**P3 — после друзей**
-10. Телеметрия воронки; тонкая UI-полировка; решение D.16 / trade только если playtest кричит.
+**P3 — после друзей / по данным**
+10. По [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md): навигация/pacing `m1-entry` (H1/H3); не баффать бой по топу (H2). Тонкая UI-полировка; D.16 / trade — только если данные кричат.
 
 ---
 
@@ -142,9 +144,10 @@ New Game → intro → `m1-entry` → Баюн → (сайды в `m1-scales`) �
 - ✅ UI: Forum/Alegreya; party full-height; quest tracker у карты; floaters/HP-chrome правки.
 - ✅ Enemy damage buff pass (ранний armor съедал урон — числа в `enemies.ts` уехали от doc v0.2).
 - 🟡 Карты заселены, но **не финальный level-design pass**.
-- ❌ Outro-катсцена — нет.
-- ❌ Friends playtest / телеметрия — нет.
-- ❌ Звук P0 бриф — не закрыт.
+- ✅ Outro-катсцена + playtest modal.
+- ✅ Friends telemetry → Neon (`/api/playtest`); pending/retry; Continue пишет сессию. Срез: [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md).
+- 🟡 Звук P0 бриф — не закрыт.
+- 🟡 Плейтест: 1 clear (~176 мин), мало кто доходит до Баюна; цель 35–45 мин не подтверждена.
 
 ---
 

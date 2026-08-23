@@ -7,6 +7,13 @@ import { dirname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createEmptyMap, joinLines } from '../src/editor/map-grid';
+import {
+  mapFileToV2,
+  mapIdToV2,
+  rewriteMetaIdsToV2,
+  v2LabelFrom,
+} from '../src/editor/map-duplicate';
+import { parseMeta, type MapMetaFile } from '../src/editor/map-meta';
 
 const MAPS_DIR = resolve(process.cwd(), 'src/world/maps');
 const REGISTRY_PATH = join(MAPS_DIR, 'editor-registry.json');
@@ -187,6 +194,81 @@ function handle(
         const meta = body.meta ?? { doors: {} };
         writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
         sendJson(res, 200, { ok: true, id, path: txtPath });
+      } catch (e) {
+        sendJson(res, 500, { error: String(e) });
+      }
+    })();
+    return true;
+  }
+
+  if (url === '/__map-editor/duplicate' && req.method === 'POST') {
+    void (async () => {
+      try {
+        const raw = await readBody(req);
+        const body = JSON.parse(raw) as { sourceId?: string };
+        const sourceId = (body.sourceId ?? '').trim();
+        const source = entryForId(sourceId);
+        if (!source) {
+          sendJson(res, 400, { error: `Unknown map id: ${sourceId}` });
+          return;
+        }
+        const srcTxt = mapTxtPath(sourceId);
+        const srcMeta = mapMetaPath(sourceId);
+        if (!srcTxt || !existsSync(srcTxt)) {
+          sendJson(res, 404, { error: `Missing source file for ${sourceId}` });
+          return;
+        }
+
+        const targetId = mapIdToV2(sourceId);
+        const targetFile = mapFileToV2(source.file);
+        const targetLabel = v2LabelFrom(source.label);
+
+        if (!ID_RE.test(targetId) || !ID_RE.test(targetFile)) {
+          sendJson(res, 400, { error: `Invalid v2 id/file for ${sourceId}` });
+          return;
+        }
+
+        const reg = readRegistry();
+        if (reg.maps.some((m) => m.id === targetId)) {
+          sendJson(res, 400, { error: `Карта «${targetId}» уже существует` });
+          return;
+        }
+        const dstTxt = join(MAPS_DIR, `${targetFile}.txt`);
+        if (existsSync(dstTxt)) {
+          sendJson(res, 400, { error: `Файл ${targetFile}.txt уже есть на диске` });
+          return;
+        }
+
+        const text = readFileSync(srcTxt, 'utf8');
+        let meta: MapMetaFile = { doors: {} };
+        if (srcMeta && existsSync(srcMeta)) {
+          try {
+            meta = parseMeta(JSON.parse(readFileSync(srcMeta, 'utf8')));
+          } catch {
+            meta = { doors: {} };
+          }
+        }
+        meta = rewriteMetaIdsToV2(meta);
+
+        mkdirSync(MAPS_DIR, { recursive: true });
+        writeFileSync(dstTxt, text.replace(/\r\n/g, '\n').replace(/\n?$/, '\n'), 'utf8');
+        writeFileSync(
+          join(MAPS_DIR, `${targetFile}.meta.json`),
+          `${JSON.stringify(meta, null, 2)}\n`,
+          'utf8',
+        );
+
+        reg.maps.push({ id: targetId, file: targetFile, label: targetLabel });
+        writeRegistry(reg);
+
+        sendJson(res, 200, {
+          ok: true,
+          sourceId,
+          targetId,
+          targetFile,
+          label: targetLabel,
+          registry: reg,
+        });
       } catch (e) {
         sendJson(res, 500, { error: String(e) });
       }

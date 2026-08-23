@@ -10,6 +10,7 @@ import { NavBar } from './ui/NavBar';
 import { DoorPrompt } from './ui/DoorPrompt';
 import { ChestPrompt } from './ui/ChestPrompt';
 import { CampfirePrompt } from './ui/CampfirePrompt';
+import { RestBeatOverlay } from './ui/RestBeatOverlay';
 import { DungeonPicker } from './ui/DungeonPicker';
 import { LevelUpModal } from './ui/LevelUpModal';
 import { LootHaulModal } from './ui/LootHaulModal';
@@ -171,6 +172,7 @@ export function App() {
             (fresh remount on dungeon-only gate can skip the enter beat). */}
         {(scene === 'dungeon' || scene === 'combat') && <LevelUpModal />}
         <CampfirePrompt />
+        <RestBeatOverlay />
         {scene === 'dungeon' && (
           <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
         )}

@@ -17,6 +17,8 @@ export function MusicDirector() {
   const scene = useGame((s) => s.scene);
   const combatEnded = useGame((s) => s.combat?.ended ?? null);
   const campfireOpen = useGame((s) => s.campfirePromptId != null);
+  const restBeat = useGame((s) => s.restBeatCampfireId != null);
+  const campfireBed = campfireOpen || restBeat;
   const music = useSettings((s) => s.music);
   const [, resync] = useReducer((n: number) => n + 1, 0);
 
@@ -42,7 +44,7 @@ export function MusicDirector() {
       interruptAudioFlow({ fadeStingerMs: 60 });
     }
 
-    if (campfireOpen && scene === 'dungeon') {
+    if (campfireBed && scene === 'dungeon') {
       setMusic('campfire');
       return;
     }
@@ -53,12 +55,12 @@ export function MusicDirector() {
       track = null;
     }
 
-    if (scene === 'dungeon' && !campfireOpen && isMusicFlowBlocked()) {
+    if (scene === 'dungeon' && !campfireBed && isMusicFlowBlocked()) {
       return;
     }
 
     setMusic(track);
-  }, [scene, combatEnded, campfireOpen, resync]);
+  }, [scene, combatEnded, campfireBed, resync]);
 
   return null;
 }

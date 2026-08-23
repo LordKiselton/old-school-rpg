@@ -49,7 +49,7 @@ export function AmbientDirector() {
         nextAt = 0;
         return;
       }
-      if (s.combat || s.dialogue || s.pendingCutscene || s.campfirePromptId) {
+      if (s.combat || s.dialogue || s.pendingCutscene || s.campfirePromptId || s.restBeatCampfireId) {
         // Push the cue out so it doesn't pile up under a long fight.
         nextAt = Math.max(nextAt, performance.now() + 8000);
         return;

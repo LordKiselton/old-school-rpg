@@ -134,7 +134,7 @@
 
 1. ~~Заселить NG/данж новым ростером~~ — **сделано** (`m1-dungeon` + арены).
 2. ~~Зафиксировать demo-win~~ — **сделано** (Баюн после `crimson-slain`).
-3. **Friends playtest** — ветка + телеметрия; собрать фидбек по длине/сложности.
+3. **Friends playtest** — телеметрия в Neon жива; ритуал съёма и гипотезы → [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md).
 4. **Pre-public polish** — спрятать Test Room; Exit в браузере; production URL.
 5. **Звук** — добить P0 из `art/sound-brief.md` (итерации продолжаются).
 6. **Balance pass** — 35–45 мин на demo-путь без dead ends.
@@ -150,6 +150,7 @@
 - **[GDD.md](./GDD.md)** — видение полной игры (demо = подмножество)
 - **[DEMO-ENEMY-ROSTER.md](./DEMO-ENEMY-ROSTER.md)** — утверждённый бестиарий
 - **[DEMO-ENEMY-GAMEPLAY.md](./DEMO-ENEMY-GAMEPLAY.md)** — баланс и читаемость боя
+- **[PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md)** — воронка / гипотезы по живым сессиям
 - **[BACKLOG.md](./BACKLOG.md)** — задачи; demo-задачи выше lore/narrative
 - **[SYSTEM.md](./SYSTEM.md)** — механики (не меняются от этого решения)
 - **[art/wall-decals.md](./art/wall-decals.md)** · **[art/sound-brief.md](./art/sound-brief.md)**

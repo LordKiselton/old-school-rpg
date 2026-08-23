@@ -5,6 +5,7 @@ import type { Character } from '../party/character';
 import type { Enemy } from '../world/enemy';
 import type { EnemyState, EnemyActionKind, EnemyActionGuard, EnemyType, EnemyMilestone } from '../data/enemies';
 import { ENEMIES, rollEnemyLoot } from '../data/enemies';
+import { monsterActionAbilitySfxId } from '../data/audio-catalog';
 import { makeEnemy } from '../world/enemy';
 import type { Prop } from '../world/prop';
 import { makeProp } from '../world/prop';
@@ -20,8 +21,8 @@ import { rollBayunShop, type ShopOffer } from '../data/shop';
 import { canSellToVendor, partyBuyPrice, partySellPrice } from '../data/economy';
 import { rollSkill, skillCheckResult, bestRogue, bestBruiser, LOCK_DC, TRAP_DC, FORCE_DC, DOOR_LOCK_DC, type SkillCheckResult } from '../data/skills';
 import { rollDice } from '../combat/dice';
-import { ACTION_APPLY_MS, ACTION_END_MS } from '../combat/timing';
-import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
+import { ACTION_APPLY_MS, ACTION_END_MS, CHARGE_BACK_LUNGE, CHARGE_BACK_MS, CHARGE_PUMP_MS, CHARGE_STRIKE_LUNGE } from '../combat/timing';
+import { playSfx, playHeroHurtSfx, playHeroKoSfx, playMonsterAbilitySfx, playMonsterActionAbilitySfx, playMonsterAttackSfx, playEnemyHurtSfx, playSpellSfx, playHeroSwingSfx, warmSfxId } from './audio';
 import { beginVictoryStinger, beginWipeStinger, playVictoryLootGain, resetAudioFlow } from './audio-flow';
 import { startHitKick, startSecretSlideFeel } from './cameraFeel';
 import { useSettings } from './settings';
@@ -87,8 +88,9 @@ import type {
   CombatLogEntry,
   CombatSlot,
   CombatState,
-  HeroAction,
+  ChargePhase,
   PendingAction,
+  HeroAction,
   LevelUpDiff,
 } from '../combat/types';
 import type { VfxEffect } from '../combat/vfx';
@@ -384,6 +386,10 @@ export interface GameState extends UiSlice {
   campfirePromptId: string | null;
   promptCampfire: (propId: string) => void;
   closeCampfirePrompt: () => void;
+  /** Short rest-beat vignette after «Отдохнуть» — holds campfire id until restParty runs. */
+  restBeatCampfireId: string | null;
+  beginRestBeat: (propId: string) => boolean;
+  clearRestBeat: () => void;
   pickLock: (propId: string) => SkillCheckResult;
   disarmTrap: (propId: string) => SkillCheckResult;
   promptDoor: (propId: string) => void;
@@ -429,8 +435,8 @@ export interface GameState extends UiSlice {
   labSetFrontEnemy: (slotIndex: number, type: EnemyType) => void;
   /** Enemy Lab: queue that foe's basic attack (lunge + SFX + hit on a hero). */
   labEnemyAttack: (enemyId: string) => void;
-  /** Enemy Lab: queue that foe's special (or ability SFX if none). */
-  labEnemyAbility: (enemyId: string) => void;
+  /** Enemy Lab: queue a chosen special (or ability SFX if none). */
+  labEnemyAbility: (enemyId: string, actionKind?: EnemyActionKind) => void;
   /** Enemy Lab: preview impact SFX/VFX on a foe (optional crit scream). */
   labStrikeEnemy: (enemyId: string, crit?: boolean) => void;
   performHeroItem: (itemId: ItemId, targetHeroId: string) => void;
@@ -951,7 +957,7 @@ export const useGame = create<GameState>((set, get) => {
   /**
    * Single entry point for ALL damage to a hero — combat hits, traps, future
    * hazards. Applies HP/status and emits one unified feedback event
-   * (floating number + vignette + portrait flash, in or out of combat).
+   * (floating number + portrait flash + KO banner, in or out of combat).
    */
   function damageHero(
     heroId: string,
@@ -1001,8 +1007,7 @@ export const useGame = create<GameState>((set, get) => {
       ko,
       t0: performance.now(),
     };
-    // DamageFx now drives only the vignette + KO banner (severity); the number
-    // itself goes through the unified floater channel.
+    // DamageFx drives the portrait flash + KO banner; the number goes through floaters.
     set({ party, damageFx: [...s.damageFx, fx] });
     pushFloater({
       kind: 'damage',
@@ -2102,10 +2107,17 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
     }
+    if (attackKind === 'charge') {
+      beginChargeSequence(enemy, targetForAction.id, now + stepDelay);
+      return;
+    }
     setEnemyState(enemy.id, 'attack');
     // Preload this foe's SFX during windup.
     warmSfxId(`monster_${enemy.type}_attack`);
     warmSfxId(`monster_${enemy.type}_crit`);
+    if (attackKind !== 'normal') {
+      warmSfxId(monsterActionAbilitySfxId(enemy.type, attackKind));
+    }
     warmSfxId(`monster_${enemy.type}_ability`);
     warmSfxId('melee_swing');
     warmSfxId('melee_hit');
@@ -2119,7 +2131,6 @@ export const useGame = create<GameState>((set, get) => {
       || attackKind === 'swing'
       || attackKind === 'venom'
       || attackKind === 'heavy-strike'
-      || attackKind === 'charge'
       || attackKind === 'blood-bite'
     ) {
       playMonsterAttackSfx(enemy.type);
@@ -2177,9 +2188,9 @@ export const useGame = create<GameState>((set, get) => {
   function applyEnemyLifesteal(
     enemy: Enemy,
     hpDealt: number,
-    actionKind?: EnemyActionKind | 'normal',
+    actionKind?: EnemyActionKind | 'normal' | 'counter',
   ) {
-    if (hpDealt <= 0) return;
+    if (hpDealt <= 0 || actionKind === 'counter') return;
     const action = actionKind && actionKind !== 'normal'
       ? ENEMIES[enemy.type].actions?.find((a) => a.kind === actionKind)
       : undefined;
@@ -2365,7 +2376,15 @@ export const useGame = create<GameState>((set, get) => {
     if (!s.party) return;
     const now = performance.now();
     const nm = ENEMIES[enemy.type].name.toUpperCase();
-    playMonsterAbilitySfx(enemy.type);
+    // Charge plays ability SFX at sequence start (beginChargeSequence); don't repeat on strike.
+    const chargeAnim = p.attackKind === 'charge' && !!p.chargePhase;
+    if (!chargeAnim) {
+      if (p.attackKind && p.attackKind !== 'normal' && p.attackKind !== 'counter') {
+        playMonsterActionAbilitySfx(enemy.type, p.attackKind);
+      } else {
+        playMonsterAbilitySfx(enemy.type);
+      }
+    }
     // Big, noticeable announcement of what the enemy is pulling off.
     const announce = (text: string) =>
       set({ specialBanners: [...get().specialBanners, { id: ++specialBannerSeq, text }] });
@@ -2660,8 +2679,10 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
       const label = action?.telegraph ?? 'РАЗБЕГ';
-      announce(`${nm}: ${label}`);
-      appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+      if (!p.chargePhase) {
+        announce(`${nm}: ${label}`);
+        appendLog({ kind: 'crit', text: `${ENEMIES[enemy.type].name}: ${label}!` });
+      }
       const defending = s.defending.has(target.id);
       const o = rollAttack(enemy, target, defending, {
         damageOverride: action?.damageOverride,
@@ -2776,35 +2797,277 @@ export const useGame = create<GameState>((set, get) => {
     }
   }
 
-  function resolveEnemyCounter(enemyId: string, hero: Character) {
-    const enemy = get().enemies.find((e) => e.id === enemyId);
-    if (!enemy || enemy.hp <= 0 || !enemy.counterReady) return;
-    const guardAction = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'guard');
+  function enemyMeleeLunge(enemy: Enemy, t0: number, stepDelay = 0) {
+    const s = get();
+    const slot = s.combat?.frontSlots.find((sl) => sl.enemyId === enemy.id);
+    const originX = slot?.x ?? enemy.x;
+    const originY = slot?.y ?? enemy.y;
+    return makeEnemyLungeFrom(originX, originY, t0 + stepDelay, ACTION_END_MS, 0.5, false);
+  }
+
+  function makeEnemyLungeFrom(
+    originX: number,
+    originY: number,
+    t0: number,
+    dur: number,
+    magnitude: number,
+    backward: boolean,
+  ) {
+    const s = get();
+    const ddx = s.logical.x - originX;
+    const ddy = s.logical.y - originY;
+    const dist = Math.hypot(ddx, ddy) || 1;
+    const sign = backward ? -1 : 1;
+    return {
+      t0,
+      dur,
+      dvx: sign * (ddx / dist) * magnitude,
+      dvy: sign * (ddy / dist) * magnitude,
+    };
+  }
+
+  function chargeOriginFor(enemy: Enemy): { x: number; y: number } {
+    const slot = get().combat?.frontSlots.find((sl) => sl.enemyId === enemy.id);
+    return { x: slot?.x ?? enemy.x, y: slot?.y ?? enemy.y };
+  }
+
+  function chargePending(
+    enemyId: string,
+    heroId: string,
+    phase: ChargePhase,
+    t0: number,
+    endAt: number,
+    resolved: boolean,
+    applyAt: number,
+  ): PendingAction {
+    return {
+      actor: { kind: 'enemy', id: enemyId },
+      target: { kind: 'hero', id: heroId },
+      action: 'attack',
+      attackKind: 'charge',
+      chargePhase: phase,
+      startedAt: t0,
+      applyAt,
+      endAt,
+      resolved,
+    };
+  }
+
+  /** Minotaur charge execution — pump on the spot, back-step, then strike. */
+  function beginChargeSequence(enemy: Enemy, heroId: string, t0: number) {
+    warmSfxId(monsterActionAbilitySfxId(enemy.type, 'charge'));
+    warmSfxId(`monster_${enemy.type}_ability`);
+    warmSfxId(`monster_${enemy.type}_attack`);
+    warmSfxId(`monster_${enemy.type}_crit`);
+    warmSfxId('melee_hit');
+    playMonsterActionAbilitySfx(enemy.type, 'charge');
     set({
       enemies: get().enemies.map((e) =>
+        e.id === enemy.id ? { ...e, state: 'attack' as const, lunge: null } : e,
+      ),
+      combat: {
+        ...get().combat!,
+        pending: chargePending(
+          enemy.id,
+          heroId,
+          'pump1',
+          t0,
+          t0 + CHARGE_PUMP_MS,
+          true,
+          t0 + CHARGE_PUMP_MS,
+        ),
+        awaitingHero: false,
+      },
+    });
+  }
+
+  function advanceChargePhase(p: PendingAction) {
+    const enemy = get().enemies.find((e) => e.id === p.actor.id);
+    const heroId = p.target?.kind === 'hero' ? p.target.id : null;
+    if (!enemy || enemy.hp <= 0 || !heroId) {
+      set({ combat: { ...get().combat!, pending: null } });
+      advanceTurn();
+      return;
+    }
+    const now = performance.now();
+    const { x: originX, y: originY } = chargeOriginFor(enemy);
+    const phase = p.chargePhase;
+    if (phase === 'pump1') {
+      const t0 = now;
+      const lunge = makeEnemyLungeFrom(
+        originX,
+        originY,
+        t0,
+        CHARGE_BACK_MS,
+        CHARGE_BACK_LUNGE,
+        true,
+      );
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemy.id ? { ...e, state: 'attack' as const, lunge } : e,
+        ),
+        combat: {
+          ...get().combat!,
+          pending: chargePending(
+            enemy.id,
+            heroId,
+            'back',
+            t0,
+            t0 + CHARGE_BACK_MS,
+            true,
+            t0 + CHARGE_BACK_MS,
+          ),
+        },
+      });
+      return;
+    }
+    if (phase === 'back') {
+      const t0 = now;
+      warmSfxId(`monster_${enemy.type}_attack`);
+      warmSfxId(`monster_${enemy.type}_crit`);
+      warmSfxId('melee_hit');
+      playMonsterAttackSfx(enemy.type);
+      const lunge = makeEnemyLungeFrom(
+        originX,
+        originY,
+        t0,
+        ACTION_END_MS,
+        CHARGE_STRIKE_LUNGE,
+        false,
+      );
+      set({
+        enemies: get().enemies.map((e) =>
+          e.id === enemy.id ? { ...e, state: 'attack' as const, lunge } : e,
+        ),
+        combat: {
+          ...get().combat!,
+          pending: chargePending(
+            enemy.id,
+            heroId,
+            'strike',
+            t0,
+            t0 + ACTION_END_MS,
+            false,
+            t0 + ACTION_APPLY_MS,
+          ),
+        },
+      });
+    }
+  }
+
+  /** Hero melee landed into guard — roll now, animate after the hero swing ends. */
+  function scheduleEnemyCounter(enemyId: string, hero: Character): boolean {
+    const s = get();
+    if (!s.combat) return false;
+    const enemy = s.enemies.find((e) => e.id === enemyId);
+    if (!enemy || enemy.hp <= 0 || !enemy.counterReady) return false;
+
+    const guardAction = ENEMIES[enemy.type].actions?.find((a) => a.kind === 'guard');
+    const outcome = rollAttack(enemy, hero, false, {
+      damageMult: guardAction?.counterDamageMult ?? 0.5,
+    });
+    set({
+      enemies: s.enemies.map((e) =>
         e.id === enemy.id ? { ...e, counterReady: false } : e,
       ),
+      combat: {
+        ...s.combat,
+        queuedCounter: { enemyId: enemy.id, heroId: hero.id, outcome },
+      },
+    });
+    return true;
+  }
+
+  /** Start the counter attack animation (hero swing already resolved). */
+  function beginEnemyCounter(
+    q: NonNullable<CombatState['queuedCounter']>,
+  ): boolean {
+    const s = get();
+    if (!s.combat) return false;
+    const enemy = s.enemies.find((e) => e.id === q.enemyId);
+    if (!enemy || enemy.hp <= 0) {
+      set({ combat: { ...s.combat, queuedCounter: null, pending: null } });
+      advanceTurn();
+      return false;
+    }
+
+    const now = performance.now();
+    warmSfxId(`monster_${enemy.type}_attack`);
+    warmSfxId(`monster_${enemy.type}_crit`);
+    warmSfxId('melee_hit');
+    playMonsterAttackSfx(enemy.type);
+    const lunge = enemyMeleeLunge(enemy, now);
+    set({
+      enemies: s.enemies.map((e) => {
+        if (e.id === enemy.id) return { ...e, state: 'attack' as const, lunge };
+        if (e.hp > 0 && (e.state === 'hit' || e.state === 'attack')) {
+          return { ...e, state: 'idle' as const };
+        }
+        return e;
+      }),
       specialBanners: [
         ...get().specialBanners,
         { id: ++specialBannerSeq, text: 'КОНТРУДАР' },
       ],
+      combat: {
+        ...s.combat,
+        queuedCounter: null,
+        counterStrike: q,
+        pending: {
+          actor: { kind: 'enemy', id: enemy.id },
+          target: { kind: 'hero', id: q.heroId },
+          action: 'attack',
+          attackKind: 'counter',
+          startedAt: now,
+          applyAt: now + ACTION_APPLY_MS,
+          endAt: now + ACTION_END_MS,
+          resolved: false,
+        },
+      },
     });
-    const counter = rollAttack(enemy, hero, false, {
-      damageMult: guardAction?.counterDamageMult ?? 0.5,
-    });
-    if (counter.miss) {
-      appendLog({ kind: 'miss', text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: промах.` });
+    return true;
+  }
+
+  function applyEnemyCounterStrike() {
+    const s = get();
+    const strike = s.combat?.counterStrike;
+    if (!strike || !s.party) return;
+    const enemy = s.enemies.find((e) => e.id === strike.enemyId);
+    const hero = s.party.find((c) => c.id === strike.heroId);
+    if (!enemy || !hero) return;
+
+    const { outcome } = strike;
+    const now = performance.now();
+    if (outcome.miss) {
+      appendLog({
+        kind: 'miss',
+        text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: промах.`,
+      });
+      const partyIdx = s.party.findIndex((c) => c.id === hero.id);
+      pushFloater({
+        kind: 'miss',
+        text: 'мимо',
+        target: { kind: 'hero', partyIdx },
+        t0: now,
+      });
       return;
     }
-    const before = get().party?.find((c) => c.id === hero.id);
-    const counterResist = damageHero(hero.id, counter.damage, counter.dtype, counter.crit, enemy);
+
+    pushVfx({
+      kind: 'shake',
+      id: vfxId(),
+      magnitude: outcome.crit ? 1.0 : 0.5,
+      t0: now,
+    });
+    const before = s.party.find((c) => c.id === hero.id);
+    const counterResist = damageHero(hero.id, outcome.damage, outcome.dtype, outcome.crit, enemy);
     const after = get().party?.find((c) => c.id === hero.id);
     const counterDealt = before && after
       ? before.hp - after.hp + before.shield - after.shield
-      : counter.damage;
+      : outcome.damage;
     appendLog({
-      kind: counter.crit ? 'crit' : 'damage',
-      text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: ${counterDealt}.${counter.crit ? ' КРИТ!' : ''}${resistSuffix(counter.dtype, counterResist)}`,
+      kind: outcome.crit ? 'crit' : 'damage',
+      text: `${ENEMIES[enemy.type].name} контратакует ${hero.name}: ${counterDealt}.${outcome.crit ? ' КРИТ!' : ''}${resistSuffix(outcome.dtype, counterResist)}`,
     });
   }
 
@@ -2818,6 +3081,19 @@ export const useGame = create<GameState>((set, get) => {
         : s.enemies.find((e) => e.id === p.actor.id);
     if (!actor) {
       set({ combat: { ...s.combat, pending: { ...p, resolved: true } } });
+      return;
+    }
+
+    // Guard counter — animation already playing; apply the pre-rolled strike.
+    if (p.actor.kind === 'enemy' && p.attackKind === 'counter') {
+      applyEnemyCounterStrike();
+      set({
+        combat: {
+          ...get().combat!,
+          pending: { ...p, resolved: true },
+          counterStrike: null,
+        },
+      });
       return;
     }
 
@@ -2838,7 +3114,7 @@ export const useGame = create<GameState>((set, get) => {
 
     // Enemy special attacks (golem swing / stun) — multi-target / status, so
     // they branch off the single-target path.
-    if (p.actor.kind === 'enemy' && p.attackKind && p.attackKind !== 'normal') {
+    if (p.actor.kind === 'enemy' && p.attackKind && p.attackKind !== 'normal' && p.attackKind !== 'counter') {
       resolveEnemySpecial(actor as Enemy, p);
       set({ combat: { ...get().combat!, pending: { ...p, resolved: true } } });
       return;
@@ -2895,6 +3171,7 @@ export const useGame = create<GameState>((set, get) => {
       : -1;
 
     const now = performance.now();
+    let landedMeleeHit = false;
 
     if (outcome.miss) {
       appendLog({ kind: 'miss', text: `${actorName} → ${targetName}: промах.` });
@@ -2932,7 +3209,7 @@ export const useGame = create<GameState>((set, get) => {
         });
         if (p.actor.kind === 'hero' && p.action === 'attack' && 'attributes' in actor) {
           applyWeaponOnHit(actor as Character, mainWeapon((actor as Character).equipment), p.target!.id, final);
-          resolveEnemyCounter(p.target!.id, actor as Character);
+          landedMeleeHit = true;
         }
         // Class-specific melee particle slash on a successful hero hit
         if (p.actor.kind === 'hero' && 'attributes' in actor) {
@@ -3026,9 +3303,19 @@ export const useGame = create<GameState>((set, get) => {
           pushVfx({ kind: 'shake', id: vfxId(), magnitude: 0.3, t0: now2 });
           fireMeleeVfxForClass((actor as Character).classId, enemyVfxScreenPos(p.target!.id));
           applyWeaponOnHit(actor as Character, offhandWeapon(actor as Character), p.target!.id, final);
-          resolveEnemyCounter(p.target!.id, actor as Character);
+          landedMeleeHit = true;
         }
       }
+    }
+
+    if (
+      landedMeleeHit
+      && p.actor.kind === 'hero'
+      && p.action === 'attack'
+      && targetIsEnemy
+      && 'attributes' in actor
+    ) {
+      scheduleEnemyCounter(p.target!.id, actor as Character);
     }
 
     set({ combat: { ...get().combat!, pending: { ...get().combat!.pending!, resolved: true } } });
@@ -3406,6 +3693,7 @@ export const useGame = create<GameState>((set, get) => {
     doorPropId: null,
     chestPromptId: null,
     campfirePromptId: null,
+    restBeatCampfireId: null,
     currentMapId: 'm1-entry',
     mapStates: {},
     openedSecrets: new Set(),
@@ -4122,6 +4410,16 @@ export const useGame = create<GameState>((set, get) => {
       set({ campfirePromptId: propId, hoveredPropId: null });
     },
     closeCampfirePrompt: () => set({ campfirePromptId: null, hoveredPropId: null }),
+    beginRestBeat: (propId) => {
+      const { inventory, props } = get();
+      const hasRations = inventory.some((s) => s.itemId === 'rations' && s.count > 0);
+      if (!hasRations) return false;
+      const campfire = props.find((p) => p.id === propId && p.type === 'campfire');
+      if (!campfire) return false;
+      set({ restBeatCampfireId: propId });
+      return true;
+    },
+    clearRestBeat: () => set({ restBeatCampfireId: null }),
 
     pickLock: (propId) => {
       const { props, party } = get();
@@ -4673,12 +4971,16 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     restParty: () => {
-      const { party, enemies, npcs, props, logical, visited, inventory, map, campfirePromptId } = get();
+      const {
+        party, enemies, npcs, props, logical, visited, inventory, map,
+        campfirePromptId, restBeatCampfireId,
+      } = get();
       if (!party || !map) return false;
       // A camp costs one ration — no food, no rest/save.
       const rIdx = inventory.findIndex((s) => s.itemId === 'rations' && s.count > 0);
       if (rIdx < 0) return false;
-      const campfire = props.find((p) => p.id === campfirePromptId && p.type === 'campfire');
+      const campfireId = restBeatCampfireId ?? campfirePromptId;
+      const campfire = props.find((p) => p.id === campfireId && p.type === 'campfire');
       if (!campfire) return false;
 
       const nextInv = inventory
@@ -4704,6 +5006,7 @@ export const useGame = create<GameState>((set, get) => {
         gold: goldCount(nextInv),
         enemies: nextEnemies,
         lastRestAt: performance.now(),
+        restBeatCampfireId: null,
       });
       get().refreshBayunShop();
       const { currentMapId, mapStates } = get();
@@ -5105,6 +5408,8 @@ export const useGame = create<GameState>((set, get) => {
         pendingLevelUpOffer: null,
         pendingDemoComplete: false,
         pendingCutscene: null,
+        restBeatCampfireId: null,
+        campfirePromptId: null,
       });
     },
 
@@ -5370,7 +5675,7 @@ export const useGame = create<GameState>((set, get) => {
       appendLog({ kind: 'info', text: `[lab] ${ENEMIES[enemy.type].name} → атака.` });
     },
 
-    labEnemyAbility: (enemyId) => {
+    labEnemyAbility: (enemyId, actionKind) => {
       const s = get();
       if (!s.combat?.labMode || s.combat.labKind !== 'enemy') return;
       if (s.combat.pending || !s.combat.awaitingHero || !s.party) return;
@@ -5381,22 +5686,26 @@ export const useGame = create<GameState>((set, get) => {
       if (!inFight) return;
 
       const actions = ENEMIES[enemy.type].actions ?? [];
-      const special = actions.find((a) => !a.heavy) ?? actions[0];
+      const special = actionKind
+        ? actions.find((a) => a.kind === actionKind)
+        : actions.find((a) => !a.heavy) ?? actions[0];
       if (!special) {
-        playMonsterAbilitySfx(enemy.type);
-        set({
-          specialBanners: [
-            ...get().specialBanners,
-            { id: ++specialBannerSeq, text: `${ENEMIES[enemy.type].name.toUpperCase()}: СПОСОБНОСТЬ` },
-          ],
-        });
-        appendLog({ kind: 'info', text: `[lab] ${ENEMIES[enemy.type].name} → ability SFX (нет data-action).` });
+        if (actions.length === 0) {
+          playMonsterAbilitySfx(enemy.type);
+          set({
+            specialBanners: [
+              ...get().specialBanners,
+              { id: ++specialBannerSeq, text: `${ENEMIES[enemy.type].name.toUpperCase()}: СПОСОБНОСТЬ` },
+            ],
+          });
+          appendLog({ kind: 'info', text: `[lab] ${ENEMIES[enemy.type].name} → ability SFX (нет data-action).` });
+        }
         return;
       }
 
       const target = s.party.find((c) => c.status === 'ok');
       const now = performance.now();
-      setEnemyState(enemy.id, 'attack');
+      warmSfxId(monsterActionAbilitySfxId(enemy.type, special.kind));
       warmSfxId(`monster_${enemy.type}_ability`);
       warmSfxId(`monster_${enemy.type}_attack`);
       const needsTarget = !(
@@ -5408,12 +5717,22 @@ export const useGame = create<GameState>((set, get) => {
       );
       if (needsTarget && !target) return;
 
+      if (special.kind === 'charge' && target) {
+        beginChargeSequence(enemy, target.id, now);
+        set({ combat: { ...get().combat!, awaitingHero: false } });
+        appendLog({
+          kind: 'info',
+          text: `[lab] ${ENEMIES[enemy.type].name} → ${special.telegraph ?? special.kind}.`,
+        });
+        return;
+      }
+
+      setEnemyState(enemy.id, 'attack');
       const meleeLunge =
         special.kind === 'stun'
         || special.kind === 'swing'
         || special.kind === 'venom'
         || special.kind === 'heavy-strike'
-        || special.kind === 'charge'
         || special.kind === 'blood-bite';
       if (meleeLunge) {
         playMonsterAttackSfx(enemy.type);
@@ -5649,6 +5968,7 @@ export const useGame = create<GameState>((set, get) => {
           c.id === heroId ? { ...c, spells: [...c.spells, spellId] } : c,
         ),
       });
+      playSfx('scroll_learn');
       return { ok: true, text: `${hero.name} изучает «${spell.name}»!` };
     },
 
@@ -5729,6 +6049,23 @@ export const useGame = create<GameState>((set, get) => {
         resolvePending();
       }
       if (now >= p.endAt) {
+        const combat = get().combat!;
+        const queued = combat.queuedCounter;
+        if (
+          queued
+          && p.actor.kind === 'hero'
+          && p.action === 'attack'
+          && !combat.ended
+        ) {
+          beginEnemyCounter(queued);
+          return;
+        }
+
+        if (p.attackKind === 'charge' && p.chargePhase && p.chargePhase !== 'strike') {
+          advanceChargePhase(p);
+          return;
+        }
+
         set((st) => ({
           enemies: st.enemies.map((e) =>
             e.hp > 0 && (e.state === 'hit' || e.state === 'attack')

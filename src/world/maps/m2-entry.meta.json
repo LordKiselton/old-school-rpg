@@ -1,0 +1,16 @@
+{
+  "doors": {
+    "31,10": {
+      "to": "m2-bayun",
+      "exitX": 2,
+      "exitY": 8,
+      "exitFacing": 1
+    }
+  },
+  "levers": {
+    "21,17": {
+      "wallX": 21,
+      "wallY": 15
+    }
+  }
+}

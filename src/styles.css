@@ -1047,23 +1047,29 @@ body {
 /* ─── Settings ───────────────────────────────────────────────────────────── */
 .settings-panel {
   width: min(420px, 96%);
-  /* Fixed footprint — tallest panel is settings (6 toggles + back). */
-  height: 440px;
-  max-height: min(440px, 90vh);
+  height: auto;
+  max-height: min(520px, 88vh);
 }
 .settings-body {
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: hidden;
-  flex: 1;
-  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: min(460px, calc(88vh - 52px));
 }
 .settings-body .settings-item,
 .menu-body .settings-item {
-  padding: 10px 14px 10px 20px;
-  font-size: 20px;
+  padding: 8px 14px 8px 20px;
+  font-size: 19px;
+}
+.menu-body .settings-sub {
+  font-size: 15px;
+  line-height: 1.15;
+}
+.menu-body .settings-item--back {
+  margin-top: 2px;
 }
 .settings-item {
   position: relative;
@@ -1097,6 +1103,13 @@ body {
   transform: translateY(-50%);
   color: var(--accent-gold);
   font-size: 16px;
+}
+/* Main / pause menus — border highlight is enough; ► reads like a play icon. */
+.menu-body .settings-item:hover:not(:disabled)::before,
+.menu-body .settings-item:focus-visible:not(:disabled)::before,
+.settings-body .settings-item:hover:not(:disabled)::before,
+.settings-body .settings-item:focus-visible:not(:disabled)::before {
+  content: none;
 }
 .settings-caret { color: #8a7f5a; font-size: 16px; }
 .settings-item:hover:not(:disabled) {
@@ -1366,6 +1379,7 @@ body {
 .bag-list,
 .creation-panel,
 .creation-form,
+.menu-panel,
 .menu-body,
 .settings-body,
 .journal-body,
@@ -1392,6 +1406,7 @@ body {
 .bag-list::-webkit-scrollbar,
 .creation-panel::-webkit-scrollbar,
 .creation-form::-webkit-scrollbar,
+.menu-panel::-webkit-scrollbar,
 .menu-body::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar,
 .journal-body::-webkit-scrollbar,
@@ -1418,6 +1433,7 @@ body {
 .bag-list::-webkit-scrollbar-track,
 .creation-panel::-webkit-scrollbar-track,
 .creation-form::-webkit-scrollbar-track,
+.menu-panel::-webkit-scrollbar-track,
 .menu-body::-webkit-scrollbar-track,
 .settings-body::-webkit-scrollbar-track,
 .journal-body::-webkit-scrollbar-track,
@@ -1444,6 +1460,7 @@ body {
 .bag-list::-webkit-scrollbar-thumb,
 .creation-panel::-webkit-scrollbar-thumb,
 .creation-form::-webkit-scrollbar-thumb,
+.menu-panel::-webkit-scrollbar-thumb,
 .menu-body::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb,
 .journal-body::-webkit-scrollbar-thumb,
@@ -1471,6 +1488,7 @@ body {
 .bag-list::-webkit-scrollbar-thumb:hover,
 .creation-panel::-webkit-scrollbar-thumb:hover,
 .creation-form::-webkit-scrollbar-thumb:hover,
+.menu-panel::-webkit-scrollbar-thumb:hover,
 .menu-body::-webkit-scrollbar-thumb:hover,
 .settings-body::-webkit-scrollbar-thumb:hover,
 .journal-body::-webkit-scrollbar-thumb:hover,
@@ -2899,7 +2917,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 10vh 20px 24px;
+  padding: clamp(24px, 8vh, 10vh) 20px 20px;
   box-sizing: border-box;
 }
 
@@ -2988,7 +3006,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: clamp(12px, 2.5vh, 24px);
   width: min(520px, 100%);
   flex-shrink: 0;
 }
@@ -2999,11 +3017,10 @@ body {
   text-align: center;
 }
 
-/* Fixed footprint: notice slot + button panel never change height between panels. */
+/* Panel hugs its items; scrolls only when taller than the viewport budget. */
 .start-panel {
   width: 100%;
   flex-shrink: 0;
-  height: 460px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3011,11 +3028,13 @@ body {
 
 .start-notice-slot {
   width: 100%;
-  height: 52px;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
   align-items: flex-start;
+}
+.start-notice-slot:not(:empty) {
+  min-height: 52px;
   margin-bottom: 4px;
 }
 
@@ -3069,7 +3088,6 @@ body {
 .menu-panel-slot {
   width: 100%;
   max-width: 360px;
-  height: 404px;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
@@ -3077,20 +3095,17 @@ body {
 
 .menu-panel {
   width: 100%;
-  height: 100%;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  max-height: min(520px, calc(100vh - 260px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .menu-body {
-  padding: 14px 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  overflow: hidden;
-  flex: 1;
-  min-height: 0;
+  gap: 4px;
 }
 
 .start-notice {
@@ -4400,26 +4415,7 @@ body {
   100% { opacity: 0; }
 }
 
-/* ─── Hero-damage screen feedback (vignette + KO; numbers → .floater) ─────── */
-.dmg-vignette {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(0, 0, 0, 0) 26%,
-    rgba(170, 24, 24, calc(var(--dmg-mag, 0.5) * 0.9)) 100%
-  );
-  opacity: 0;
-  animation: dmg-vignette 700ms ease-out forwards;
-}
-@keyframes dmg-vignette {
-  0%   { opacity: 0; }
-  14%  { opacity: 1; }
-  100% { opacity: 0; }
-}
-
+/* ─── Hero-damage screen feedback (KO banner; portrait flash → .hit-flash) ─── */
 .dmg-ko-banner {
   position: fixed;
   left: 50%;
@@ -4432,29 +4428,73 @@ body {
   color: var(--danger);
   letter-spacing: 1px;
   text-shadow: 2px 2px 0 #000;
-  animation: dmg-vignette 950ms ease-out forwards;
+  animation: dmg-ko-banner 950ms steps(4, jump-none) forwards;
+}
+@keyframes dmg-ko-banner {
+  0%   { opacity: 0; }
+  20%  { opacity: 1; }
+  70%  { opacity: 1; }
+  100% { opacity: 0; }
 }
 
-/* Red flash over the portrait of a hero that just took damage. */
+/* Impact-frame flash over a hero portrait (retro steps, no soft gradient). */
 .hit-flash {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(
-    ellipse at center,
-    color-mix(in srgb, var(--hit-color, #ff5a4a) 55%, transparent) 0%,
-    transparent 75%
-  );
-  animation: hit-flash 360ms ease-out forwards;
+  z-index: 1;
+  animation: hit-flash 280ms steps(4, jump-none) forwards;
 }
 @keyframes hit-flash {
-  0%   { opacity: 0.9; }
-  100% { opacity: 0; }
+  0%   { background-color: rgba(248, 240, 230, 0.92); }
+  25%  { background-color: var(--hit-color, #ff5a4a); }
+  50%  { background-color: color-mix(in srgb, var(--hit-color, #ff5a4a) 50%, transparent); }
+  75%  { background-color: transparent; }
+  100% { background-color: transparent; }
+}
+.hit-flash.crit {
+  animation: hit-flash-crit 320ms steps(4, jump-none) forwards;
+}
+@keyframes hit-flash-crit {
+  0%   { background-color: rgba(228, 200, 190, 0.94); }
+  25%  { background-color: #6e1018; }
+  50%  { background-color: color-mix(in srgb, #8a1422 58%, transparent); }
+  75%  { background-color: transparent; }
+  100% { background-color: transparent; }
 }
 
 /* Hurt jolt on the whole card. */
-.member-card.hurt {
-  animation: card-jolt 240ms steps(4, jump-none);
+.member-card.hurt-crit {
+  animation: card-jolt-crit 320ms steps(5, jump-none);
+}
+@keyframes card-jolt-crit {
+  0%   { transform: translate(0, 0); }
+  20%  { transform: translate(-4px, 2px); }
+  40%  { transform: translate(4px, -2px); }
+  60%  { transform: translate(-3px, 1px); }
+  80%  { transform: translate(2px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+.member-card.hurt-crit .member-frame .portrait-img {
+  animation: hit-portrait-flash-crit 320ms steps(4, jump-none) forwards;
+}
+@keyframes hit-portrait-flash-crit {
+  0%   { filter: brightness(2.0) contrast(1.2) sepia(0.35) saturate(1.6); }
+  25%  { filter: none; }
+  100% { filter: none; }
+}
+
+/* Hurt jolt on the whole card (normal hits). */
+.member-card.hurt:not(.hurt-crit) {
+  animation: card-jolt 280ms steps(4, jump-none);
+}
+.member-card.hurt:not(.hurt-crit) .member-frame .portrait-img {
+  animation: hit-portrait-flash 280ms steps(4, jump-none) forwards;
+}
+@keyframes hit-portrait-flash {
+  0%   { filter: brightness(2.2) contrast(1.15); }
+  25%  { filter: none; }
+  100% { filter: none; }
 }
 @keyframes card-jolt {
   0%   { transform: translate(0, 0); }
@@ -4470,6 +4510,128 @@ body {
 }
 .member-card.status-dead .portrait {
   filter: grayscale(1) brightness(0.6);
+}
+
+@keyframes rest-beat-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes rest-beat-out {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+@keyframes rest-beat-panel-in {
+  from { transform: scale(0.88); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@keyframes rest-beat-panel-out {
+  from { transform: scale(1); opacity: 1; }
+  to   { transform: scale(0.92); opacity: 0; }
+}
+
+/* ─── Campfire rest beat (post «Отдохнуть» vignette) ─────────────────────── */
+.rest-beat-root {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.82);
+  user-select: none;
+}
+.rest-beat-root.rest-beat--in {
+  animation: rest-beat-in 280ms ease forwards;
+}
+.rest-beat-root.rest-beat--ready {
+  opacity: 1;
+}
+.rest-beat-root.rest-beat--out {
+  animation: rest-beat-out 320ms ease forwards;
+  pointer-events: none;
+}
+
+.rest-beat-panel {
+  width: min(980px, 98vw);
+  height: min(96vh, 1040px);
+  max-height: 96vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--ui-bg) 0%, var(--ui-bg-sunken) 100%);
+  border: 2px solid var(--ui-border);
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+.rest-beat--in .rest-beat-panel {
+  animation: rest-beat-panel-in 280ms steps(4, jump-end) forwards;
+}
+.rest-beat--out .rest-beat-panel {
+  animation: rest-beat-panel-out 320ms steps(4, jump-end) forwards;
+}
+
+.rest-beat-art {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: #05040a;
+  overflow: hidden;
+}
+.rest-beat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.rest-beat-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 42%, transparent 52%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+.rest-beat-foot {
+  flex-shrink: 0;
+  padding: 14px 20px 18px;
+  background: var(--ui-bg-sunken);
+  border-top: 1px solid var(--ui-border-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.rest-beat-text {
+  margin: 0;
+  color: var(--ui-muted);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.45;
+  letter-spacing: 0.5px;
+}
+.rest-beat-next {
+  width: 100%;
+  justify-content: center;
+  font-size: 19px;
+  padding: 10px 16px;
+}
+.rest-beat-next:hover:not(:disabled)::before,
+.rest-beat-next:focus-visible:not(:disabled)::before {
+  content: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rest-beat-root.rest-beat--in,
+  .rest-beat-root.rest-beat--out,
+  .rest-beat--in .rest-beat-panel,
+  .rest-beat--out .rest-beat-panel {
+    animation: none;
+  }
 }
 
 /* ─── Cutscene player (intro & story beats) ──────────────────────────────── */
@@ -5318,7 +5480,6 @@ html.demo-record .dialogue-panel {
 
 html.demo-record .start-inner {
   max-height: 96vh;
-  overflow: visible;
 }
 
 /* Visible cursor for gameplay recordings (Playwright doesn't capture OS cursor). */
@@ -5355,6 +5516,96 @@ html.demo-record .record-cursor {
   padding: 10px 16px;
   border-bottom: 1px solid #2a2e38;
   background: #181b22;
+}
+.map-editor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #2a2e38;
+  background: #14171d;
+}
+.map-editor-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  border: 1px solid #2a2e38;
+  border-radius: 6px 6px 0 0;
+  background: #1c2028;
+}
+.map-editor-tab.is-active {
+  border-color: #4a5568;
+  background: #222630;
+  box-shadow: inset 0 2px 0 #6b8cce;
+}
+.map-editor-tab.is-dirty .map-editor-tab-label {
+  font-style: italic;
+}
+.map-editor-tab-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px 6px 10px;
+  border: none;
+  background: transparent;
+  color: #c8ccd6;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.map-editor-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-editor-tab-dot {
+  color: #e8a040;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.map-editor-tab-close {
+  padding: 4px 8px;
+  border: none;
+  border-left: 1px solid #2a2e38;
+  background: transparent;
+  color: #888;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.map-editor-tab-close:hover {
+  color: #f0b0b0;
+  background: #2a2020;
+}
+.map-editor-tab-add select {
+  margin-left: 4px;
+  padding: 6px 8px;
+  border: 1px dashed #3a4050;
+  border-radius: 6px;
+  background: #1c2028;
+  color: #9aa0ae;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.map-editor-route-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.map-editor-stat-chip {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #1e2430;
+  border: 1px solid #333a48;
+  color: #b8c0d0;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .map-editor-top-brand strong {
   font-size: 15px;
@@ -7254,6 +7505,27 @@ html.demo-record .record-cursor {
 .enemy-lab-actions button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+.enemy-lab-ability {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.enemy-lab-ability select {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: #0f1420;
+  border: 1px solid #2a3144;
+  color: #eef1f8;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.enemy-lab-ability button {
+  flex: 0 0 auto;
+  min-width: 7.5em;
 }
 .enemy-lab-focus {
   margin: 8px 0 0;
