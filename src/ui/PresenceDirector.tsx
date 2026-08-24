@@ -93,7 +93,7 @@ export function PresenceDirector() {
         return;
       }
       // Exploration only — combat / talk / cutscene mute presence.
-      if (s.combat || s.dialogue || s.pendingCutscene) {
+      if (s.combat || s.dialogue || s.pendingCutscene || s.pendingDemoComplete) {
         clearSchedules();
         return;
       }

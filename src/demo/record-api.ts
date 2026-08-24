@@ -367,6 +367,23 @@ export function installRecordApi(): void {
       if (cur) cur.style.display = hide ? 'none' : '';
     },
 
+    setOverlay(id: 'inventory' | 'character' | 'spells' | 'quests' | 'map' | 'settings' | null): void {
+      useGame.getState().setOverlay(id);
+    },
+
+    openBayunShop(): boolean {
+      useGame.getState().openShop('bayun');
+      return true;
+    },
+
+    promptCampfire(): boolean {
+      const s = useGame.getState();
+      const fire = s.props.find((p) => p.type === 'campfire');
+      if (!fire) return false;
+      s.promptCampfire(fire.id);
+      return true;
+    },
+
     /** Start combat with nearby enemies (Chebyshev ≤ 1 + LOS), for screenshots. */
     forceEngageNearby(): boolean {
       const s = useGame.getState();
@@ -415,6 +432,9 @@ declare global {
       listAliveEnemies: () => { id: string; type: string; x: number; y: number }[];
       listNpcs: () => { id: string; type: string; x: number; y: number }[];
       hideRecordCursor: (hide?: boolean) => void;
+      setOverlay: (id: 'inventory' | 'character' | 'spells' | 'quests' | 'map' | 'settings' | null) => void;
+      openBayunShop: () => boolean;
+      promptCampfire: () => boolean;
       forceEngageNearby: () => boolean;
     };
   }

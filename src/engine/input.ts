@@ -70,6 +70,7 @@ export function initInput(): () => void {
       return;
     }
     if (state.restBeatCampfireId) return;
+    if (state.pendingCutscene || state.pendingDemoComplete) return;
     if (state.campfirePromptId) {
       if (action === 'cancel') state.closeCampfirePrompt();
       return;

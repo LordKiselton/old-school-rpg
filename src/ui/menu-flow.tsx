@@ -17,6 +17,8 @@ type MenuFlowApi = {
   holdBlack: () => void;
   /** Fade the black veil out to reveal the game. */
   fadeFromBlack: () => void;
+  /** Drop the veil immediately (e.g. outro modal → main menu). */
+  releaseCurtain: () => void;
 };
 
 const MenuFlowContext = createContext<MenuFlowApi | null>(null);
@@ -38,6 +40,7 @@ export function useMenuFlow(): MenuFlowApi {
       enterGame: (action) => action(),
       holdBlack: () => undefined,
       fadeFromBlack: () => undefined,
+      releaseCurtain: () => undefined,
     };
   }
   return ctx;

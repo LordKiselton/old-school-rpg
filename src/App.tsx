@@ -70,6 +70,12 @@ export function App() {
     clearCurtainLater();
   }, [clearCurtainLater]);
 
+  const releaseCurtain = useCallback(() => {
+    window.clearTimeout(curtainTimer.current);
+    setCurtain('off');
+    curtainBusy.current = false;
+  }, []);
+
   const enterGame = useCallback((action: () => void) => {
     if (curtainBusy.current) return;
     curtainBusy.current = true;
@@ -110,7 +116,7 @@ export function App() {
 
   if (onMenu) {
     return (
-      <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+      <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack, releaseCurtain }}>
         <MusicDirector />
         {scene === 'map-editor' ? (
           <MapEditor />
@@ -132,7 +138,7 @@ export function App() {
   }
 
   return (
-    <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack }}>
+    <MenuFlowProvider value={{ enterGame, holdBlack, fadeFromBlack, releaseCurtain }}>
       <MusicDirector />
       <PresenceDirector />
       <AmbientDirector />
@@ -163,10 +169,11 @@ export function App() {
           <div className="help">↑↓/WS — ход · ←→/AD — strafe · Q/E — поворот</div>
         )}
         <CutsceneOverlay />
-        <DemoCompleteModal />
         {(curtain === 'out' || curtain === 'hold') && (
           <div className={`scene-curtain scene-curtain--${curtain}`} />
         )}
+        {/* Above the curtain so the outro thanks-modal is visible on black. */}
+        <DemoCompleteModal />
       </div>
     </MenuFlowProvider>
   );

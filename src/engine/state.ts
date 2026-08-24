@@ -51,8 +51,6 @@ import {
   logPlaytestEquip,
   logPlaytestUnequip,
   logPlaytestLevelUp,
-  isPlaytestTelemetryActive,
-  hasPlaytestLog,
 } from '../playtest';
 
 /** Chest-trap damage dice — sprung on every conscious hero.
@@ -336,7 +334,7 @@ export interface GameState extends UiSlice {
   playCutscene: (id: string) => void;
   /** Dismiss the queued cutscene (overlay calls this when the player closes it). */
   dismissCutscene: () => void;
-  /** Post-demo modal after the outro cutscene (playtest export prompt). */
+  /** Thanks-modal after the demo-outro cutscene. */
   pendingDemoComplete: boolean;
   finishDemoComplete: () => void;
   /** Active conversation, or null. `history` is the running transcript. */
@@ -3752,11 +3750,7 @@ export const useGame = create<GameState>((set, get) => {
       if (id === 'demo-outro') {
         get().completeQuest('cat-bargain');
         get().setWorldFlag('demo-won');
-        if (isPlaytestTelemetryActive() || hasPlaytestLog()) {
-          set({ pendingDemoComplete: true });
-        } else {
-          get().returnToMenu();
-        }
+        set({ pendingDemoComplete: true });
       }
       if (id) logPlaytestCutsceneEnd(id);
     },
@@ -4560,7 +4554,7 @@ export const useGame = create<GameState>((set, get) => {
 
     enemyAggroStep: (tickWeight = 1) => {
       const s = get();
-      if (s.combat || s.pendingEngage || s.pendingNpcTalk || s.dialogue || s.shopVendorId || !s.map || !s.party) return;
+      if (s.combat || s.pendingEngage || s.pendingNpcTalk || s.dialogue || s.shopVendorId || s.pendingCutscene || s.pendingDemoComplete || !s.map || !s.party) return;
       const map = s.map;
       const px = s.logical.x;
       const py = s.logical.y;

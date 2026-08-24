@@ -16,7 +16,7 @@
 
 **Запуск desktop-сборки:** `release/win-unpacked/Bagrovaya Bashnya Demo.exe`
 
-**VK Play upload:** GameCenterUploader → папка `release/win-unpacked/`, не один exe-installer.
+**VK Play upload:** пошаговый чеклист — **[VK-PLAY-UPLOAD.md](./VK-PLAY-UPLOAD.md)**. Uploader берёт папку `release/win-unpacked/`, не один exe.
 
 Desktop-сборка **включает телеметрию** (POST на Vercel/Neon). Web `npm run build` — нет, пока `PLAYTEST_TELEMETRY_ON` false.
 

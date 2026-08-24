@@ -5066,19 +5066,29 @@ body {
   cursor: pointer;
 }
 
+.overlay-root.demo-complete-root {
+  z-index: 610;
+}
 .demo-complete-modal {
-  max-width: 420px;
+  width: min(460px, 92vw);
+  max-width: 460px;
+  padding: 22px 28px;
   text-align: center;
 }
 .demo-complete-modal h2 {
   margin: 0 0 12px;
   color: var(--accent-bright);
+  font-size: 25px;
+  letter-spacing: 2px;
 }
 .demo-complete-blurb {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   color: var(--ui-muted);
   font-size: 17px;
   line-height: 1.45;
+}
+.demo-complete-blurb:last-of-type {
+  margin-bottom: 18px;
 }
 .demo-complete-actions {
   display: flex;
@@ -5099,6 +5109,11 @@ body {
   font-family: inherit;
   font-size: 17px;
   cursor: pointer;
+}
+.demo-complete-actions > button:not(.confirm) {
+  background: var(--ui-bg-raised);
+  color: var(--ui-muted);
+  border: 1px solid var(--ui-border);
 }
 .combat-end-buttons .confirm:hover {
   background: #3a2618;

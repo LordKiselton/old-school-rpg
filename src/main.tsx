@@ -3,6 +3,7 @@ import { BootApp } from './BootApp';
 import { useGame } from './engine/state';
 import { buildMap } from './world/maps';
 import { installPlaytestLifecycleHooks, isPlaytestTelemetryActive } from './playtest';
+import './fonts.css';
 import './styles.css';
 
 // Bootstrap with the dungeon map. Door transitions swap maps in-place via

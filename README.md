@@ -33,6 +33,7 @@ Pillars/Pathfinder события authored крупные). Наш hook для s
 | **[BACKLOG.md](./BACKLOG.md)** | Список задач по фазам A-J + I (endgame), bucket-приоритизация, calendar, статус | После GDD. Что делать прямо сейчас |
 | **[SYSTEM.md](./SYSTEM.md)** | Аудит-референс ядра: формулы характеристик/боя/урона/прокачки/предметов + инварианты | Перед правкой механик/баланса |
 | **[BUILD-AND-RUN.md](./BUILD-AND-RUN.md)** | **Сборка web + desktop (VK Play), boot, audio, Electron, типичные баги** | **Перед desktop-билдом или фиксом asset/audio** |
+| **[VK-PLAY-UPLOAD.md](./VK-PLAY-UPLOAD.md)** | **Чеклист загрузки демо в кабинет VK Play** (страница, Uploader, тест-линия, модерация, патчи) | **Вечером перед первой заливкой** |
 | **[art/README.md](./art/README.md)** | Pipeline генерации арт-ассетов | Когда нужно генерить арт |
 | **[art/*-prompt.md](./art/)** / wall-decals / sound-brief | Каноничные промпты и брифы (sprite / portrait / tile / props / **wall-decals** / **sound**) | Когда нужен конкретный ассет |
 
