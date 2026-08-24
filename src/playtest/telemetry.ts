@@ -1,8 +1,9 @@
 /**
  * Friends playtest telemetry — localStorage log, JSON export, Vercel API upload.
  *
- * Master switch: `PLAYTEST_TELEMETRY_ON` (default false). URL `?playtest_telemetry=1`
- * also forces collection (dev). Auto-upload POST /api/playtest on session end.
+ * Master switch: `PLAYTEST_TELEMETRY_ON` (default false). Desktop builds set
+ * `VITE_PLAYTEST_TELEMETRY=true`. URL `?playtest_telemetry=1` also forces
+ * collection (dev). Auto-upload POST to Neon ingest on session end.
  */
 import type { Character } from '../party/character';
 import type { ChestTier } from '../data/props';
@@ -19,6 +20,8 @@ const MAX_EVENTS = 2000;
 /** Previous ended session + current. More copies can crowd out the game save. */
 const MAX_PENDING = 2;
 const BEACON_LIMIT = 60000;
+/** Absolute ingest — required from Electron `file://` (relative `/api` does not exist). */
+const DEFAULT_INGEST_URL = 'https://old-school-rpg.vercel.app/api/playtest';
 
 export type PlaytestEventType =
   | 'session_start'
@@ -88,9 +91,9 @@ function readUrlForce(): boolean {
 
 /** Whether events are recorded right now. */
 export function isPlaytestTelemetryActive(): boolean {
-  if (!PLAYTEST_TELEMETRY_ON && !readUrlForce()) return false;
   if (import.meta.env.VITE_PLAYTEST_TELEMETRY === 'false') return false;
-  return true;
+  if (import.meta.env.VITE_PLAYTEST_TELEMETRY === 'true') return true;
+  return PLAYTEST_TELEMETRY_ON || readUrlForce();
 }
 
 function buildExport(session: PlaytestSession): PlaytestExport {
@@ -105,6 +108,13 @@ function buildExport(session: PlaytestSession): PlaytestExport {
 function uploadUrl(): string {
   const custom = import.meta.env.VITE_PLAYTEST_UPLOAD_URL;
   if (typeof custom === 'string' && custom.length > 0) return custom;
+  try {
+    if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+      return DEFAULT_INGEST_URL;
+    }
+  } catch {
+    /* ignore */
+  }
   return '/api/playtest';
 }
 
@@ -191,7 +201,10 @@ function flushPlaytestSession(): void {
 
 function buildLabel(): string {
   const mode = import.meta.env.MODE ?? 'production';
-  return `vk-rpg@0.0.1/${mode}`;
+  const desktop = typeof window !== 'undefined' && window.location.protocol === 'file:'
+    ? '-desktop'
+    : '';
+  return `vk-rpg@0.1.0/${mode}${desktop}`;
 }
 
 function partySnapshot(party: Character[]): PlaytestPartySnap[] {
@@ -469,7 +482,7 @@ export function clearPlaytestLog(): void {
   active = false;
 }
 
-/** Tab close — best-effort end. On next visit we drain pending until the server ACKs. */
+/** Tab / window close — best-effort end. On next visit we drain pending until the server ACKs. */
 export function installPlaytestLifecycleHooks(): void {
   if (typeof window === 'undefined') return;
   if (isPlaytestTelemetryActive()) {
@@ -485,4 +498,6 @@ export function installPlaytestLifecycleHooks(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPlaytestSession();
   });
+  // Electron shell calls this on window close so the last POST is not dropped.
+  (window as Window & { __endPlaytestSession?: () => void }).__endPlaytestSession = onLeave;
 }

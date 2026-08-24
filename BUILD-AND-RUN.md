@@ -18,6 +18,8 @@
 
 **VK Play upload:** GameCenterUploader → папка `release/win-unpacked/`, не один exe-installer.
 
+Desktop-сборка **включает телеметрию** (POST на Vercel/Neon). Web `npm run build` — нет, пока `PLAYTEST_TELEMETRY_ON` false.
+
 ---
 
 ## Версии и идентификаторы
@@ -98,13 +100,35 @@ Boot preload **полезен в обеих средах** — файлы дек
 
 ---
 
-## Electron (`electron/main.cjs`)
+## Телеметрия (desktop → Neon)
+
+Игрок ничего не нажимает. События пишутся в `localStorage` и POST на
+`https://old-school-rpg.vercel.app/api/playtest`.
+
+| Сборка | Телеметрия |
+|---|---|
+| `npm run dev` / `npm run build` (web) | выкл (`PLAYTEST_TELEMETRY_ON = false`) |
+| `npm run build:desktop:dir` | **вкл** (`VITE_PLAYTEST_TELEMETRY=true` + абсолютный URL) |
+
+Нужно на Vercel (уже для friends playtest):
+
+- Postgres linked
+- `api/playtest.ts` задеплоен (CORS `*` для Electron `file://`)
+- Если задан `PLAYTEST_UPLOAD_SECRET` — тот же секрет в `VITE_PLAYTEST_UPLOAD_SECRET` при desktop-сборке, иначе POST вернёт 401
+
+Закрытие окна exe вызывает `__endPlaytestSession()` (~500 ms) перед выходом.
+
+Смотреть данные: [PLAYTEST-ANALYTICS.md](./PLAYTEST-ANALYTICS.md).
+
+---
 
 - Prod: `loadFile('../dist/index.html')` из asar
 - Dev: `VITE_DEV_SERVER_URL` + DevTools
 - **fullscreen: true** по умолчанию (F11 / Alt+Enter — выход)
 - `sandbox: true`, `contextIsolation: true`
 - `npmRebuild: false` в electron-builder — иначе падает на native-модулях
+- Иконка: `electron/icon.png` (кот / Баюн)
+- Телеметрия: flush при закрытии окна
 
 ---
 
@@ -121,7 +145,7 @@ Boot preload **полезен в обеих средах** — файлы дек
 
 ```
 electron/main.cjs      — shell
-electron/icon.png      — иконка (png для builder)
+electron/icon.png      — иконка exe / окна (кот)
 package.json           — scripts + electron-builder config
 vite.config.ts         — base './', strip scratch, dev-only plugins
 src/BootApp.tsx        — boot gate
@@ -148,4 +172,4 @@ dist/                  — web/desktop game assets (не коммитить)
 - `README.md` — общий quick start
 - `DEMO-DIRECTION.md` — scope demo
 - `art/asset-optimization-backlog.md` — сжатие ассетов
-- `PLAYTEST-ANALYTICS.md` — телеметрия (desktop demo: **выключена**, `PLAYTEST_TELEMETRY_ON = false`)
+- `PLAYTEST-ANALYTICS.md` — телеметрия; desktop-сборка шлёт в Neon автоматически

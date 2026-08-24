@@ -15,6 +15,7 @@ function createWindow() {
     autoHideMenuBar: true,
     fullscreen: true,
     title: 'Багровая Башня Demo',
+    icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -26,6 +27,22 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);
     return { action: 'deny' };
+  });
+
+  let flushing = false;
+  win.on('close', (e) => {
+    if (flushing || win.isDestroyed()) return;
+    e.preventDefault();
+    flushing = true;
+    void win.webContents
+      .executeJavaScript(
+        'typeof window.__endPlaytestSession === "function" && window.__endPlaytestSession()',
+      )
+      .catch(() => {})
+      .then(() => new Promise((resolve) => setTimeout(resolve, 500)))
+      .finally(() => {
+        if (!win.isDestroyed()) win.destroy();
+      });
   });
 
   if (DEV_SERVER) {

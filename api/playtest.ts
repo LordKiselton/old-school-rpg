@@ -36,7 +36,14 @@ type VercelReq = {
 type VercelRes = {
   status: (code: number) => VercelRes;
   json: (data: unknown) => void;
+  setHeader?: (name: string, value: string) => void;
 };
+
+function applyCors(res: VercelRes) {
+  res.setHeader?.('Access-Control-Allow-Origin', '*');
+  res.setHeader?.('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader?.('Access-Control-Allow-Headers', 'Content-Type, x-playtest-secret');
+}
 
 let tableReady = false;
 
@@ -76,6 +83,10 @@ function authorized(req: VercelReq, body: PlaytestUploadBody): boolean {
 }
 
 export default async function handler(req: VercelReq, res: VercelRes) {
+  applyCors(res);
+  if (req.method === 'OPTIONS') {
+    return res.status(204).json({ ok: true });
+  }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'method_not_allowed' });
   }

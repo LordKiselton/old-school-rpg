@@ -100,7 +100,7 @@ export function SettingsControls({
           </span>
         </button>
       ))}
-      {(playtestLog || telemetryOn) && (
+      {(import.meta.env.DEV && (playtestLog || telemetryOn)) && (
         <button
           type="button"
           className="settings-item"
@@ -115,7 +115,7 @@ export function SettingsControls({
           </span>
         </button>
       )}
-      {playtestLog && (
+      {import.meta.env.DEV && playtestLog && (
         <button
           type="button"
           className="settings-item settings-item--test"
