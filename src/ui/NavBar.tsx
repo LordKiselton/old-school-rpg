@@ -2,6 +2,7 @@
  *  per-hero overlays, journal and settings (mirrors the I/C/B/J hotkeys).
  *  2×3 grid under the minimap column; swaps with combat controls via ui-pop. */
 import { useGame, type Overlay } from '../engine/state';
+import { assetUrl } from '../engine/asset-url';
 import { usePresence, UI_POP_EXIT_MS } from './usePresence';
 
 const BUTTONS: {
@@ -34,7 +35,7 @@ export function NavBar() {
           onClick={() => setOverlay(overlay === b.overlay ? null : b.overlay)}
           title={b.label}
         >
-          <img className="nav-icon" src={b.icon} alt="" draggable={false} width={64} height={64} />
+          <img className="nav-icon" src={assetUrl(b.icon)} alt="" draggable={false} width={64} height={64} />
           <span className="nav-label">{b.label}</span>
         </button>
       ))}

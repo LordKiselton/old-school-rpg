@@ -138,6 +138,20 @@ export function CombatHud() {
     };
   }, []);
 
+  // Esc closes an open cast/item submenu before settings (handled in input.ts).
+  useEffect(() => {
+    if (!castFlow) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      playSfx('ui_click');
+      setCastFlow(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [castFlow]);
+
   // Mirror ally-pick phases into the shared store (portrait tap-to-target).
   useEffect(() => {
     const setAllyTarget = useCombatUi.getState().setAllyTarget;

@@ -267,7 +267,7 @@ export function StartMenu() {
           </div>
         </div>
       </div>
-      <div className="start-version">v0.0.1</div>
+      <div className="start-version">v0.1.0 demo</div>
     </div>
   );
 }

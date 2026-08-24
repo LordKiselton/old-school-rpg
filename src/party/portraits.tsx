@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CLASSES, type ClassId } from '../data/classes';
 import type { Gender } from './character';
+import { assetUrl } from '../engine/asset-url';
 
 interface Props {
   classId: ClassId;
@@ -16,7 +17,7 @@ export const PORTRAIT_SIZE_PARTY = 96;
 export const PORTRAIT_SIZE_SHEET = 192;
 
 export function Portrait({ classId, gender, portraitId, size = 80 }: Props) {
-  const url = `/sprites/portraits/${classId}-${gender}-${portraitId}.png`;
+  const url = assetUrl(`/sprites/portraits/${classId}-${gender}-${portraitId}.png`);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
 

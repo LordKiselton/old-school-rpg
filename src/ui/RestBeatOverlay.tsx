@@ -3,6 +3,7 @@
  * Campfire BGM keeps playing until runCampfireRestSound hands off to dungeon.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { assetUrl } from '../engine/asset-url';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
 import { runCampfireRestSound } from '../engine/audio-flow';
@@ -60,7 +61,7 @@ export function RestBeatOverlay() {
     <div className={`rest-beat-root rest-beat--${phase}`}>
       <div className="rest-beat-panel">
         <div className="rest-beat-art">
-          <img className="rest-beat-img" src={REST_CAMP_ART} alt="" draggable={false} />
+          <img className="rest-beat-img" src={assetUrl(REST_CAMP_ART)} alt="" draggable={false} />
           <div className="rest-beat-vignette" aria-hidden />
         </div>
         <div className="rest-beat-foot">

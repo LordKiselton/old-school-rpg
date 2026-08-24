@@ -7,6 +7,7 @@
  * mounted and disabled within a given state.
  */
 import { useEffect, useRef, useState } from 'react';
+import { assetUrl } from '../engine/asset-url';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
@@ -164,7 +165,7 @@ export function ChestPrompt() {
     <div className={`overlay-root ${phase}`} onClick={click(close)}>
       <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
-          <img src={def.spritePath} alt="" />
+          <img src={assetUrl(def.spritePath)} alt="" />
         </div>
         <div className="door-prompt-body">
           <h2>Сундук</h2>

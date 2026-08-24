@@ -32,6 +32,7 @@ Pillars/Pathfinder события authored крупные). Наш hook для s
 | **[GDD.md](./GDD.md)** | Game Design Document — все design decisions, видение, механики, балансовая философия, архитектура мира | Полная картина **full release** |
 | **[BACKLOG.md](./BACKLOG.md)** | Список задач по фазам A-J + I (endgame), bucket-приоритизация, calendar, статус | После GDD. Что делать прямо сейчас |
 | **[SYSTEM.md](./SYSTEM.md)** | Аудит-референс ядра: формулы характеристик/боя/урона/прокачки/предметов + инварианты | Перед правкой механик/баланса |
+| **[BUILD-AND-RUN.md](./BUILD-AND-RUN.md)** | **Сборка web + desktop (VK Play), boot, audio, Electron, типичные баги** | **Перед desktop-билдом или фиксом asset/audio** |
 | **[art/README.md](./art/README.md)** | Pipeline генерации арт-ассетов | Когда нужно генерить арт |
 | **[art/*-prompt.md](./art/)** / wall-decals / sound-brief | Каноничные промпты и брифы (sprite / portrait / tile / props / **wall-decals** / **sound**) | Когда нужен конкретный ассет |
 
@@ -79,6 +80,14 @@ Headless Monte-Carlo: импортирует РЕАЛЬНУЮ боевую ма�
 ```powershell
 npm run build
 ```
+
+### Desktop demo (VK Play, Windows)
+
+```powershell
+npm run build:desktop:dir
+```
+
+Подробности: **[BUILD-AND-RUN.md](./BUILD-AND-RUN.md)**.
 
 ---
 

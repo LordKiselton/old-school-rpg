@@ -1,7 +1,6 @@
-/** Shown once after the demo-outro cutscene — playtest export, then main menu. */
+/** Shown once after the demo-outro cutscene — return to main menu. */
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
-import { downloadPlaytestLog } from '../playtest';
 import { usePresence, OVERLAY_EXIT_MS } from './usePresence';
 
 export function DemoCompleteModal() {
@@ -18,25 +17,16 @@ export function DemoCompleteModal() {
     returnToMenu('demo_done');
   };
 
-  const saveAndExit = () => {
-    playSfx('ui_click');
-    downloadPlaytestLog();
-    exitToMenu();
-  };
-
   return (
     <div className={`overlay-root ${phase}`}>
       <div className="overlay-panel demo-complete-modal" onClick={(e) => e.stopPropagation()}>
         <h2>Демо пройдено</h2>
         <p className="demo-complete-blurb">
-          Сохранить отчёт playtest? Файл JSON можно приложить к форме обратной связи.
+          Спасибо, что прошли демо. Полная версия игры появится позже.
         </p>
         <div className="demo-complete-actions">
-          <button type="button" className="confirm" onClick={saveAndExit}>
-            Сохранить и выйти
-          </button>
-          <button type="button" onClick={exitToMenu}>
-            В меню без сохранения
+          <button type="button" className="confirm" onClick={exitToMenu}>
+            В главное меню
           </button>
         </div>
       </div>

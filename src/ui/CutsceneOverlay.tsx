@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../engine/state';
 import { CUTSCENES } from '../data/cutscenes';
 import { startTypewriterSfx, stopTypewriterSfx } from '../engine/audio';
+import { assetUrl } from '../engine/asset-url';
 import { useMenuFlow } from './menu-flow';
 
 /** Slightly slower than before — long narrator lines need room to breathe. */
@@ -137,7 +138,7 @@ export function CutsceneOverlay() {
             <img
               key={shotIdx}
               className="cutscene-img"
-              src={shot.image}
+              src={assetUrl(shot.image)}
               alt=""
               onError={() => setImgFailed(true)}
             />

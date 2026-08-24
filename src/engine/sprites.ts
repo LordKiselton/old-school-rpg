@@ -3,7 +3,7 @@ import {
   isChromaPixel,
   SPRITE_CHROMA_HEX,
 } from './sprite-chroma';
-import { assetUrl } from './asset-url';
+import { assetUrl, assetPathKey } from './asset-url';
 
 const sourceCache = new Map<string, HTMLImageElement>();
 const processedCache = new Map<string, HTMLCanvasElement>();
@@ -24,7 +24,7 @@ export type SpriteImage = HTMLImageElement | HTMLCanvasElement;
  * Skip tiles and opaque UI tiles (spells, items, skills, portraits, ui).
  */
 function shouldChromaKey(url: string): boolean {
-  const path = url.split('?')[0] ?? url;
+  const path = assetPathKey(url);
   if (!path.startsWith('/sprites/')) return false;
   if (path.startsWith('/sprites/tiles/')) return false;
   if (path.startsWith('/sprites/spells/')) return false;

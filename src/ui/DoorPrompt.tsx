@@ -8,6 +8,7 @@
  * within a given state.
  */
 import { useEffect, useRef, useState } from 'react';
+import { assetUrl } from '../engine/asset-url';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
@@ -163,7 +164,7 @@ export function DoorPrompt() {
     <div className={`overlay-root ${phase}`} onClick={() => { if (!busy) { playSfx('ui_click'); closeDoorPrompt(); } }}>
       <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
-          <img src={artSrc} alt="" />
+          <img src={assetUrl(artSrc)} alt="" />
         </div>
         <div className="door-prompt-body">
           <h2>{doorTitle(v, def.name)}</h2>

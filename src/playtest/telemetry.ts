@@ -10,7 +10,7 @@ import type { MapId } from '../world/maps';
 import type { EnemyType } from '../data/enemies';
 
 /** Flip to `true` when running a friends playtest cohort. */
-export const PLAYTEST_TELEMETRY_ON = true;
+export const PLAYTEST_TELEMETRY_ON = false;
 
 const STORAGE_KEY = 'vk-rpg:playtest-log';
 const PENDING_KEY = 'vk-rpg:playtest-pending';

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Viewport } from './ui/Viewport';
-import { loadAllAssets } from './engine/assets';
 import { Hud } from './ui/Hud';
 import { PartyHud } from './ui/PartyHud';
 import { CombatHud } from './ui/CombatHud';
@@ -35,7 +34,6 @@ import {
   type CurtainPhase,
 } from './ui/menu-flow';
 import { initInput } from './engine/input';
-import { startBootMusic } from './engine/audio';
 import { useGame } from './engine/state';
 import { initDemoRecordMode, isDemoRecordMode } from './demo';
 
@@ -46,18 +44,6 @@ export function App() {
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const curtainBusy = useRef(false);
   const curtainTimer = useRef(0);
-
-  useEffect(() => {
-    try {
-      startBootMusic();
-    } catch (err) {
-      console.warn('[boot] music', err);
-    }
-    // Warm images in the background; never gate UI on this.
-    void loadAllAssets(() => {}).catch((err) => {
-      console.warn('[boot] assets', err);
-    });
-  }, []);
 
   useEffect(() => {
     if (scene !== 'dungeon' && scene !== 'combat') return;

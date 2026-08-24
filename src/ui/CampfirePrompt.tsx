@@ -3,6 +3,7 @@
  * game, but costs one ration and lets darkness reclaim this map's far packs.
  */
 import { useEffect } from 'react';
+import { assetUrl } from '../engine/asset-url';
 import { useGame } from '../engine/state';
 import { playSfx } from '../engine/audio';
 import { PROPS } from '../data/props';
@@ -35,7 +36,7 @@ export function CampfirePrompt() {
     <div className={`overlay-root ${phase}`} onClick={() => { playSfx('ui_click'); close(); }}>
       <div className="door-prompt interact-prompt" onClick={(e) => e.stopPropagation()}>
         <div className="door-prompt-art">
-          <img src={PROPS.campfire.spritePath} alt="" />
+          <img src={assetUrl(PROPS.campfire.spritePath)} alt="" />
         </div>
         <div className="door-prompt-body">
           <h2>Костёр</h2>

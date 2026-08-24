@@ -14,7 +14,7 @@ import { CLASSES } from '../data/classes';
 import { CUTSCENES } from '../data/cutscenes';
 import { assetUrl } from './asset-url';
 
-export { assetUrl, ASSET_CACHE_VER } from './asset-url';
+export { assetUrl, assetPathKey, withPublicBase, ASSET_CACHE_VER } from './asset-url';
 
 /** Every static image URL referenced by game data. Deduplicated. */
 export function collectAssetUrls(): string[] {

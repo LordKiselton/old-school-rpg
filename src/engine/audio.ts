@@ -6,6 +6,7 @@
  * Paths default here, then overlay `public/audio/manifest.json` (sound tool).
  */
 import type { HeroSwingStyle } from '../party/character';
+import { assetUrl, withPublicBase } from './asset-url';
 
 export type MusicId = 'menu' | 'dungeon' | 'combat' | 'campfire';
 
@@ -177,12 +178,8 @@ let unlockBound = false;
 let manifestLoaded = false;
 
 const cache = new Map<MusicId, HTMLAudioElement>();
-/** Preloaded one-shot pool per URL — reuse voices instead of cold `new Audio`. */
-const sfxWarm = new Map<string, HTMLAudioElement[]>();
-/** Overlap budget (steps, rapid hits). */
-const SFX_POOL = 3;
-/** `HTMLMediaElement.HAVE_CURRENT_DATA` — skip play until buffered (avoids deferred bursts). */
-const SFX_HAVE_DATA = 2;
+/** One warm template per URL — decode hint only; playback uses fresh elements. */
+const sfxWarm = new Map<string, HTMLAudioElement>();
 /** Content hash per library path — busts browser cache after sound-tool replace. */
 let pathBust = new Map<string, string>();
 
@@ -196,9 +193,12 @@ type ManifestFile = {
 
 function resolvePlayPath(path: string): string {
   const bust = pathBust.get(path);
-  if (!bust) return path;
-  const sep = path.includes('?') ? '&' : '?';
-  return `${path}${sep}v=${encodeURIComponent(bust)}`;
+  const base = withPublicBase(path);
+  if (bust) {
+    const sep = base.includes('?') ? '&' : '?';
+    return `${base}${sep}v=${encodeURIComponent(bust)}`;
+  }
+  return assetUrl(path);
 }
 
 function stampPathBust(entry: AudioEntry | undefined, hash: string | undefined) {
@@ -267,85 +267,86 @@ function playElementAtGain(el: HTMLAudioElement, linearGain: number, pan?: numbe
   }
 }
 
-function ensureSfxPool(url: string): HTMLAudioElement[] {
-  let pool = sfxWarm.get(url);
-  if (!pool) {
-    pool = [];
-    sfxWarm.set(url, pool);
+function warmPath(path: string | null | undefined) {
+  if (!path || typeof window === 'undefined') return;
+  const url = resolvePlayPath(path);
+  if (sfxWarm.has(url)) return;
+  const el = new Audio(url);
+  el.preload = 'auto';
+  try {
+    el.load();
+  } catch {
+    /* ignore */
   }
-  while (pool.length < SFX_POOL) {
+  sfxWarm.set(url, el);
+}
+
+function playWarmedPath(path: string, vol: number, pan?: number): boolean {
+  warmPath(path);
+  const el = new Audio(resolvePlayPath(path));
+  playElementAtGain(el, vol, pan);
+  return true;
+}
+
+function preloadOnePath(path: string): Promise<void> {
+  const url = resolvePlayPath(path);
+  return new Promise((resolve) => {
     const el = new Audio(url);
+    const finish = () => resolve();
+    el.addEventListener('canplaythrough', finish, { once: true });
+    el.addEventListener('error', finish, { once: true });
+    window.setTimeout(finish, 12000);
     el.preload = 'auto';
     try {
       el.load();
     } catch {
-      /* ignore */
+      finish();
     }
-    pool.push(el);
-  }
-  return pool;
+  });
 }
 
-/** Idle pool voice with decoded data — null if still loading. */
-function acquireSfxVoice(url: string): HTMLAudioElement | null {
-  const pool = ensureSfxPool(url);
-  for (const el of pool) {
-    if (el.paused && el.readyState >= SFX_HAVE_DATA) return el;
-  }
-  for (const el of pool) {
-    if (el.readyState >= SFX_HAVE_DATA) {
-      el.pause();
-      return el;
+function collectPreloadPaths(): string[] {
+  const paths = new Set<string>();
+  for (const p of Object.values(tracks)) if (p) paths.add(p);
+  for (const entry of Object.values(sfxTable)) {
+    if (typeof entry === 'string') {
+      if (entry) paths.add(entry);
+    } else {
+      for (const p of entry) if (p) paths.add(p);
     }
   }
-  return null;
+  return [...paths];
 }
 
-/** Play from pool when ready; otherwise one deferred start (no burst queue). */
-function schedulePoolPlay(
-  url: string,
-  play: (el: HTMLAudioElement) => void,
-): HTMLAudioElement | null {
-  ensureSfxPool(url);
-  let el = acquireSfxVoice(url);
-  if (!el) {
-    const pool = sfxWarm.get(url)!;
-    el = pool.find((e) => e.paused) ?? pool[0];
-    if (!el) return null;
-    if (el.readyState < SFX_HAVE_DATA) {
-      const voice = el;
-      const t0 = performance.now();
-      voice.addEventListener(
-        'canplay',
-        () => {
-          if (performance.now() - t0 > 800) return;
-          if (!voice.paused && voice.currentTime > 0.01) return;
-          play(voice);
-        },
-        { once: true },
-      );
-      return voice;
-    }
+const PRELOAD_BATCH = 8;
+
+/** Load manifest + decode all bound audio during the boot screen. */
+export async function preloadBootAudio(onProgress?: (fraction: number) => void): Promise<void> {
+  if (typeof window === 'undefined') return;
+  await reloadAudioManifest();
+  const paths = collectPreloadPaths();
+  if (paths.length === 0) {
+    onProgress?.(1);
+    unlocked = true;
+    return;
   }
-  play(el);
-  return el;
-}
-
-function playWarmedPath(path: string, vol: number, pan?: number): boolean {
-  const url = resolvePlayPath(path);
-  return schedulePoolPlay(url, (el) => {
+  let done = 0;
+  for (let i = 0; i < paths.length; i += PRELOAD_BATCH) {
+    const batch = paths.slice(i, i + PRELOAD_BATCH);
+    await Promise.all(batch.map((p) => preloadOnePath(p)));
+    done += batch.length;
+    onProgress?.(done / paths.length);
+  }
+  for (const p of paths) warmPath(p);
+  for (const id of Object.keys(tracks) as MusicId[]) {
     try {
-      el.currentTime = 0;
+      getEl(id).load();
     } catch {
       /* ignore */
     }
-    playElementAtGain(el, vol, pan);
-  }) != null;
-}
-
-function warmPath(path: string | null | undefined) {
-  if (!path || typeof window === 'undefined') return;
-  ensureSfxPool(resolvePlayPath(path));
+  }
+  unlocked = true;
+  onProgress?.(1);
 }
 
 function warmEntry(entry: AudioEntry | undefined) {
@@ -357,10 +358,6 @@ function warmEntry(entry: AudioEntry | undefined) {
 /** Preload a catalog / manifest SFX id (call during attack windup). */
 export function warmSfxId(id: string) {
   warmEntry(sfxTable[id]);
-}
-
-function warmAllSfx() {
-  for (const entry of Object.values(sfxTable)) warmEntry(entry);
 }
 
 function applyManifest(data: ManifestFile) {
@@ -417,9 +414,8 @@ function applyManifest(data: ManifestFile) {
       currentEl.volume = Math.min(1, musicTargetVolume(current));
     }
   }
-  // Manifest replace keeps the same URL — drop all warm templates so new bytes load.
+  // Manifest replace — drop warm templates so new bytes load on next play.
   sfxWarm.clear();
-  warmAllSfx();
 }
 
 /** Apply a manifest object (from fetch or sound-tool integrate response). */
@@ -431,7 +427,7 @@ export function applyAudioManifest(data: ManifestFile) {
 /** Load / refresh bindings from public/audio/manifest.json (sound tool). */
 export async function reloadAudioManifest(): Promise<boolean> {
   try {
-    const res = await fetch(`/audio/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`${assetUrl('/audio/manifest.json')}&t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return false;
     const data = (await res.json()) as ManifestFile;
     applyAudioManifest(data);
@@ -447,10 +443,7 @@ export function ensureAudioManifest() {
   void reloadAudioManifest();
 }
 
-// Boot: load authoring overrides before the first combat SFX.
-if (typeof window !== 'undefined') {
-  void reloadAudioManifest();
-}
+// Manifest loads during preloadBootAudio() on the loading screen.
 
 export function getSfxBinding(id: string): AudioEntry | undefined {
   return sfxTable[id];
@@ -564,16 +557,11 @@ function trackExplorationVoice(el: HTMLAudioElement, gainNode: GainNode | null) 
 }
 
 function playTrackedPresencePath(path: string, vol: number, pan: number): boolean {
-  const url = resolvePlayPath(path);
-  return schedulePoolPlay(url, (el) => {
-    try {
-      el.currentTime = 0;
-    } catch {
-      /* ignore */
-    }
-    const gainNode = playElementAtGain(el, vol, pan);
-    trackExplorationVoice(el, gainNode);
-  }) != null;
+  warmPath(path);
+  const el = new Audio(resolvePlayPath(path));
+  const gainNode = playElementAtGain(el, vol, pan);
+  trackExplorationVoice(el, gainNode);
+  return true;
 }
 
 /** Fade active monster presence whispers to silence (combat entry). */
@@ -649,22 +637,15 @@ export function playTrackedSfx(id: SfxId | string, tag: SfxFlowTag): HTMLAudioEl
   ensureAudioManifest();
   const path = pickPath(sfxTable[id]);
   if (!path) return null;
-  const url = resolvePlayPath(path);
+  warmPath(path);
+  const el = new Audio(resolvePlayPath(path));
   const vol = sfxVolumeFor(id);
-  const el = schedulePoolPlay(url, (voice) => {
-    try {
-      voice.currentTime = 0;
-    } catch {
-      /* ignore */
-    }
-    if (vol <= 1) {
-      voice.volume = vol;
-      void voice.play().catch(() => {});
-    } else {
-      playElementAtGain(voice, vol);
-    }
-  });
-  if (!el) return null;
+  if (vol <= 1) {
+    el.volume = vol;
+    void el.play().catch(() => {});
+  } else {
+    playElementAtGain(el, vol);
+  }
   let set = trackedByTag.get(tag);
   if (!set) {
     set = new Set();
@@ -908,7 +889,8 @@ export function scheduleMusicAfterStinger(
   leadMs = VICTORY_STINGER_LEAD_MS,
 ): () => void {
   const path = pickPath(sfxTable[stingerId]) ?? SFX_DEFAULTS[stingerId];
-  const probe = new Audio(typeof path === 'string' ? path : path[0]!);
+  const raw = typeof path === 'string' ? path : path[0]!;
+  const probe = new Audio(resolvePlayPath(raw));
   let timer: number | undefined;
   let cancelled = false;
 

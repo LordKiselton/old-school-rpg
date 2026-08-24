@@ -28,4 +28,6 @@ public/audio/_inbox/
 
 # Art scratch — never deploy (Vite copies all of public/)
 **/_candidates/
+**/_backup-pre-unify/
 recordings/
+release/

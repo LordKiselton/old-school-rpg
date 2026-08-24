@@ -2877,6 +2877,7 @@ body {
   .menu-bg-wrap--flash .menu-lightning-bloom { animation: none; opacity: 0; }
   .boot-loading-overlay,
   .boot-menu-layer,
+  .boot-curtain,
   .scene-curtain { transition: none !important; animation-duration: 1ms !important; }
 }
 .menu-scrim {
@@ -2925,6 +2926,18 @@ body {
 }
 
 /* Boot: loading overlays menu; identical .start-chrome padding → stable title. */
+.boot-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: #000;
+  opacity: 1;
+  transition: opacity 380ms ease;
+}
+.boot-curtain--out {
+  opacity: 0;
+}
 .boot-loading-overlay {
   position: absolute;
   inset: 0;
