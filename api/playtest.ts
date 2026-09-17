@@ -16,7 +16,7 @@ const MAX_EVENTS = 2000;
 const MAX_SESSION_AGE_MS = 120 * 24 * 60 * 60 * 1000;
 const MAX_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_ID_RE = /^\d{13}-[a-z0-9]{5,16}$/;
-const PLAYER_ID_RE = /^p-[a-z0-9]{4,20}-[a-z0-9]{4,20}$/;
+const PLAYER_ID_RE = /^(?:p-probe|p-[a-z0-9]{4,20}-[a-z0-9]{4,20})$/;
 const EVENT_TYPES = new Set([
   'session_start',
   'session_end',
