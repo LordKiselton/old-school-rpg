@@ -5,10 +5,36 @@
  * 1. Storage → Postgres → create database, link to project.
  * 2. Environment variables (Production):
  *    - POSTGRES_* — auto-injected when Postgres is linked
- *    - PLAYTEST_UPLOAD_SECRET — optional shared secret (same value as VITE_PLAYTEST_UPLOAD_SECRET)
+ *    - PLAYTEST_UPLOAD_SECRET — optional secret for trusted/manual imports
  * 3. Deploy. Table is created on first POST if missing.
  */
 import { sql } from '@vercel/postgres';
+
+const FESTIVAL_BUILD = 'vk-rpg@0.1.0/production-desktop';
+const MAX_BODY_BYTES = 1_000_000;
+const MAX_EVENTS = 2000;
+const MAX_SESSION_AGE_MS = 120 * 24 * 60 * 60 * 1000;
+const MAX_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_ID_RE = /^\d{13}-[a-z0-9]{5,16}$/;
+const PLAYER_ID_RE = /^p-[a-z0-9]{4,20}-[a-z0-9]{4,20}$/;
+const EVENT_TYPES = new Set([
+  'session_start',
+  'session_end',
+  'cutscene_end',
+  'map_enter',
+  'combat_start',
+  'combat_end',
+  'campfire_rest',
+  'quest_update',
+  'chest_open',
+  'demo_complete',
+  'shop_open',
+  'shop_close',
+  'shop_deal',
+  'equip',
+  'unequip',
+  'level_up',
+]);
 
 interface PlaytestUploadBody {
   schema?: number;
@@ -75,11 +101,75 @@ function header(req: VercelReq, name: string): string | undefined {
   return undefined;
 }
 
-function authorized(req: VercelReq, body: PlaytestUploadBody): boolean {
+function hasValidSecret(req: VercelReq, body: PlaytestUploadBody): boolean {
   const secret = process.env.PLAYTEST_UPLOAD_SECRET;
-  if (!secret) return true;
+  if (!secret) return false;
   const provided = body.secret ?? header(req, 'x-playtest-secret');
   return provided === secret;
+}
+
+function validTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function validatePayload(body: PlaytestUploadBody, trusted: boolean): string | null {
+  const session = body.session;
+  if (!session || !SESSION_ID_RE.test(session.sessionId)) return 'invalid_session_id';
+
+  const playerId = body.playerId ?? session.playerId;
+  if (!playerId || !PLAYER_ID_RE.test(playerId)) return 'invalid_player_id';
+
+  if (!validTimestamp(session.startedAt)) return 'invalid_started_at';
+  const now = Date.now();
+  if (session.startedAt < now - MAX_SESSION_AGE_MS || session.startedAt > now + 60 * 60 * 1000) {
+    return 'started_at_out_of_range';
+  }
+  if (session.endedAt !== undefined) {
+    if (!validTimestamp(session.endedAt) || session.endedAt < session.startedAt) {
+      return 'invalid_ended_at';
+    }
+    if (session.endedAt - session.startedAt > MAX_SESSION_DURATION_MS) {
+      return 'session_too_long';
+    }
+  }
+
+  if (!trusted && session.build !== FESTIVAL_BUILD) return 'unsupported_build';
+  if (typeof session.build !== 'string' || session.build.length > 80) return 'invalid_build';
+  if (session.endReason !== undefined &&
+      (typeof session.endReason !== 'string' || session.endReason.length > 80)) {
+    return 'invalid_end_reason';
+  }
+  if (!Array.isArray(session.partyStart) || session.partyStart.length > 8) {
+    return 'invalid_party';
+  }
+  if (!Array.isArray(session.events) || session.events.length > MAX_EVENTS) {
+    return 'invalid_events';
+  }
+  for (const event of session.events) {
+    if (!event || typeof event !== 'object') return 'invalid_event';
+    const candidate = event as { type?: unknown; t?: unknown; ts?: unknown; data?: unknown };
+    if (typeof candidate.type !== 'string' || !EVENT_TYPES.has(candidate.type)) {
+      return 'invalid_event_type';
+    }
+    if (typeof candidate.t !== 'number' || !Number.isFinite(candidate.t) || candidate.t < 0) {
+      return 'invalid_event_time';
+    }
+    if (!validTimestamp(candidate.ts)) return 'invalid_event_timestamp';
+    if (candidate.data !== undefined &&
+        (!candidate.data || typeof candidate.data !== 'object' || Array.isArray(candidate.data))) {
+      return 'invalid_event_data';
+    }
+  }
+
+  if (body.exportedAt !== undefined && !validTimestamp(body.exportedAt)) {
+    return 'invalid_exported_at';
+  }
+  try {
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES) return 'payload_too_large';
+  } catch {
+    return 'invalid_json';
+  }
+  return null;
 }
 
 export default async function handler(req: VercelReq, res: VercelRes) {
@@ -92,12 +182,14 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   }
 
   const body = req.body;
-  if (!body?.session?.sessionId) {
+  if (!body?.session) {
     return res.status(400).json({ error: 'invalid_payload' });
   }
 
-  if (!authorized(req, body)) {
-    return res.status(401).json({ error: 'unauthorized' });
+  const validationError = validatePayload(body, hasValidSecret(req, body));
+  if (validationError) {
+    const status = validationError === 'payload_too_large' ? 413 : 400;
+    return res.status(status).json({ error: validationError });
   }
 
   const session = body.session;
